@@ -361,6 +361,10 @@ export class Cell {
                 cellName: name,
                 cwd: this.paths.cellRoot,
                 ...(typeof this.config.model === "string" ? { modelName: this.config.model } : {}),
+                ...(this.manifest.effects.includes("territory.write") ? { territoryRoot: join(this.paths.instanceRoot, "genome") } : {}),
+                ...(existsSync(join(this.paths.instanceRoot, "out", "config", "mcp", `${name}.json`))
+                  ? { mcpConfig: join(this.paths.instanceRoot, "out", "config", "mcp", `${name}.json`) }
+                  : {}),
               })
             : async () => {
                 throw new Error(`${name}: this medium has no model, and a step asked for one`);

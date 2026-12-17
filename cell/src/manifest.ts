@@ -17,6 +17,7 @@ import { readFileSync } from "node:fs";
 import { parse as parseToml } from "smol-toml";
 
 import type { CompareSpec } from "./compare.js";
+import { MODEL_TOOLS } from "@stem-cell/medium";
 export type ExecutorKind = "ai" | "code" | "replay" | "shadow" | "maintain" | "observe";
 
 /**
@@ -59,6 +60,33 @@ export interface StepDef {
   acceptance_every?: number;
   /** crystallized steps only: fraction of runs that ALSO ask the model and compare (0 < r ≤ 1) */
   canary?: number;
+  /**
+   * model steps only: the read tools this step's model may use (Read, Glob, Grep — MODEL_TOOLS).
+   *
+   * Absent = none, and that is the default on purpose (2026-12-17): the model answers from its prompt and
+   * touches nothing. A step that must look into a codebase says so here, where a reviewer sees it — the
+   * same reason effects are declared. Nothing that writes, runs a command or reaches the network can be
+   * asked for: what a model step produces is its answer, and code steps act on it after checking it.
+   */
+  tools?: string[];
+  /**
+   * model steps only: the folder the files in the model's ANSWER are written to, as a template —
+   * `files_to = "{{paths.cellOut}}/{{input.id}}"`. The model has no write tool; it returns
+   * `=== file: name ===` … `=== end ===` blocks and layer 2 writes them, refusing any path that leaves
+   * this folder and any folder outside the cell's own output (cell/src/files.ts).
+   */
+  files_to?: string;
+  /**
+   * model steps only: tools of outside services the model may call, each by its full name —
+   * `mcp_tools = ["mcp__atlassian__getJiraIssue"]`. How to reach the service is NOT here: it is the
+   * deployment's file `out/config/mcp/<cell>.json`. No file, no service — the step runs without it.
+   */
+  mcp_tools?: string[];
+  /**
+   * With `tools`: folders the model may read besides the cell's own, as templates —
+   * `read_dirs = ["{{config.territory}}"]`. Everything else on the disk is out of its reach.
+   */
+  read_dirs?: string[];
   /**
    * shadow steps, and code steps with a canary: which fields ARE the decision (cell/src/compare.ts).
    * With it the two paths are compared field by field and wording may differ; without it, by hash — and
@@ -384,6 +412,24 @@ export function validateManifest(m: Partial<CellManifest>): string[] {
       if (!(m.needs ?? []).includes("journal")) errs.push(`steps.${s.name}: an observer needs "journal" in needs[] — that is where every projection is computed from`);
     } else if (s.view !== undefined) {
       errs.push(`steps.${s.name}: view belongs to executor "observe" — this one is "${s.executor}"`);
+    }
+    if (s.tools !== undefined) {
+      if (!AI_BACKED.includes(s.executor) && !(s.canary ?? 0)) errs.push(`steps.${s.name}: tools are what a MODEL may use — this step is "${s.executor}" and calls no model`);
+      const bad = Array.isArray(s.tools) ? s.tools.filter((t) => !(MODEL_TOOLS as readonly string[]).includes(t)) : ["(not a list)"];
+      if (bad.length) errs.push(`steps.${s.name}: tools may only be ${MODEL_TOOLS.join(", ")} — not ${bad.join(", ")}. A model step reads; writing and running belong to code steps`);
+    }
+    if (s.files_to !== undefined) {
+      if (s.executor !== "ai") errs.push(`steps.${s.name}: files_to says where a MODEL's answer files go — this step is "${s.executor}"`);
+      if (typeof s.files_to !== "string" || !s.files_to.trim()) errs.push(`steps.${s.name}: files_to must be a folder`);
+    }
+    if (s.mcp_tools !== undefined) {
+      if (s.executor !== "ai") errs.push(`steps.${s.name}: mcp_tools are what a MODEL may call — this step is "${s.executor}"`);
+      const bad = Array.isArray(s.mcp_tools) ? s.mcp_tools.filter((t) => typeof t !== "string" || !/^mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_-]+$/.test(t)) : ["(not a list)"];
+      if (bad.length) errs.push(`steps.${s.name}: mcp_tools must be full tool names like mcp__server__tool, one by one — not ${bad.join(", ")}. A whole server cannot be allowed`);
+    }
+    if (s.read_dirs !== undefined) {
+      if (!s.tools?.length) errs.push(`steps.${s.name}: read_dirs widens what the read tools see — this step declares no tools`);
+      if (!Array.isArray(s.read_dirs) || s.read_dirs.some((d) => typeof d !== "string" || !d)) errs.push(`steps.${s.name}: read_dirs must be a list of paths`);
     }
     if (AI_BACKED.includes(s.executor) && !s.prompt) {
       errs.push(`steps.${s.name}: executor "${s.executor}" requires a prompt`);

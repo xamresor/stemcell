@@ -75,7 +75,8 @@ const VERSION = loadJson<{ version?: string }>(join(ROOT, "package.json"), {}).v
  * Both windows read this same function — an operator who opens one and believes they opened both is
  * exactly the accident this is shaped to prevent.
  */
-const consoleGuard = (): { actionToken?: string; allowUnlockedActions?: boolean } => ({
+const consoleGuard = (): { actionToken?: string; allowUnlockedActions?: boolean; readPassword?: string } => ({
+  ...(process.env.STEM_CELL_CONSOLE_PASSWORD ? { readPassword: process.env.STEM_CELL_CONSOLE_PASSWORD } : {}),
   ...(process.env.STEM_CELL_CONSOLE_TOKEN ? { actionToken: process.env.STEM_CELL_CONSOLE_TOKEN } : {}),
   ...(process.env.STEM_CELL_CONSOLE_OPEN === "1" ? { allowUnlockedActions: true } : {}),
 });
@@ -447,7 +448,7 @@ async function main(): Promise<number> {
           if (spawnSync("bwrap", ["--version"]).status !== 0) throw new Error(`sandbox.mode is "bwrap" here and bubblewrap is not installed — refusing to run ${name} outside the jail`);
           for (const d of [join(INSTANCE, "out", "cells", name), join(INSTANCE, "out", "config"), join(INSTANCE, "runs", name)]) mkdirSync(d, { recursive: true });
           const jail = bwrapArgs({
-            cell: name, root: ROOT, instance: INSTANCE, home: homedir(),
+            cell: name, root: ROOT, instance: INSTANCE, home: homedir(), nodeDir: dirname(dirname(process.execPath)),
             needsModel: cell.manifest.needs.includes("model"),
             offline: sandbox.offline.includes(name),
             extraWritable: sandbox.writable[name] ?? [],
@@ -529,6 +530,7 @@ async function main(): Promise<number> {
           // partial expositions that a scraper would refuse anyway.
           metrics: { journal: m.journal, clock: m.clock, delivery: m.delivery, budget: m.budget, version: VERSION },
           ...(flag("port") ? { port: Number(flag("port")) } : {}),
+          ...(process.env.STEM_CELL_CONSOLE_PASSWORD ? { readPassword: process.env.STEM_CELL_CONSOLE_PASSWORD } : {}),
         });
         // The door beats too. It is a page rather than a worker, but "the door is up" is the first thing
         // anybody wants to know and the only way to know it was to try opening it.

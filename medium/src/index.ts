@@ -15,6 +15,7 @@ export type {
   StepEvent,
   Wire,
 } from "./ports.js";
+export { MODEL_TOOLS } from "./ports.js";
 export { openDatabase, type SqlDatabase, type SqlStatement } from "./sqlite.js";
 export { loadJson, saveJson } from "./store.js";
 export { fixedClock, realClock } from "./clock.js";

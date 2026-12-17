@@ -41,6 +41,14 @@ max_usd_per_run = 3.0
 [[steps]]
 name = "draft"
 executor = "ai"
+# The model returns its files in the answer; layer 2 writes them here and nowhere else (2026-12-17).
+files_to = "{{paths.cellOut}}/{{input.key}}"
+# The model reads code here, so it is given the read tools and nothing else (default: no tools at all).
+tools = ["Read", "Glob", "Grep"]
+# Reaching Jira and the knowledge base is the deployment's file out/config/mcp/jira-spec-drafter.json; the two
+# tools are named one by one so the tracker's writing tools stay out of reach.
+mcp_tools = ["mcp__atlassian__getJiraIssue", "mcp__kb__search"]
+read_dirs = ["{{config.territory}}"]
 prompt = """
 You are a self-contained task-cell — ONE cell for ONE task. Draft planning docs for Jira issue
 {{input.key}} ("{{input.summary}}"). Follow the capsule CLAUDE.md (Jira READ-ONLY; ground
@@ -50,11 +58,16 @@ GROUND IN REAL CONTEXT:
 1. atlassian MCP getJiraIssue for {{input.key}}: description, type, priority, status, labels,
    last 3-5 comments. If the latest comment carries instructions, prioritise it (sm-jira-guidance).
 2. kb MCP: search the company knowledge base.
-3. CODE TERRITORY {{config.territory}} (read-only): Read/Grep/Glob + `git -C {{config.territory}} log`.
+3. CODE TERRITORY {{config.territory}} (read-only): Read/Grep/Glob. You have no shell.
    If the code isn't there (FE/BO/Maps in other repos), say so.
-Use triage-issue / spec-to-backlog skills as structure only — no Jira writes.
+If a service above is not available to you, say so in reasoning.md and work from what you have. No Jira writes.
 
-WRITE these four files into {{paths.cellOut}}/{{input.key}} (nothing outside it; do NOT modify Jira or the territory):
+You have no tool that writes. RETURN each file in your answer as a block, exactly like this, and the
+engine writes it for you:
+=== file: <name> ===
+<the file's content>
+=== end ===
+RETURN these four files (plain names, no folders; do NOT modify Jira or the territory):
 - description.md — what/why, acceptance criteria, open questions (quote Jira faithfully; separate
   quotes from interpretation).
 - plan.md — milestones/subtasks, sequencing, dependencies, risks, QA, effort.

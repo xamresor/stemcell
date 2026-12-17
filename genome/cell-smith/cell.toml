@@ -56,6 +56,12 @@ module = "steps/survey.ts"
 [[steps]]
 name = "draft"
 executor = "ai"
+# The model returns the cell as files in its answer; layer 2 writes them into the new cell's folder — the one
+# place this cell's declared territory.write reaches (2026-12-17).
+files_to = "{{paths.instanceRoot}}/genome/{{input.name}}"
+# The model reads code here, so it is given the read tools and nothing else (default: no tools at all).
+tools = ["Read", "Glob", "Grep"]
+read_dirs = ["{{paths.instanceRoot}}"]
 # R7, as a declaration rather than a promise: whatever the survey step found reaches this prompt as SHAPE —
 # names, types, counts, structure — and never as content. Layer 2 does the redaction at the moment the
 # prompt is built, and records how many values it kept out, so "no client data reached the model" is a line
@@ -78,7 +84,12 @@ THE REQUEST
 WHAT THE CATALOGUE ALREADY HAS (from the survey step — compose with it, never duplicate it):
 {{state.survey}}
 
-WRITE the complete cell into {{paths.instanceRoot}}/genome/{{input.name}}/ and nowhere else:
+You have no tool that writes. RETURN each file in your answer as a block, exactly like this, and the
+engine writes it for you:
+=== file: <name> ===
+<the file's content>
+=== end ===
+RETURN the complete cell as files; their names are paths inside the cell's folder (cell.toml, steps/judge.ts, …):
 
   cell.toml     the manifest: name/domain/workflow, consumes/produces exactly as requested,
                 cell_contract_version = 1, concurrency = 1, needs[] listing only the medium ports you

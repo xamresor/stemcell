@@ -77,6 +77,11 @@ export interface JailSpec {
   extraWritable: string[];
   /** for tests; the real one is fs.existsSync */
   exists?: (p: string) => boolean;
+  /**
+   * Where the running node lives (the folder above bin/). When it is under home — nvm, a user install —
+   * it is put back read-only after home is emptied; without it the cell could not start.
+   */
+  nodeDir?: string;
 }
 
 /**
@@ -87,12 +92,24 @@ export interface JailSpec {
 export function bwrapArgs(s: JailSpec): string[] {
   const out = join(s.instance, "out");
   const a = ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--die-with-parent"];
+  // HOME IS EMPTY (2026-12-17). Read-only was not enough: ~/.ssh, browser profiles, other projects' .env
+  // files and the owner's mail tokens could all be READ by a step, and reading is how data leaves. Home
+  // becomes an empty folder, and only what a cell needs is put back: the release and the node that runs
+  // it (read-only), and — further down — the instance and the model tool's own state.
+  const underHome = (p: string) => p !== s.home && p.startsWith(`${s.home}/`);
+  // (not when the release or the instance IS the home folder: then there would be nothing left to run)
+  if (s.home !== "/" && s.root !== s.home && s.instance !== s.home) {
+    a.push("--tmpfs", s.home);
+    for (const p of [...new Set([s.root, s.nodeDir, s.instance])].filter((x): x is string => !!x && underHome(x))) a.push("--ro-bind", p, p);
+  }
   a.push("--bind", out, out);
   a.push("--ro-bind", join(out, "cells"), join(out, "cells"));
   a.push("--ro-bind", join(out, "config"), join(out, "config"));
   a.push("--bind", join(out, "cells", s.cell), join(out, "cells", s.cell));
   a.push("--bind", join(s.instance, "runs", s.cell), join(s.instance, "runs", s.cell));
   if (s.needsModel) for (const rel of MODEL_STATE) a.push("--bind-try", join(s.home, rel), join(s.home, rel));
+  // …and where the tool itself is found on PATH (a user install puts its launcher in ~/.local/bin)
+  if (s.needsModel) a.push("--ro-bind-try", join(s.home, ".local", "bin"), join(s.home, ".local", "bin"));
   for (const p of s.extraWritable) a.push("--bind", p, p);
   if (s.offline) a.push("--unshare-net");
   return a;

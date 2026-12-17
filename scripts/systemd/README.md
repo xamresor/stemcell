@@ -111,6 +111,19 @@ they need user namespaces that some machines do not give, and on the owner's lap
 silently ignored, with no error. `PrivateNetwork=yes` did work there. bubblewrap worked on the same machine,
 with no root and no daemon.
 
-What it does not do yet: cut the network by what a cell declares. The collectors read web pages and do not
+Home is empty inside the jail: what remains is the release, the node that runs it, the instance and the
+model tool's own state. `~/.ssh`, browser profiles and other projects' files are not there to be read.
+
+**Codex has its own, tighter jail** whether or not `sandbox.mode` is on: `-s read-only` stops Codex from
+writing, not from reading, and it has no "no tools" mode. Every Codex call runs in bubblewrap with a root
+that holds only the system's programs, `~/.codex`, a scratch folder and the step's folder. No bubblewrap, no
+call; `STEM_CELL_CODEX_JAIL=off` switches it off on purpose.
+
+**A password for the pages.** Set `STEM_CELL_CONSOLE_PASSWORD` in the instance's `.env` when a cell reads
+mail: every route but `/_health` then asks for it (the browser's own dialog, or `Authorization: Bearer`).
+Without it the pages are open to everything that reaches loopback on the box.
+
+What it does not do yet: every cell process still gets the whole `.env` of the instance, so a secret one
+cell needs is in the environment of all of them. And it does not cut the network by what a cell declares. The collectors read web pages and do not
 say so in their manifests, so a guess would break them. Until reading the network is a declared effect,
 `offline` is the deployment's explicit list.

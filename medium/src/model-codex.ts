@@ -18,11 +18,52 @@
 //   · it cannot share a login between two machines. Refresh tokens are single-use: the first machine to
 //     refresh invalidates the other's copy ("refresh token was already used", seen 2026-09-08). One login
 //     per machine, done by the owner with `codex login`; never copy auth.json around.
-import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+//
+// THE JAIL (2026-12-17). `-s read-only` stops Codex from WRITING; it still lets the model run `cat` on any
+// file the owner can read. Measured: a step asked for a file outside its folder and got it. Codex has no
+// switch for "no tools at all", so the limit is put around the whole CLI instead: bubblewrap with a root
+// that holds only the system's programs, Codex's own folder (its login), a scratch folder for the answer,
+// and the step's folder read-only. Home, /etc, the instance's secrets and every other cell are simply not
+// there. Measured the same day: inside the jail the same request answers CANNOT, and an ordinary question
+// is still answered. On by default and fail-closed: no bubblewrap, no call — unless the deployment says
+// STEM_CELL_CODEX_JAIL=off out loud.
+import { spawn, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import type { ModelCall, ModelPort, ModelResult } from "./ports.js";
+
+export interface CodexJail {
+  /** the real path of the codex binary */
+  exe: string;
+  home: string;
+  /** where the answer file is written */
+  scratch: string;
+  /** the step's folder — visible read-only */
+  cwd: string;
+  /** more folders the step declared it reads */
+  readDirs: string[];
+}
+
+/** The bubblewrap arguments for one Codex call: a root with nothing in it but what the call needs. */
+export function codexJailArgs(j: CodexJail): string[] {
+  const codexHome = join(j.home, ".codex");
+  const a = [
+    "--unshare-all", "--share-net", "--die-with-parent",
+    "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+    "--ro-bind", "/etc/ssl", "/etc/ssl", "--ro-bind-try", "/etc/ca-certificates", "/etc/ca-certificates",
+    "--ro-bind", "/etc/resolv.conf", "/etc/resolv.conf", "--ro-bind-try", "/etc/hosts", "/etc/hosts", "--ro-bind-try", "/etc/nsswitch.conf", "/etc/nsswitch.conf",
+    "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+    "--bind", codexHome, codexHome,
+    "--bind", j.scratch, j.scratch,
+    "--ro-bind", j.cwd, j.cwd,
+  ];
+  for (const d of j.readDirs) a.push("--ro-bind", d, d);
+  // a binary installed outside ~/.codex and /usr (npm global, /opt) has to be visible to be run
+  if (!j.exe.startsWith(`${codexHome}/`) && !j.exe.startsWith("/usr/")) a.push("--ro-bind", dirname(j.exe), dirname(j.exe));
+  a.push("--chdir", j.cwd, "--setenv", "HOME", j.home);
+  return a;
+}
 
 export interface CodexModelOptions {
   /** the binary. Default: codex */
@@ -33,7 +74,23 @@ export interface CodexModelOptions {
   timeoutMs?: number;
   /** for tests: run this instead of spawning anything */
   spawnFn?: typeof spawn;
+  /** "bwrap" (default) runs the CLI in the jail; "off" only when the deployment said so */
+  jail?: "bwrap" | "off";
+  /** for tests: the binary's real path, and whether bubblewrap is there */
+  resolveExe?: (cmd: string) => string | undefined;
+  hasBwrap?: () => boolean;
 }
+
+const whichReal = (cmd: string): string | undefined => {
+  try {
+    if (cmd.includes("/")) return realpathSync(cmd);
+    const r = spawnSync("sh", ["-c", `command -v -- "$0"`, cmd], { encoding: "utf8" });
+    const p = r.stdout.trim();
+    return p ? realpathSync(p) : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 export interface CodexTokens {
   input: number;
@@ -71,12 +128,30 @@ export class CodexCliModel implements ModelPort {
     if (model) args.push("-m", model);
     args.push(c.prompt);
 
+    let run = cmd;
+    let runArgs = args;
+    const jail = this.o.jail ?? (process.env.STEM_CELL_CODEX_JAIL === "off" ? "off" : "bwrap");
+    if (jail === "bwrap") {
+      const hasBwrap = this.o.hasBwrap ?? (() => spawnSync("bwrap", ["--version"]).status === 0);
+      const exe = (this.o.resolveExe ?? whichReal)(cmd);
+      if (!hasBwrap() || !exe) {
+        rmSync(scratch, { recursive: true, force: true });
+        throw new Error(
+          !exe
+            ? `model call refused: ${cmd} was not found, so it cannot be put in the jail`
+            : "model call refused: Codex runs in a bubblewrap jail and bubblewrap is not installed (apt install bubblewrap). STEM_CELL_CODEX_JAIL=off runs it without one — then the model can read every file this user can",
+        );
+      }
+      run = "bwrap";
+      runArgs = [...codexJailArgs({ exe, home: homedir(), scratch, cwd: c.cwd ?? scratch, readDirs: (c.tools?.length ? c.readDirs ?? [] : []).filter((d) => d.startsWith("/")) }), "--", exe, ...args];
+    }
+
     const timeoutMs = c.timeoutMs ?? this.o.timeoutMs ?? 180_000;
     const spawnFn = this.o.spawnFn ?? spawn;
 
     try {
       const { stdout, stderr, code } = await new Promise<{ stdout: string; stderr: string; code: number | null }>((resolve, reject) => {
-        const child = spawnFn(cmd, args, { cwd: c.cwd, stdio: ["ignore", "pipe", "pipe"] });
+        const child = spawnFn(run, runArgs, { ...(jail === "off" && c.cwd ? { cwd: c.cwd } : {}), stdio: ["ignore", "pipe", "pipe"] });
         let out = "";
         let err = "";
         const timer = setTimeout(() => {

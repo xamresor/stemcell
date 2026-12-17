@@ -174,3 +174,22 @@ test("a socket that exists but answers nothing is a 502 that says so", async () 
     f.cleanup();
   }
 });
+
+test("with a console password every page asks for it — a browser's Basic dialog or a Bearer header — and /_health stays open", async () => {
+  const f = fixture();
+  const door = await serveDoor({ instanceRoot: f.root, cells: [], port: 0, log: () => {}, readPassword: "s3cret-for-test" });
+  const url = `http://127.0.0.1:${door.port}`;
+  try {
+    const bare = await fetch(`${url}/_cells`);
+    assert.equal(bare.status, 401);
+    assert.match(bare.headers.get("www-authenticate") ?? "", /Basic/, "a browser shows its own dialog");
+    assert.equal((await fetch(`${url}/_cells`, { headers: { authorization: "Bearer wrong" } })).status, 401);
+    assert.equal((await fetch(`${url}/_cells`, { headers: { authorization: "Bearer s3cret-for-test" } })).status, 200);
+    const basic = Buffer.from("anyone:s3cret-for-test").toString("base64");
+    assert.equal((await fetch(`${url}/_cells`, { headers: { authorization: `Basic ${basic}` } })).status, 200);
+    assert.notEqual((await fetch(`${url}/_health`)).status, 401, "a supervisor can still ask whether it is alive");
+  } finally {
+    await door.close();
+    f.cleanup();
+  }
+});

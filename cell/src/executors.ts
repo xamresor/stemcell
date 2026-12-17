@@ -13,6 +13,7 @@ import type { BudgetPort, ClockPort, DeliveryPort, ModelPort } from "@stem-cell/
 import type { StepDef } from "./manifest.js";
 import type { StepContext, StepFn, StepResult } from "./steps.js";
 import { redactState } from "./recon.js";
+import { writeAnswerFiles } from "./files.js";
 import { makeWorkerExecutor } from "./worker.js";
 
 /**
@@ -45,6 +46,10 @@ export interface AiExecutorOptions {
   /** the model runs here, so a prompt may name files relative to the cell */
   cwd: string;
   modelName?: string;
+  /** the organism's genome/, only for a cell that declared territory.write — else answer files stay in cellOut */
+  territoryRoot?: string;
+  /** the deployment's file for this cell's outside services, when it exists (out/config/mcp/<cell>.json) */
+  mcpConfig?: string;
 }
 
 /** Anabiosis, not overdraft: the budget refusing IS the brake, and it has its own error type so the
@@ -76,12 +81,28 @@ export function makeAiExecutor(o: AiExecutorOptions): StepFn {
         capUsd: o.capUsd,
         cwd: o.cwd,
         ...(o.modelName !== undefined ? { model: o.modelName } : {}),
+        ...(step.tools?.length ? { tools: step.tools } : {}),
+        ...(step.mcp_tools?.length && o.mcpConfig ? { mcpTools: step.mcp_tools, mcpConfig: o.mcpConfig } : {}),
+        // an unset template ("{{config.territory}}" with no territory) is not a folder — it is dropped
+        ...(step.tools?.length && step.read_dirs?.length
+          ? { readDirs: step.read_dirs.map((d) => interpolate(d, ctx).trim()).filter((d) => d.startsWith("/")) }
+          : {}),
       });
       // capture what it ACTUALLY cost. Writing min(cost, cap) here is the bug that made a $2.95 run
       // look like $2.00 and flattered the cost curve by thirty percent.
       o.budget.capture(hold.holdId, res.costUsd);
+      // The model has no hands; files it wants to leave travel in the answer and are written HERE, after
+      // the path check. An unfilled template is refused: "{{input.id}}" is not a folder name.
+      let files: string[] | undefined;
+      if (step.files_to) {
+        const dir = interpolate(step.files_to, ctx);
+        if (dir.includes("{{")) throw new Error(`step "${step.name}": files_to has a value this run does not carry: ${dir}`);
+        files = writeAnswerFiles(res.text, { dir, allowedRoots: [ctx.paths.cellOut, ...(o.territoryRoot ? [o.territoryRoot] : [])] });
+      }
       return {
-        output: { text: res.text },
+        output: { text: res.text, ...(files ? { files } : {}) },
+        // Not claimed as evidence here: saying which files count is the checking step's job, and a file
+        // listed by both would be counted twice. The paths are in the output for that step to read.
         costUsd: res.costUsd,
         // The counts travel with the result, so a run record can say what the filter actually did. "It ran"
         // is a claim; 431 values dropped is evidence.

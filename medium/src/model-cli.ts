@@ -17,22 +17,19 @@
 // when the cap is zero, and the budget ledger above catches an overshoot after the fact, which is the
 // honest division of labour rather than a comforting one.
 import { spawn } from "node:child_process";
-import type { ModelCall, ModelPort, ModelResult } from "./ports.js";
+import { MODEL_TOOLS, type ModelCall, type ModelPort, type ModelResult } from "./ports.js";
 
 export interface CliModelOptions {
   /** the binary. Default: claude */
   command?: string;
   /** model id passed through to the CLI */
   model?: string;
-  /** tools the CLI may not use. Default: everything that touches the world — a text step needs none */
-  disallowTools?: string[];
   /** hard wall-clock ceiling; the process is killed and the call fails */
   timeoutMs?: number;
   /** for tests: run this instead of spawning anything */
   spawnFn?: typeof spawn;
 }
 
-const DEFAULT_DISALLOWED = ["Bash", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch", "Task"];
 
 export class CliModel implements ModelPort {
   readonly name: string;
@@ -46,8 +43,25 @@ export class CliModel implements ModelPort {
     const args = ["-p", c.prompt, "--output-format", "json"];
     const model = c.model ?? this.o.model;
     if (model) args.push("--model", model);
-    const disallow = this.o.disallowTools ?? DEFAULT_DISALLOWED;
-    if (disallow.length) args.push("--disallowedTools", disallow.join(","));
+    // An ALLOW list that starts empty (2026-12-17). The deny list this replaces left everything unnamed
+    // open: measured on a real machine, a model step read a file outside its folder and saw the mail,
+    // calendar and cloud-trigger tools connected to the owner's account. Three switches close that:
+    //   --tools ""              no built-in tools unless the step declared read tools;
+    //   --strict-mcp-config     with no --mcp-config: no connected services at all;
+    //   --setting-sources ""    the owner's own permissions, hooks and instructions are not a worker's.
+    // The same switches cut the price of a trivial call about tenfold ($0.69 → $0.06 measured): the
+    // owner's whole setup was being loaded into every worker's context.
+    const tools = c.tools ?? [];
+    const foreign = tools.filter((t) => !(MODEL_TOOLS as readonly string[]).includes(t));
+    if (foreign.length) throw new Error(`model call refused: ${foreign.join(", ")} is not a tool a model step can have (only ${MODEL_TOOLS.join(", ")})`);
+    args.push("--tools", tools.join(","), "--strict-mcp-config", "--setting-sources", "");
+    // Only a step with read tools has any use for more folders; without tools the list is not passed at all.
+    const dirs = tools.length ? (c.readDirs ?? []).filter((d) => d.startsWith("/")) : [];
+    if (dirs.length) args.push("--add-dir", ...dirs);
+    // Outside services: only from the deployment's own file, and only the tools named one by one. A whole
+    // server is never allowed — a tracker's server has tools that write.
+    const mcp = (c.mcpTools ?? []).filter((t) => /^mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_-]+$/.test(t));
+    if (mcp.length && c.mcpConfig) args.push("--mcp-config", c.mcpConfig, "--allowedTools", mcp.join(","));
 
     const timeoutMs = c.timeoutMs ?? this.o.timeoutMs ?? 180_000;
     const spawnFn = this.o.spawnFn ?? spawn;

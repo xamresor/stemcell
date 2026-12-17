@@ -22,20 +22,16 @@ const FRONT = (id: string, extra = "") => `---\ntask: ${id}\ngenerated_by: test\
 const CLEAR = (id: string) => FRONT(id, "clarity: clear\nopen_questions: []\n");
 const BODY = (id: string, name: string, front: string) => front + `# ${name}\n\nGrounded, non-trivial content for ${id}. `.padEnd(300, "x");
 
-/** A model that writes what the prompt told it to write. The prompt names the directory; so does verify. */
+/** A model that RETURNS the files it was asked for, as blocks — it has no hands; layer 2 writes them (files_to). */
 function writingModel(o: { id: string; front: (id: string) => string; only?: readonly string[]; hollow?: boolean; costUsd?: number }) {
   return {
     name: "writes-the-files",
     call: async ({ prompt }: { prompt: string }) => {
-      // the model is told a path and obeys it — the same coupling a real agent has, and the reason the
-      // prompt interpolates layer 2's paths instead of a field somebody has to remember to pass
-      const dir = /(\/\S*out\/cells\/ticket-triage\/[^\s)]+)/.exec(prompt)?.[1];
-      assert.ok(dir, "the prompt must name where to write");
-      mkdirSync(dir, { recursive: true });
-      for (const n of o.only ?? REQUIRED_DELIVERABLES) {
-        writeFileSync(join(dir, n), o.hollow ? "TODO" : BODY(o.id, n, n === "description.md" ? o.front(o.id) : FRONT(o.id)));
-      }
-      return { text: '{"status":"done"}', costUsd: o.costUsd ?? 0.4 };
+      assert.match(prompt, /=== file: <name> ===/, "the prompt must say how files are returned");
+      const blocks = (o.only ?? REQUIRED_DELIVERABLES).map(
+        (n) => `=== file: ${n} ===\n${o.hollow ? "TODO" : BODY(o.id, n, n === "description.md" ? o.front(o.id) : FRONT(o.id))}\n=== end ===`,
+      );
+      return { text: `${blocks.join("\n")}\n{"status":"done"}`, costUsd: o.costUsd ?? 0.4 };
     },
   };
 }
@@ -71,7 +67,7 @@ test("the real manifest loads: two steps, the throttles invariant 9 demands, and
   assert.equal(manifest.steps[0]!.executor, "ai");
   assert.equal(manifest.steps[1]!.executor, "code");
   // the prompt names layer 2's paths and this deployment's config, not fields somebody must remember
-  assert.match(manifest.steps[0]!.prompt!, /\{\{paths\.cellOut\}\}/);
+  assert.equal(manifest.steps[0]!.files_to, "{{paths.cellOut}}/{{input.id}}", "the folder is declared, not asked of the model");
   assert.match(manifest.steps[0]!.prompt!, /\{\{config\.territory\}\}/);
 });
 

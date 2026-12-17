@@ -80,16 +80,15 @@ test("a collected day becomes a verified brief, and the brief is announced", asy
     journal: new MemoryJournal(clock),
     budget: new Ledger(join(root, "out", "budget.sqlite"), { limitUsd: 1, clock }),
     clock,
-    // a model that does what the prompt tells it: write the file, and nothing else
+    // a model that does what the prompt tells it: return the file, and nothing else
     model: {
       name: "writes-the-file",
       call: async ({ prompt }) => {
-        const target = /Write the brief to (\S+\.md)/.exec(prompt)?.[1];
-        assert.ok(target, "the prompt must name the file, interpolated from paths.cellOut");
+        const name = /ONE file named (\S+\.md)/.exec(prompt)?.[1];
+        assert.ok(name, "the prompt must name the file the brief is returned as");
         assert.match(prompt, /candidate shortlist/, "the collected data reached the prompt through the envelope");
-        mkdirSync(dirname(target), { recursive: true });
-        writeFileSync(target, GOOD);
-        return { text: "written", costUsd: 0.004 };
+        // no hands: the brief travels in the answer and layer 2 writes it (files_to)
+        return { text: `=== file: ${name} ===\n${GOOD}\n=== end ===`, costUsd: 0.004 };
       },
     },
   };

@@ -95,3 +95,17 @@ test("a draft that disagrees is a measurement, not an alarm: a shadow miss raise
   await runSteps(parseManifest(SHADOW), engine([{ id: "a", fit: "drop" }, { id: "b", fit: "drop" }]) as never, ctx("r5") as never, { clock: fixedClock(NOW), journal } as never);
   assert.deepEqual(readCodes(journal, { confirmAfter: 1 }), []);
 });
+
+test("a model step gets no tools unless it declares read tools, and nothing but read tools can be declared", async () => {
+  const withTools = SHADOW.replace('prompt = "p"', 'prompt = "p"\ntools = ["Read", "Grep"]');
+  const seen: unknown[] = [];
+  const { makeAiExecutor } = await import("../src/executors.js");
+  const model = { name: "fake", call: async (c: { tools?: string[] }) => { seen.push(c.tools); return { text: "x", costUsd: 0 }; } };
+  const budget = { authorize: () => ({ holdId: "h" }), capture: () => {}, release: () => {} };
+  const ai = makeAiExecutor({ model, budget, capUsd: 1, cellName: "t", cwd: "/c" } as never);
+  const c = ctx("r6");
+  await ai(parseManifest(withTools).steps[0]!, c as never);
+  await ai(parseManifest(SHADOW).steps[0]!, c as never);
+  assert.deepEqual(seen, [["Read", "Grep"], undefined]);
+  assert.throws(() => parseManifest(SHADOW.replace('prompt = "p"', 'prompt = "p"\ntools = ["Bash"]')), /tools may only be Read, Glob, Grep/);
+});

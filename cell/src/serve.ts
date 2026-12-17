@@ -33,6 +33,7 @@
 //     owns, and a flag here would be the one thing everybody copies from a tutorial.
 //   · a request body is DATA (invariant 10). It is parsed as JSON, capped, and handed on as a payload;
 //     nothing in it is ever read as an instruction.
+import { createHash, timingSafeEqual } from "node:crypto";
 import { chmodSync, createReadStream, existsSync, mkdirSync, realpathSync, rmSync, statSync } from "node:fs";
 import { createServer, request, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
@@ -69,7 +70,38 @@ export const MAX_BODY_BYTES = 64 * 1024;
 /** How often a repeated view is worth one journal line. The "screen is on" signal, not an audit log. */
 export const VIEW_DEBOUNCE_MS = 8_000;
 
+/**
+ * The door's reading lock (2026-12-17).
+ *
+ * The pages were open to anything that reaches loopback — every other user and service on the box. That
+ * was a fair trade while pages showed queue lengths. It is not once a cell reads mail: the pages then show
+ * what strangers wrote, names and all. With `STEM_CELL_CONSOLE_PASSWORD` set, every route but `/_health`
+ * asks for it: a browser offers its own dialog (HTTP Basic, any user name), a script sends
+ * `Authorization: Bearer <password>`. Compared in constant time, because this one IS a login. Unset = open,
+ * as before, and the start-up line says so.
+ */
+export function readAllowed(req: IncomingMessage, password: string | undefined): boolean {
+  if (!password) return true;
+  const header = req.headers.authorization ?? "";
+  let offered = "";
+  if (header.startsWith("Bearer ")) offered = header.slice(7).trim();
+  else if (header.startsWith("Basic ")) {
+    const decoded = Buffer.from(header.slice(6).trim(), "base64").toString("utf8");
+    offered = decoded.slice(decoded.indexOf(":") + 1);
+  }
+  const a = createHash("sha256").update(offered).digest();
+  const b = createHash("sha256").update(password).digest();
+  return timingSafeEqual(a, b);
+}
+
+function refuseRead(res: ServerResponse): void {
+  res.writeHead(401, { "content-type": "text/plain; charset=utf-8", "www-authenticate": 'Basic realm="stem-cell", charset="UTF-8"' });
+  res.end("this console asks for its password (STEM_CELL_CONSOLE_PASSWORD on the machine that runs it)\n");
+}
+
 export interface ServeOptions {
+  /** every route but /_health asks for this when set — see readAllowed */
+  readPassword?: string;
   journal: JournalPort;
   clock: ClockPort;
   delivery?: DeliveryPort;
@@ -343,11 +375,11 @@ export function mountCell(cell: Cell, o: ServeOptions): Mount {
     }
     if (wantsPost) {
       if (o.actionToken) {
-        // Constant-time is overkill for a loopback door with one owner, and lying about the reason is not:
-        // this is a lock on the two routes that act, not a login.
+        // Compared in constant time since 2026-12-17: the door now sits in front of mail, and a lock that
+        // can be timed is a weaker lock for no saving.
         const header = req.headers.authorization ?? "";
         const offered = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
-        if (offered !== o.actionToken) {
+        if (!timingSafeEqual(createHash("sha256").update(offered).digest(), createHash("sha256").update(o.actionToken).digest())) {
           send(res, 401, "text/plain; charset=utf-8", `${route.path} does something, and this instance locks the routes that do: send Authorization: Bearer <STEM_CELL_CONSOLE_TOKEN>`);
           return;
         }
@@ -601,6 +633,7 @@ export async function serveConsole(cells: Cell[], o: ServeOptions): Promise<Serv
 
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    if (url.pathname !== "/_health" && !readAllowed(req, o.readPassword)) return refuseRead(res);
     void (async () => {
       if (url.pathname === "/_metrics") {
         // Read-only, like the pages and `/_health`, and behind the same loopback. It exposes nothing a
@@ -797,6 +830,8 @@ export async function serveCellSocket(cell: Cell, o: ServeOptions & { socketPath
 }
 
 export interface DoorOptions {
+  /** every route but /_health asks for this when set — see readAllowed */
+  readPassword?: string;
   instanceRoot: string;
   /** every cell that declares a window, with its tab — the nav is still a projection of manifests */
   cells: { name: string; ui?: { tab: string; group?: string; icon?: string; order?: number } }[];
@@ -839,6 +874,7 @@ export async function serveDoor(o: DoorOptions): Promise<{ port: number; server:
 
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    if (url.pathname !== "/_health" && !readAllowed(req, o.readPassword)) return refuseRead(res);
     const up = reachable();
     if (url.pathname === "/_metrics") {
       if (!o.metrics) {

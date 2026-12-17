@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { bwrapArgs, loadSandboxPolicy } from "../src/sandbox.js";
 
 const base = { cell: "lead-triage", root: "/srv/sc/current", instance: "/srv/sc/state", home: "/home/owner", exists: () => true };
@@ -75,14 +75,15 @@ const haveBwrap = spawnSync("bwrap", ["--ro-bind", "/", "/", "true"]).status ===
 test("for real, where bubblewrap runs: own folder writable, a neighbour's not, and offline has no network", { skip: !haveBwrap && "bubblewrap is not usable here" }, () => {
   const inst = mkdtempSync(join(tmpdir(), "sc-sbx-real-"));
   for (const d of ["out/cells/me", "out/cells/neighbour", "out/config", "runs/me"]) mkdirSync(join(inst, d), { recursive: true });
-  const args = bwrapArgs({ cell: "me", root: process.cwd(), instance: inst, home: process.env.HOME ?? "/root", needsModel: false, offline: true, extraWritable: [], exists: () => true });
+  const args = bwrapArgs({ cell: "me", root: "/nonexistent-release", instance: inst, home: process.env.HOME ?? "/root", nodeDir: dirname(dirname(process.execPath)), needsModel: false, offline: true, extraWritable: [], exists: () => true });
   const script = `
     const fs = require("node:fs");
     const tryWrite = (p) => { try { fs.writeFileSync(p, "x"); return "ok"; } catch (e) { return e.code; } };
     const net = require("node:net").connect({ host: "1.1.1.1", port: 53 });
     net.on("connect", () => { console.log(JSON.stringify(r("connected"))); process.exit(0); });
     net.on("error", (e) => { console.log(JSON.stringify(r(e.code))); process.exit(0); });
-    const r = (n) => ({ own: tryWrite("${inst}/out/cells/me/f"), neighbour: tryWrite("${inst}/out/cells/neighbour/f"), config: tryWrite("${inst}/out/config/f"), store: tryWrite("${inst}/out/bus.sqlite-test"), net: n });
+    const home = (() => { try { return fs.readdirSync(process.env.HOME); } catch (e) { return e.code; } })();
+    const r = (n) => ({ home, own: tryWrite("${inst}/out/cells/me/f"), neighbour: tryWrite("${inst}/out/cells/neighbour/f"), config: tryWrite("${inst}/out/config/f"), store: tryWrite("${inst}/out/bus.sqlite-test"), net: n });
   `;
   const res = spawnSync("bwrap", [...args, "--", process.execPath, "-e", script], { encoding: "utf8", timeout: 20_000 });
   const got = JSON.parse(res.stdout.trim().split("\n").at(-1) ?? "{}");
@@ -91,5 +92,24 @@ test("for real, where bubblewrap runs: own folder writable, a neighbour's not, a
   assert.equal(got.neighbour, "EROFS");
   assert.equal(got.config, "EROFS");
   assert.notEqual(got.net, "connected");
+  // home holds nothing but the way to the running node (when node lives under home at all)
+  const home = process.env.HOME ?? "/root";
+  const nodeTop = process.execPath.startsWith(`${home}/`) ? [process.execPath.slice(home.length + 1).split("/")[0]] : [];
+  assert.deepEqual(got.home, nodeTop, "the owner's home folder is empty inside the jail");
   rmSync(inst, { recursive: true, force: true });
+});
+
+test("home is empty: only the release, the running node and the instance are put back, read-only", () => {
+  const a = bwrapArgs({ cell: "c", root: "/home/owner/stemcell", instance: "/home/owner/state", home: "/home/owner", nodeDir: "/home/owner/.nvm/versions/node/v26", needsModel: false, offline: false, extraWritable: [] });
+  const i = a.indexOf("--tmpfs", a.indexOf("/tmp") + 1);
+  assert.equal(a[i + 1], "/home/owner", "home is replaced by an empty folder");
+  for (const p of ["/home/owner/stemcell", "/home/owner/.nvm/versions/node/v26", "/home/owner/state"]) {
+    const at = a.indexOf(p, i);
+    assert.equal(a[at - 1], "--ro-bind", p);
+  }
+  assert.ok(!a.includes("/home/owner/.ssh"));
+  assert.ok(a.indexOf("/home/owner/state/out") > a.indexOf("/home/owner/state"), "the writable stores come after, over the read-only instance");
+  // a release that IS the home folder cannot have home emptied under it
+  const same = bwrapArgs({ cell: "c", root: "/home/owner", instance: "/home/owner", home: "/home/owner", needsModel: false, offline: false, extraWritable: [] });
+  assert.ok(!same.some((x, k) => x === "--tmpfs" && same[k + 1] === "/home/owner"));
 });

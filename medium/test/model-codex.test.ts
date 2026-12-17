@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { writeFileSync } from "node:fs";
 import type { spawn } from "node:child_process";
-import { CodexCliModel, parseEvents } from "../src/model-codex.js";
+import { CodexCliModel, codexJailArgs, parseEvents } from "../src/model-codex.js";
 
 interface Scripted {
   stdout?: string;
@@ -44,7 +44,7 @@ const OK = [
 
 test("a completed turn returns the text, zero dollars and the tokens the CLI reported", async () => {
   const seen = { args: [] as string[][] };
-  const m = new CodexCliModel({ spawnFn: fakeSpawn({ stdout: OK, last: "ping pong" }, seen) });
+  const m = new CodexCliModel({ jail: "off", spawnFn: fakeSpawn({ stdout: OK, last: "ping pong" }, seen) });
   const r = await m.call({ prompt: "two words", capUsd: 0.05 });
   assert.equal(r.text, "ping pong");
   assert.equal(r.costUsd, 0);
@@ -58,7 +58,7 @@ test("a completed turn returns the text, zero dollars and the tokens the CLI rep
 });
 
 test("without the -o file the last agent_message is the answer", async () => {
-  const m = new CodexCliModel({ spawnFn: fakeSpawn({ stdout: OK }, { args: [] }) });
+  const m = new CodexCliModel({ jail: "off", spawnFn: fakeSpawn({ stdout: OK }, { args: [] }) });
   const r = await m.call({ prompt: "x", capUsd: 0.05 });
   assert.equal(r.text, "ping pong");
 });
@@ -70,18 +70,18 @@ test("an error event is a failed call even when the process exits 0", async () =
     '{"type":"error","message":"Your access token could not be refreshed"}',
     '{"type":"turn.failed","error":{"message":"Your access token could not be refreshed"}}',
   ].join("\n");
-  const m = new CodexCliModel({ spawnFn: fakeSpawn({ stdout: bad, code: 0 }, { args: [] }) });
+  const m = new CodexCliModel({ jail: "off", spawnFn: fakeSpawn({ stdout: bad, code: 0 }, { args: [] }) });
   await assert.rejects(m.call({ prompt: "x", capUsd: 0.05 }), /reported an error: Your access token/);
 });
 
 test("no events at all names the exit code and stderr", async () => {
-  const m = new CodexCliModel({ spawnFn: fakeSpawn({ stdout: "", stderr: "not logged in", code: 1 }, { args: [] }) });
+  const m = new CodexCliModel({ jail: "off", spawnFn: fakeSpawn({ stdout: "", stderr: "not logged in", code: 1 }, { args: [] }) });
   await assert.rejects(m.call({ prompt: "x", capUsd: 0.05 }), /exited 1 and wrote no JSON events: not logged in/);
 });
 
 test("a cap of zero is refused before anything is spawned", async () => {
   const seen = { args: [] as string[][] };
-  const m = new CodexCliModel({ spawnFn: fakeSpawn({ stdout: OK }, seen) });
+  const m = new CodexCliModel({ jail: "off", spawnFn: fakeSpawn({ stdout: OK }, seen) });
   await assert.rejects(m.call({ prompt: "x", capUsd: 0 }), /authorised nothing/);
   assert.equal(seen.args.length, 0);
 });
@@ -98,4 +98,36 @@ test("the model id goes through as -m and into the port name", async () => {
 test("parseEvents ignores non-JSON noise between events", () => {
   const ev = parseEvents('Reading additional input from stdin...\n{"type":"turn.started"}\ngarbage\n{"type":"turn.completed"}\n');
   assert.deepEqual(ev.map((e) => e.type), ["turn.started", "turn.completed"]);
+});
+
+// The jail (2026-12-17): `-s read-only` stops writing, not reading. Measured on a real machine, a Codex step
+// read a file outside its folder. Codex has no "no tools" switch, so the whole CLI runs in a root that holds
+// nothing but what one call needs.
+test("by default the CLI runs inside bubblewrap, with a root that has no home, no /etc secrets and no other cell", async () => {
+  const seen = { args: [] as string[][] };
+  const m = new CodexCliModel({ spawnFn: fakeSpawn({ stdout: OK, last: "ok" }, seen), hasBwrap: () => true, resolveExe: () => "/home/o/.codex/bin/codex" });
+  await m.call({ prompt: "p", capUsd: 0.05, cwd: "/srv/sc/genome/lead-triage" });
+  const a = seen.args[0]!;
+  assert.equal(a[0], "bwrap");
+  assert.ok(a.includes("--unshare-all"));
+  assert.ok(!a.some((x, i) => x === "/" && a[i - 1] === "--ro-bind"), "the whole disk is not mounted");
+  const i = a.indexOf("/srv/sc/genome/lead-triage");
+  assert.equal(a[i - 1], "--ro-bind", "the step's own folder is there, read-only");
+  assert.equal(a[a.indexOf("--") + 1], "/home/o/.codex/bin/codex");
+  assert.equal(a[a.length - 1], "p");
+});
+
+test("no bubblewrap means no call, and the error says how to switch the jail off on purpose", async () => {
+  const seen = { args: [] as string[][] };
+  const m = new CodexCliModel({ spawnFn: fakeSpawn({ stdout: OK }, seen), hasBwrap: () => false, resolveExe: () => "/usr/bin/codex" });
+  await assert.rejects(() => m.call({ prompt: "p", capUsd: 0.05 }), /bubblewrap is not installed.*STEM_CELL_CODEX_JAIL=off/s);
+  assert.equal(seen.args.length, 0);
+});
+
+test("folders a step declared it reads are mounted read-only, and only with read tools", () => {
+  const base = { exe: "/opt/codex/codex", home: "/home/o", scratch: "/tmp/s", cwd: "/srv/cell" };
+  const a = codexJailArgs({ ...base, readDirs: ["/srv/code"] });
+  assert.equal(a[a.indexOf("/srv/code") - 1], "--ro-bind");
+  assert.equal(a[a.indexOf("/opt/codex") - 1], "--ro-bind", "a binary outside ~/.codex and /usr is made visible");
+  assert.equal(a[a.indexOf("/home/o/.codex") - 1], "--bind", "its login lives there and is refreshed");
 });

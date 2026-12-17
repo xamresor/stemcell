@@ -46,6 +46,10 @@ Everything else is written once and shared by all workers, in three layers:
   (`"sandbox": {"mode": "bwrap"}` in `config/organism.json`). A worker then runs in bubblewrap: the system
   read-only, its own folders writable, other workers' folders and the machine's config read-only, and no network
   for the workers you list as offline. Off by default; details in `scripts/systemd/README.md`.
+- **The model has no hands.** A model step gets no tools, none of the services connected to the owner's
+  account, and none of the owner's settings. A step that must read code asks for read tools and names the
+  folders; files it wants to leave travel in its answer and the engine writes them after checking the path.
+  Before 3.25.0 this was a deny list, and a step could read any file the owner could.
 - **Money is reserved before every model call** and charged after. With no money left, the worker sleeps
   instead of going negative.
 - **Steps can earn the right to become plain code.** A model step that keeps giving the same answer can be
@@ -104,7 +108,7 @@ machine the human part was 34 minutes.
 
 ## What is in the box
 
-35 workers in `genome/`, 512 tests. Some of them: lead collectors for two Latvian marketplaces
+35 workers in `genome/`, 529 tests. Some of them: lead collectors for two Latvian marketplaces
 (`getapro-collect`, `sslv-it-collect`), `lead-triage`, `lead-letter`, `tg-desk` (the owner's Telegram desk),
 `mail-gateway`, a small CRM (`crm-gather`, `crm-view`), `day-collect` and `day-brief`, `weekly-digest`,
 `doc-search`, `code-graph`, `cell-smith` (drafts new workers), `nurse` (watches the others) and `runs-page`.

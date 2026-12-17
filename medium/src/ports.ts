@@ -147,7 +147,30 @@ export interface ModelCall {
   model?: string;
   cwd?: string;
   timeoutMs?: number;
+  /**
+   * Tools the model may use during this call, from MODEL_TOOLS. Absent or empty = NONE: the model answers
+   * from the prompt and touches nothing. A step asks for them in its manifest (`tools = [...]`).
+   */
+  tools?: string[];
+  /**
+   * Folders the read tools may look into, besides `cwd`. With no user settings loaded, a read outside
+   * these is refused by the CLI itself (measured 2026-12-17), so this list IS the model's reach on disk.
+   */
+  readDirs?: string[];
+  /**
+   * Tools of outside services (MCP) this call may use, by full name — "mcp__atlassian__getJiraIssue" —
+   * and the file that says how to reach those services. Both or neither. The file is the DEPLOYMENT's
+   * (out/config/mcp/<cell>.json); a cell names the tools it wants, the machine decides whether they exist.
+   */
+  mcpTools?: string[];
+  mcpConfig?: string;
 }
+
+/**
+ * The only tools a model step can be given: reading. Nothing that writes, runs a command or reaches the
+ * network is on offer — what a step produces is its ANSWER, and code steps act on it after checking it.
+ */
+export const MODEL_TOOLS = ["Read", "Glob", "Grep"] as const;
 
 export interface ModelResult {
   text: string;

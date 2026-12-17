@@ -486,7 +486,9 @@ footer a{color:var(--ink)}
   function drawNet(){
     const x = box.x + .385*box.w, top = box.y - line*1.5, bot = box.y + box.h + line*2.5;
     ctx.fillStyle = '#B4AEA2';
-    for (let y = top; y < bot; y += line) ctx.fillText('|', x, y);
+    // the net steps aside where it would cross a worker or its label
+    const busy = agents.map(a => { const p = pos(a), w = ctx.measureText(a.k).width/2 + cell; const cx = p.x + cell*2.5; return {l: Math.min(p.x - cell, cx - w), r: Math.max(p.x + cell*6, cx + w), t: p.y - line*2.2, b: p.y + line*4.1}; });
+    for (let y = top; y < bot; y += line) if (!busy.some(q => x > q.l && x < q.r && y > q.t && y < q.b)) ctx.fillText('|', x, y);
     ctx.fillText('_|_', x - cell, bot);
   }
   function drawAgent(a, t){

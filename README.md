@@ -98,11 +98,11 @@ Models: Claude or Codex through their command-line tools; the model is a replace
 
 ## Docs
 
-The longer docs are in Russian for now:
+Start with `docs/PLAIN.md`. It and `docs/STATUS.md` are in English; the other long docs are in Russian for now:
 
 | | |
 |---|---|
-| `docs/PLAIN.md` | the whole design in plain words, with a glossary |
+| `docs/PLAIN.md` | the whole design in plain words, with a glossary (Russian original: `docs/PLAIN.ru.md`) |
 | `docs/LAYERS.md` | the same design in engineering terms, with the reason for each decision |
 | `CLAUDE.md` | the ten rules every change must keep (also read by coding agents) |
 | `docs/STATUS.md` | what works, what does not, and what comes next |

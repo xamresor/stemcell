@@ -1,78 +1,76 @@
-# Что работает, что нет, и что дальше — 2026-08-20 · 4.0.0
+# What works, what does not, and what comes next — 2026-12-17 · 3.22.0
 
-Этот файл отвечает на три вопроса и больше ни на что: что уже работает, чего ещё нет, и в каком порядке
-доделывать. Устройство целиком — в `docs/PLAIN.md`; почему оно такое — в `docs/LAYERS.md`; что каждая
-поломка нам объяснила, с самого начала и слово в слово, — в `docs/HISTORY.md`.
+This file answers three questions and nothing else: what already works, what is still missing, and in what
+order it gets done. The whole design is in `docs/PLAIN.md`; why it is that way is in `docs/LAYERS.md`; what
+each failure taught us is in `docs/HISTORY.md` (Russian). The older Russian status page of 2026-08-20 is kept
+as `docs/STATUS.ru.md`.
 
-## Коротко
+## In short
 
 | | |
 |---|---|
-| работников | 20 |
-| тестов | 367, зелёные |
-| наборов проверок | пять: испорченные посылки, чистая машина, четыре чужих бизнеса, нагрузка, первая установка |
-| проверка типов | все три уровня плюс инструменты |
-| настоящая работа | инстанция `test1` каждый день читает объявления, судит их и пишет черновики ответов |
+| workers | 34 |
+| tests | 465, green |
+| check suites | five: broken parcels, a clean machine, four other businesses, load, first install |
+| type check | all three levels plus the tools |
+| real work | since autumn 2026 one install reads job-board listings, judges them and drafts replies for the owner |
 
-## Что уже работает
+## What already works
 
-**Хозяйство машины.** Очередь сообщений на SQLite, вторая — в памяти, для тестов; журнал в файле и в
-базе; кошелёк; часы, которые в тестах принадлежат тесту; доступ к модели через локальную программу, без
-ключей и без второго поставщика. Обе очереди проходят один и тот же набор тестов — иначе «они
-взаимозаменяемы» было бы обещанием, а не фактом.
+**The machine's household.** A message queue on SQLite and a second one in memory for tests; a journal in a
+file and in a database; a wallet; a clock that belongs to the test in tests; access to the model through a
+local program, with no keys. Both queues pass the same set of tests. Without that, "they are interchangeable"
+would be a promise and not a fact.
 
-**Общая часть работника.** Приём сообщения, проверка разрешений, придержать деньги, вызвать шаги,
-проверить результат по файлам на диске, записать прогон, объявить событие. Плюс: предусловие шага
-(шаг без работы не вызывается), коды неисправностей, карантин, страницы, расписание.
+**The shared part of a worker.** Take a message, check permissions, hold the money, call the steps, check the
+result against the files on disk, record the run, announce the event. Also: a step's precondition (a step with
+no work is not called), trouble codes, quarantine, pages, a schedule.
 
-**Двадцать работников,** и ни один не несёт общей обвязки. Среди них: чтение почты и утренняя сводка;
-разбор жалобы в постановку задачи; поиск по документам и вопросы к карте кода; картотека; шлюз в
-Telegram; сестра, которая смотрит и говорит; кузнец, который собирает новых работников; рельсы лидов —
-объявления, суждение, черновик письма.
+**Thirty-four workers,** and none of them carries shared plumbing. Among them: reading mail and a morning
+brief; turning a complaint into a task statement; search over documents and questions to a code map; a card
+file; a Telegram gateway; a nurse that watches and reports; a smith that builds new workers; the lead rail:
+listings, a verdict, a draft letter, the owner's button.
 
-**Установка.** Одна подписанная посылка, интернет не нужен. Каталог релиза называется по содержимому,
-поэтому одна версия с разным содержимым — это два разных каталога, а не перезапись. Проверка здоровья
-идёт до переключения и после; красная после — откат. После установки запоминаются отпечатки файлов, и
-позже видно ручные правки. Замерено: машина тратит секунды, человек — часы.
+**Install.** One signed parcel, no internet needed. The release folder is named after its content, so one
+version with different content is two folders and not an overwrite. A health check runs before the switch and
+after it; red after the switch means a rollback. After the install the file fingerprints are remembered, and
+manual edits show up later. Measured on the first install: 4 seconds of machine time, 2 h 35 min of human
+time.
 
-**Отчёты.** Куда уходят деньги (`cost`), куда уходят секунды (`time`), что ждёт человека (`inbox`),
-какие поломки стоят (`codes`). Все четыре читают один и тот же журнал, поэтому ни один не может польстить.
+**Reports.** Where the money goes (`cost`), where the seconds go (`time`), what waits for a person (`inbox`),
+which faults stand (`codes`). All four read the same journal, so none of them can flatter.
 
-## Чего нет, и это решено, а не забыто
+## What is missing, by decision and not by oversight
 
-- **Ролей и разграничения доступа.** Один хозяин, он же оператор. Есть замок на действующих страницах:
-  без токена они отвечают отказом. Роли появятся, когда появится второй человек, которому нужно видеть
-  часть, а не всё.
-- **Распределения по нескольким машинам.** Копии одного работника — да, кластер — нет.
-- **Готовых переходников** к чужим системам: каждый такой переходник это отдельный работник, которого
-  надо написать. Сегодня их два — почта и Telegram.
-- **Автоматической починки проводки.** Работник, которому никто не приносит работу, простаивает, и это
-  законное состояние. Попросить собрать недостающего отправителя может только человек.
+- **Roles and access control.** One owner, who is also the operator. Pages that act are locked: without a
+  token they refuse. Roles come when a second person needs to see a part and not the whole.
+- **Spreading across several machines.** Copies of one worker: yes. A cluster: no.
+- **Ready adapters** to other systems. Each adapter is a separate worker that has to be written. Today there
+  are three: mail, Telegram and one job board.
+- **Automatic repair of the wiring.** A worker that nobody brings work to stands idle, and that is a lawful
+  state. Only a person can ask for the missing sender to be built.
 
-## Что доделывать, по порядку
+## What comes next, in order
 
-1. **Настоящая установка на незнакомую машину.** Всё, что мерилось до сих пор, мерилось там, где уже
-   стояли и узел, и инструменты. Цель — живое время меньше 30 минут против 2 ч 35 м первой установки.
-2. **Месяц работы у кого-то настоящего.** Считать две вещи: сколько раз организм встал сам и сколько раз
-   понадобился человек. Набор проверок говорит, что организм исправен; доверенным его делает месяц.
-3. **Второй источник объявлений** — письма-уведомления бирж. Нужен один настоящий образец письма, иначе
-   разбор пишется наугад.
-4. **Публичное демо** — отдельная жертвенная инстанция, синтетический мир, квоты на посетителя и
-   дневной потолок расходов.
+1. **A real install on an unfamiliar machine.** Everything measured so far was measured where the tools were
+   already in place. The goal is under 30 minutes of human time against 2 h 35 min of the first install.
+2. **A month of work for someone real.** Count two things: how many times it got up by itself and how many
+   times a person was needed. The check suites say it is sound; a month makes it trusted.
+3. **A public demo:** a separate throwaway install, a synthetic world, a quota per visitor and a daily
+   spending cap.
 
-## Чему нас научили поломки
+## What the failures taught us
 
-Список короткий, но каждая строка стоила времени, и каждая закончилась воротами, а не заплаткой.
+The list is short. Each line cost time, and each ended in a gate and not in a patch.
 
-- **Слой, который не проверяется, не «наверное в порядке» — он неизвестен.** Два уровня нашлись гнилыми
-  в тот день, когда у них появилась проверка типов: у работников 31 ошибка в десяти папках, у
-  инструментов две команды, падавшие при первом же запуске.
-- **Контракт, в котором правильное невозможно, будут нарушать тихо и повсеместно.** Требование «шаг
-  обязан вернуть результат» делало честную форму «я не смог, вот почему» ошибкой типа — и десять
-  работников писали её всё равно.
-- **Поле, которое есть и ничего не значит, хуже отсутствующего:** оно проходит все проверки. Отсюда
-  правило говорить, какого рода полученный текст, и поднимать код неисправности вместо «новых нет».
-- **Установка, которая переключила ссылку, но никого не перезапустила, — это установка только на бумаге.**
-- **Партия, которая не влезла, должна быть названа вслух.** Молчаливо отложенное теряется.
-- **Строгость про формат учит человека воевать с инструментом; строгость про содержание — причина его
-  держать.**
+- **A layer that is not checked is not "probably fine". It is unknown.** Two levels turned out rotten on the
+  day they got a type check: 31 errors in ten worker folders, and two tool commands that crashed on first run.
+- **A contract that makes the right thing impossible gets broken quietly and everywhere.** The rule "a step
+  must return a result" made the honest form "I could not, here is why" a type error, and ten workers wrote
+  it anyway.
+- **A field that exists and means nothing is worse than a missing one:** it passes every check. Hence the
+  rule to say what kind of text was received, and to raise a trouble code where "nothing new" used to be.
+- **An install that switched the link and restarted nobody is an install on paper only.**
+- **A batch that did not fit must be named out loud.** What is put aside silently gets lost.
+- **Strictness about format teaches a person to fight the tool. Strictness about content is the reason to
+  keep it.**

@@ -1,145 +1,146 @@
-# Простыми словами
+# In plain words
 
-Этот файл — про то же, что `docs/LAYERS.md`, только без жаргона. Если где-то ниже встретится слово,
-которое надо объяснять, — это ошибка, скажи, и я его уберу.
+This file says the same as `docs/LAYERS.md`, without the jargon. If a word below needs explaining, that is a
+mistake: tell me and I will remove it. The Russian original is `docs/PLAIN.ru.md`.
 
-## Что это вообще
+## What this is
 
-Это набор работников, которые живут на твоём сервере и делают рутинную работу: разобрать объявления,
-написать черновик ответа, собрать утреннюю сводку, привести в порядок картотеку.
+A set of workers that live on your server and do routine work: sort listings, draft a reply, put together a
+morning brief, keep a card file in order.
 
-Каждый работник — отдельная папка на диске. В папке лежит: описание того, что он делает, его настройки,
-его шаги и его тесты. Больше ничего. Работник не умеет ни ходить в сеть сам по себе, ни лезть в чужую
-папку, ни решать, кому передать результат.
+Each worker is one folder on disk. The folder holds a description of what the worker does, its settings, its
+steps and its tests. Nothing else. A worker cannot go to the network on its own, cannot reach into another
+worker's folder, and does not decide who gets its result.
 
-## Три уровня, и зачем их три
+## Three levels, and why three
 
-**Первый — хозяйство.** Очередь сообщений, журнал, кошелёк, часы, доступ к модели. Это то, чем
-пользуются все работники и что принадлежит машине, а не нам. Можно заменить: другая очередь, другая
-модель — работников это не касается.
+**The first is the household.** The message queue, the journal, the wallet, the clock, access to the model.
+Every worker uses it, and it belongs to the machine, not to us. It can be swapped: another queue, another
+model. The workers do not notice.
 
-**Второй — общая часть каждого работника.** Принять сообщение, проверить, что ему разрешено то, чего
-он просит, придержать деньги, вызвать его шаги, проверить результат по файлам на диске, записать,
-что было, и объявить, что закончил. Эта часть написана один раз и одинакова для всех.
+**The second is the part every worker shares.** Take a message, check that the worker is allowed what it asks
+for, hold the money, call its steps, check the result against the files on disk, write down what happened and
+announce that it is done. This part is written once and is the same for all.
 
-**Третий — сам работник.** Его шаги: один шаг может думать моделью, другой — быть обычным кодом. Всё,
-что специфично для конкретной работы, живёт здесь и только здесь.
+**The third is the worker itself.** Its steps: one step may think with a model, another may be plain code.
+Everything specific to one job lives here and only here.
 
-Смысл разделения: когда появляется новая работа, пишется папка третьего уровня. Очередь, деньги,
-записи, перезапуск и проверки уже есть.
+The point of the split: a new job means one new third-level folder. The queue, the money, the records, the
+restart and the checks are already there.
 
-## Как работники общаются
+## How workers talk
 
-Никак напрямую. Работник, закончив, объявляет: «случилось вот такое». Сообщение попадает в общую
-очередь. Другой работник заранее сказал: «мне нужны сообщения вот такого вида» — и получает их сам.
+They do not talk to each other directly. A worker that has finished announces: "this happened". The message
+goes into the shared queue. Another worker said in advance: "I need messages of this kind", and it picks them
+up itself.
 
-Из этого два следствия:
+Two things follow:
 
-- **Никто не назначает исполнителя.** Нет начальника, который распределяет. Каждый берёт своё.
-- **Дело работника кончается на его сообщении.** Кто его подхватит — не его забота. Работник, которому
-  никто не приносит работу, просто простаивает; это нормально, а не поломка.
+- **Nobody assigns the work.** There is no boss handing out tasks. Each worker takes its own.
+- **A worker's job ends at its message.** Who picks it up is not its concern. A worker that gets no work just
+  stands idle. That is normal, not a failure.
 
-Работники работают одновременно и независимо, каждый делает только то, для чего сделан.
+Workers run at the same time and independently. Each does only what it was made for.
 
-## Почему этому можно верить
+## Why you can trust it
 
-**Решают файлы, а не слова.** После шага, который думал моделью, идёт шаг, который открывает файлы и
-смотрит: они есть, они не пустые, в них нет заготовок вместо текста. Если модель сказала «готово», а на
-диске ничего нет — работа считается незаконченной. Слово модели ничего не решает.
+**Files decide, not words.** After a step that thought with a model comes a step that opens the files and
+looks: they exist, they are not empty, they hold text and not placeholders. If the model said "done" and the
+disk is empty, the work counts as unfinished. The model's word decides nothing.
 
-**Непонятное уходит человеку.** Если из задачи не ясно, что имелось в виду, работник не догадывается. Он
-пишет «непонятно», и это становится вопросом с именем и сроком. Просроченный срок ничего не разрешает:
-молчание не считается согласием.
+**What is unclear goes to a person.** If the task does not say what was meant, the worker does not guess. It
+writes "unclear", and that becomes a question with a name and a deadline. A missed deadline allows nothing:
+silence is not consent.
 
-**Разрешения выдаёт машина, а не работник.** Всё, что выходит за пределы собственной папки — отправить
-письмо, записать в чужой каталог, отдать текст модели — работник обязан объявить заранее. Машина
-перечисляет, что разрешено. Не совпало — работник не запускается вовсе.
+**The machine grants permissions, not the worker.** Anything outside the worker's own folder (send a letter,
+write into another directory, hand a text to the model) must be declared in advance. The machine lists what is
+allowed. If the two do not match, the worker does not start at all.
 
-**Деньги придерживаются заранее.** Перед обращением к модели кошелёк резервирует сумму, после — списывает
-фактическую. Если денег нет, работник засыпает, а не уходит в минус.
+**Money is held in advance.** Before a call to the model the wallet reserves a sum; after the call it charges
+what was really spent. With no money left, the worker goes to sleep. It does not go into debt.
 
-**Каждый шаг записан.** Что запускалось, сколько заняло, сколько стоило, чем кончилось. Все отчёты —
-это чтение этого журнала, а не отдельные счётчики, которые кто-то ведёт руками.
+**Every step is written down.** What ran, how long it took, what it cost, how it ended. Every report is a
+reading of this journal, not a separate counter somebody keeps by hand.
 
-## Почему со временем дешевеет
+## Why it gets cheaper with time
 
-Шаг, который долго даёт один и тот же ответ, переписывают в обычный код. Результат тот же, обращения к
-модели больше нет. Решение принимается не на ощупь: сначала код гоняют молча рядом с моделью и сверяют
-ответы, и только когда расхождений нет достаточно долго — код заменяет модель. Если позже он начнёт
-ошибаться, шаг возвращают на модель.
+A step that keeps giving the same answer gets rewritten as plain code. The result is the same, and the call to
+the model is gone. The decision is not made by feel. First the code runs silently next to the model and the
+answers are compared. Only when they have agreed for long enough does the code replace the model. If it starts
+making mistakes later, the step goes back to the model.
 
-Отдельно проверяется, стоит ли овчинка выделки: переписывать шаг имеет смысл, если экономия перекрывает
-время на переписывание.
+One more check is whether the rewrite pays off: it makes sense only when the saving is larger than the time the
+rewrite takes.
 
-## Как это попадает на машину
+## How it gets onto a machine
 
-Всё собирается в один файл-архив, подписывается и приезжает на сервер одной посылкой. Интернет при
-установке не нужен.
+Everything is packed into one archive file, signed, and arrives on the server as one parcel. The install needs
+no internet.
 
-Порядок такой: архив распаковывается рядом, проверяются подпись и контрольные суммы каждого файла,
-подключаются данные предыдущей версии, запускается проверка «всё ли готово работать». Только если
-проверка прошла — новая версия становится рабочей. Если нет — ничего не переключается, и предыдущая
-версия остаётся жить. После установки запоминаются контрольные суммы файлов, чтобы позже было видно,
-если кто-то полез править их вручную.
+The order: the archive is unpacked next to the running version; the signature and the checksum of every file
+are checked; the data of the previous version is attached; a check "is everything ready to work" runs. Only if
+that check passes does the new version become the working one. If it does not, nothing is switched and the
+previous version keeps running. After the install the checksums of the files are remembered, so a later manual
+edit shows up.
 
+## Nine rules behind the design
 
-## Девять правил, по которым это устроено
+The engineering version with the reasons is in `docs/LAYERS.md`. Here is the same in plain language.
 
-Инженерная версия с обоснованиями — в `docs/LAYERS.md`. Здесь то же самое человеческим языком.
+1. **One entrance.** A worker is started either by a message from the queue or by a direct call with
+   parameters, and both lead into the same code. A second entrance would mean a second set of rules, and one
+   day something would slip past it.
+2. **The direct call is a fallback, not a choice.** Where there is a queue, work goes through it. Parameters
+   stay for tests and for a machine with no queue at all.
+3. **The message format is borrowed, the addressing is ours.** We took a ready common message format so that
+   other systems can plug in. Who passes what to whom is our decision, not the format's.
+4. **Their version is not our version.** Every stored message records which version of the format it was made
+   with, so an old message can still be read a year later.
+5. **Everything declared is in the worker's description.** What it needs, what it gives, what it is allowed,
+   how to check it is ready. A declaration visible only in the code is a declaration people forget.
+6. **A signature is a label, not a lock.** It says where the worker came from and that nothing changed on the
+   way. It does not protect against the owner of the machine and should not: the server is theirs.
+7. **The smith reads the shape, not the content.** When a new worker is being built, the builder sees field
+   names, types and counts. It does not see rows from someone's database or the text of letters.
+8. **Workers come in two kinds.** One does work, the other draws a screen. They are allowed different things.
+   For the one that does work, holding state in its hands is a bad sign. For the one that draws, the state is
+   the screen.
+9. **"Exactly once" holds exactly as long as we remember.** A repeat is recognised by its key, but our memory
+   of a message lasts fourteen days. After that only a mark on the receiver's side protects, and promising
+   more would be untrue.
 
-1. **Один вход.** Работника запускает либо сообщение из очереди, либо прямой вызов с параметрами — и оба
-   пути ведут в один и тот же код. Второй вход означал бы второй набор правил, мимо которого однажды
-   что-нибудь проскочит.
-2. **Прямой вызов — запасной путь, а не выбор.** Там, где очередь есть, работают через неё; параметры
-   остаются для тестов и для машины без очереди вовсе.
-3. **Форма сообщения чужая, адресация наша.** Мы взяли готовый общий формат сообщений, чтобы стыковаться
-   с чужими системами, но кто кому что передаёт — решаем мы, а не он.
-4. **Чужая версия — не наша.** В каждом сохранённом сообщении записано, по какой версии формата оно
-   сделано, поэтому старое сообщение читается и через год.
-5. **Всё объявленное — в описании работника.** Что ему нужно, что он отдаёт, что ему разрешено, как
-   проверить готовность. Объявление, которое видно только из кода, — это объявление, о котором забудут.
-6. **Подпись — это ярлык, а не замок.** Она говорит, откуда работник взялся и что по дороге ничего не
-   изменилось. От хозяина машины она не защищает и не должна: у него свой сервер.
-7. **Кузнец читает форму, а не содержимое.** Когда собирается новый работник, ему показывают названия
-   полей, типы и количества — не строки из чужой базы и не тексты писем.
-8. **Работник бывает двух родов.** Один делает работу, другой рисует экран. Им можно разное: тому, кто
-   делает, держать состояние в руках — плохой знак; для того, кто рисует, состояние и есть экран.
-9. **«Ровно один раз» действует ровно столько, сколько мы помним.** Повтор узнаётся по ключу, но наша
-   память о сообщении живёт четырнадцать дней. Дальше защищает только отметка на стороне получателя — и
-   обещать больше этого нельзя.
+## Glossary: my word → the plain one
 
-## Словарь: моё слово → человеческое
-
-| Я писал | Значит |
+| I wrote | It means |
 |---|---|
-| среда (medium) | хозяйство машины: очередь, журнал, кошелёк, часы, доступ к модели |
-| клетка (cell) | работник; общая часть каждого работника |
-| геном (genome) | шаги конкретного работника — то, что он умеет делать |
-| картридж (cartridge) | папка одного работника целиком: описание, настройки, шаги, тесты |
-| конверт (envelope) | сообщение между работниками |
-| очередь (spool) | место, где сообщения ждут, пока их заберут |
-| манифест | файл с описанием работника: что берёт, что отдаёт, что ему разрешено |
-| эффект (effect) | действие за пределами своей папки: отправить, записать, отдать текст модели |
-| флажок «уже сообщала» (latch) | отметка, что об этой странности уже сказано — чтобы не повторять каждый час |
-| решает диск (evidence-wins) | результат считается по файлам, а не по словам модели |
-| сон при исчерпанном кошельке (anabiosis) | работа останавливается, когда деньги кончились, вместо перерасхода |
-| копии (mitosis) | один и тот же работник, запущенный несколько раз, чтобы успевать |
-| код неисправности (DTC) | короткая метка поломки со снимком обстановки, как в машине |
-| тень (shadow) | код гоняют молча рядом с моделью и сверяют ответы |
-| повтор (replay) | шаг проигрывает записанный ранее ответ вместо нового обращения к модели |
-| канарейка (canary) | иногда всё же спросить модель, чтобы заметить, если код начал врать |
-| застывание в код (crystallization) | замена думающего шага обычным кодом |
-| проверка при запуске (boot gate) | работник не открывается, если ему не выдали то, что он просил |
-| высадка (landing) | установка новой версии на машину |
-| посев (seed) | первая установка с нуля на чистую машину |
-| контрольные суммы (pin) | список отпечатков файлов, по которому видно ручные правки |
-| сестра (nurse) | работник, который смотрит на остальных и говорит, что видит, но сам ничего не делает |
-| кузнец (cell-smith) | работник, который собирает новых работников; ставит их только человек |
-| дверь (door) | одна точка входа, через которую видны страницы работников |
-| шаг (step) | одно действие внутри работника: думать моделью или выполнить код |
+| medium | the machine's household: queue, journal, wallet, clock, access to the model |
+| cell | a worker; also the part every worker shares |
+| genome | the steps of one worker: what it can do |
+| cartridge | one worker's whole folder: description, settings, steps, tests |
+| envelope | a message between workers |
+| spool | where messages wait until they are picked up |
+| manifest | the file that describes a worker: what it takes, what it gives, what it is allowed |
+| effect | an action outside the worker's own folder: send, write, hand a text to the model |
+| latch | a mark that this oddity has been reported already, so it is not repeated every hour |
+| evidence-wins | the result is judged by the files, not by the model's words |
+| anabiosis | work stops when the money runs out, with no overspending |
+| mitosis | the same worker started several times to keep up |
+| DTC (trouble code) | a short label of a fault with a snapshot of the situation, as in a car |
+| shadow | the code runs silently next to the model and the answers are compared |
+| replay | a step plays back an answer recorded earlier and makes no new call to the model |
+| canary | ask the model once in a while anyway, to notice when the code starts lying |
+| crystallization | replacing a thinking step with plain code |
+| boot gate | a worker does not open if it was not granted what it asked for |
+| landing | installing a new version on a machine |
+| seed | the first install from scratch on a clean machine |
+| pin | the list of file fingerprints that shows manual edits |
+| nurse | a worker that watches the others and says what it sees, and does nothing itself |
+| cell-smith | a worker that builds new workers; only a person installs them |
+| door | the one entry point through which the workers' pages are seen |
+| step | one action inside a worker: think with a model or run code |
 
-## Чего здесь нет, и это честно
+## What is not here, said honestly
 
-Нет ролей и разграничения доступа: предполагается один хозяин, он же оператор. Нет распределения по
-нескольким машинам. Нет готовых переходников к чужим системам — каждый такой переходник это отдельный
-работник, которого надо написать.
+There are no roles and no access control: one owner is assumed, who is also the operator. There is no
+spreading across several machines. There are no ready adapters to other systems: each adapter is a separate
+worker that has to be written.

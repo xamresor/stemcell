@@ -182,6 +182,7 @@ function drawCushion(x,y){ const c="#5a6d8f"; px(x+1,y+4,12,2,P.shadow); px(x,y,
   px(x,y,12,1,shd(c,1.25)); px(x,y+3,12,1,shd(c,.7)); }               // floor pouf for rug-sitters
 
 // ---- characters: 10x14 pixel folk, 2-frame walk, typing arms, 2-tone shading ----
+let bubbleRects = []; // bubbles drawn in this frame, so the next one can step aside
 function drawWorker(w, t){
   const {x,y} = w.pos, c = w.color, f = (t>>3)&1;
   const cHi = shd(c,1.2), cLo = shd(c,.72), skLo = shd(w.skin,.8);
@@ -205,9 +206,13 @@ function drawWorker(w, t){
   if (w.carry){ px(x+3,by+7,5,3,P.paper); px(x+3,by+7,5,1,"#d8d4c8"); }
   const say = (w.exhausted && !w.walking) ? "zZ" : (w.distress ? "!" : (t < w.bubbleUntil ? w.bubble : ""));
   if (say){ const bw = 5+say.length*4.6;
-    px(x-2,y-11,bw,10,"rgba(14,18,24,.9)"); px(x-2,y-11,bw,1,"rgba(90,100,115,.7)"); // bubble + rim
-    px(x+2,y-1,3,2,"rgba(14,18,24,.9)");                                              // little tail
-    label(say, x+1, y-3, say==="!" ? "#ff8078" : (say==="zZ" ? "#a8d8ff" : "#fff"), 8); }
+    // two neighbours speaking at once: the later bubble moves up until it covers no earlier one
+    let by2 = y-11;
+    while (bubbleRects.some(r => x-2 < r.x+r.w+2 && r.x < x-2+bw+2 && by2 < r.y+11 && r.y < by2+11) && by2 > 0) by2 -= 11;
+    bubbleRects.push({x:x-2, y:by2, w:bw});
+    px(x-2,by2,bw,10,"rgba(14,18,24,.9)"); px(x-2,by2,bw,1,"rgba(90,100,115,.7)");    // bubble + rim
+    if (by2 === y-11) px(x+2,y-1,3,2,"rgba(14,18,24,.9)");                            // little tail
+    label(say, x+1, by2+8, say==="!" ? "#ff8078" : (say==="zZ" ? "#a8d8ff" : "#fff"), 8); }
 }
 
 // ---- layout: desks per cell, fixed corners; chill zone bottom-right ----
@@ -475,6 +480,7 @@ cv.addEventListener("click", (ev)=>{
 });
 
 function frame(){
+  bubbleRects = [];
   t++;
   px(0,0,480,300,"#0a0d12"); drawFloor(); drawWall();
   // area rug under the working desks — anchors the layout, breaks the empty floor

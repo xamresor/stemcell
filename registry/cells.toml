@@ -374,6 +374,21 @@ origin = "catalog"
 ui = { tab = "Ревизия", group = "core", icon = "📝", order = 4 }
 
 [[cell]]
+name = "runs-page"
+domain = "ops"
+workflow = "run-trace"
+consumes = []
+produces = []
+cell_contract_version = 1
+cell_version = "0.1.0"
+concurrency = 1
+queue_limit = 20
+max_runs_per_hour = 600
+steps = [{ name = "look", executor = "observe" }, { name = "draw", executor = "code" }]
+origin = "catalog"
+ui = { tab = "Runs", group = "core", icon = "⏱", order = 2 }
+
+[[cell]]
 name = "spool-janitor"
 domain = "ops"
 workflow = "spool-hygiene"

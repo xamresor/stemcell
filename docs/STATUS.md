@@ -1,4 +1,4 @@
-# What works, what does not, and what comes next — 2026-12-17 · 3.22.0
+# What works, what does not, and what comes next — 2026-12-17 · 3.23.0
 
 This file answers three questions and nothing else: what already works, what is still missing, and in what
 order it gets done. The whole design is in `docs/PLAIN.md`; why it is that way is in `docs/LAYERS.md`; what
@@ -9,8 +9,8 @@ as `docs/STATUS.ru.md`.
 
 | | |
 |---|---|
-| workers | 34 |
-| tests | 465, green |
+| workers | 35 |
+| tests | 492, green |
 | check suites | five: broken parcels, a clean machine, four other businesses, load, first install |
 | type check | all three levels plus the tools |
 | real work | since autumn 2026 one install reads job-board listings, judges them and drafts replies for the owner |
@@ -26,10 +26,10 @@ would be a promise and not a fact.
 result against the files on disk, record the run, announce the event. Also: a step's precondition (a step with
 no work is not called), trouble codes, quarantine, pages, a schedule.
 
-**Thirty-four workers,** and none of them carries shared plumbing. Among them: reading mail and a morning
+**Thirty-five workers,** and none of them carries shared plumbing. Among them: reading mail and a morning
 brief; turning a complaint into a task statement; search over documents and questions to a code map; a card
 file; a Telegram gateway; a nurse that watches and reports; a smith that builds new workers; the lead rail:
-listings, a verdict, a draft letter, the owner's button.
+listings, a verdict, a draft letter, the owner's button; a page of every run.
 
 **Install.** One signed parcel, no internet needed. The release folder is named after its content, so one
 version with different content is two folders and not an overwrite. A health check runs before the switch and
@@ -37,7 +37,8 @@ after it; red after the switch means a rollback. After the install the file fing
 manual edits show up later. Measured on the first install: 4 seconds of machine time, 2 h 35 min of human
 time.
 
-**Reports.** Where the money goes (`cost`), where the seconds go (`time`), what waits for a person (`inbox`),
+**Reports.** Every run of every worker on one page (the Runs tab), and the same answers for an agent over MCP
+(`stem-cell mcp`, read-only). Where the money goes (`cost`), where the seconds go (`time`), what waits for a person (`inbox`),
 which faults stand (`codes`). All four read the same journal, so none of them can flatter.
 
 ## What is missing, by decision and not by oversight

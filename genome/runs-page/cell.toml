@@ -1,0 +1,46 @@
+# runs-page — every run of every cell on one page, newest first: which steps ran, who did each one (code or
+# the model), how long it took, what it cost and how it ended. Zero LLM, read-only.
+#
+# WHY (2026-12-17). The per-cell page answers "what did THIS cell do". Nothing answered "what ran in the last
+# hour, and where did the money and the minutes go" without the command line (`cost`, `time`). Every agent
+# platform we compared against has such a screen; ours had the journal and no window onto it.
+#
+# A STOREFRONT, like cell-page: layer 2's `runs` observation groups the one journal by run and adds it up;
+# `draw` only draws. Filters are the query string — `?cell=lead-triage&status=failed&limit=50` — so a link
+# is a saved filter and the page holds no state.
+
+name = "runs-page"
+domain = "ops"
+workflow = "run-trace"
+cell_contract_version = 1
+cell_version = "0.1.0"
+consumes = []
+produces = []
+
+concurrency = 1
+queue_limit = 20
+max_runs_per_hour = 600
+needs = ["delivery", "journal", "clock"]
+effects = []
+
+[ui]
+tab = "Runs"
+group = "core"
+icon = "⏱"
+order = 2
+
+[serve]
+snapshot = false
+routes = [
+  { path = "/", kind = "render", file = "runs.html" },
+]
+
+[[steps]]
+name = "look"
+executor = "observe"
+view = "runs"
+
+[[steps]]
+name = "draw"
+executor = "code"
+module = "steps/draw.mjs"

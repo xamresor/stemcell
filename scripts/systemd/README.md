@@ -78,3 +78,39 @@ It is also exported: `stemcell_copy_state{copy,role,state}`, `stemcell_copy_hear
 They do not restart a red release, and they do not decide whether it is healthy — the landing does that
 before it switches, and rolls back within seconds if the answer is no. `Restart=always` here is for a
 process that stopped, not for a verdict about whether it should have been running at all.
+
+## The jail: each cell process inside bubblewrap
+
+`stem-cell-cell@.service` can run every cell in a kernel jail. Switch it on for the whole organism, in
+`config/organism.json` or in the target's `out/config/organism.json`:
+
+```json
+{ "sandbox": { "mode": "bwrap", "offline": ["dashboard", "crm-view"], "writable": { "contacts-import": ["/srv/cards"] } } }
+```
+
+Then `stem-cell cell <name>` starts itself again inside [bubblewrap](https://github.com/containers/bubblewrap)
+(`apt install bubblewrap`) and only relays signals. Inside:
+
+| What | Access |
+|---|---|
+| the whole system, the release, home | read-only |
+| `/tmp` | private, empty |
+| `out/` — queue, journal, ledger | read and write: this is how cells talk |
+| `out/config`, other cells' `out/cells/*` | read-only: a cell cannot grant itself anything or touch a neighbour |
+| its own `out/cells/<name>`, `runs/<name>` | read and write |
+| `~/.claude`, `~/.codex` and the like | read and write, only for a cell that calls the model |
+| paths in `sandbox.writable.<name>` | read and write: territory the deployment grants |
+| network | open; none at all for a cell in `sandbox.offline` |
+
+`mode: "bwrap"` without bubblewrap installed means the cell does not start: a jail that was asked for and is
+missing is a failure, not a warning. The jail is per process, so `stem-cell console` (every page in one process)
+is not jailed cell by cell; the per-cell units are.
+
+Why bubblewrap and not systemd's own `ProtectSystem=`/`ProtectHome=`/`ReadWritePaths=`: in a **user** unit
+they need user namespaces that some machines do not give, and on the owner's laptop (2026-12-17) they were
+silently ignored, with no error. `PrivateNetwork=yes` did work there. bubblewrap worked on the same machine,
+with no root and no daemon.
+
+What it does not do yet: cut the network by what a cell declares. The collectors read web pages and do not
+say so in their manifests, so a guess would break them. Until reading the network is a declared effect,
+`offline` is the deployment's explicit list.

@@ -1,0 +1,5 @@
+{
+  "_comment": "openFirst: how many of the newest runs are drawn unfolded, with their steps visible.",
+  "enabled": true,
+  "openFirst": 3
+}

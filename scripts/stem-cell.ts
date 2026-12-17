@@ -15,12 +15,14 @@
 //   stem-cell codes                           trouble codes currently standing
 //   stem-cell cost [--json]                   the cheapening loop: which steps have earned "codable"
 //   stem-cell trust <cell>/<step>             clear a de-optimized step — a HUMAN act, on purpose
+//   stem-cell mcp                             a read-only MCP server on stdio: workers, runs, what waits
 //
 // `run` is the parameter door from docs/LAYERS.md R1 — and it is not a shortcut past anything: it
 // enqueues and then works the queue, so the record, the budget and the idempotency check are the
 // same as for a message that arrived on its own.
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FileJournal, Ledger, Spool, SqliteJournal, loadJson, realClock, type Medium, type ModelPort } from "@stem-cell/medium";
@@ -44,10 +46,17 @@ import { CliModel } from "../medium/src/model-cli.js";
 import { CodexCliModel } from "../medium/src/model-codex.js";
 import { serveCellSocket, serveConsole, serveDoor, socketPathFor } from "../cell/src/serve.js";
 import { Liveness, judgeCopies, readHeartbeats } from "../cell/src/liveness.js";
+import { handleMcp } from "../cell/src/mcp.js";
+import { bwrapArgs, loadSandboxPolicy } from "../cell/src/sandbox.js";
+import { loadLayeredConfig } from "../cell/src/config.js";
+import { createInterface } from "node:readline";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
 const command = argv[0] ?? "health";
+// Under MCP, stdout IS the protocol: one stray "journal carried over" line and the client drops the
+// connection. Everything this process says for a human goes to stderr from here on.
+if (command === "mcp") console.log = (...a: unknown[]) => console.error(...a);
 const flag = (name: string): string | undefined => {
   const i = argv.indexOf(`--${name}`);
   return i >= 0 ? argv[i + 1] : undefined;
@@ -429,6 +438,31 @@ async function main(): Promise<number> {
         }
         const cell = await open(name, m);
         if (!cell.enabled) throw new Error(`${name} is switched off in this deployment — nothing to run`);
+
+        // The jail (cell/src/sandbox.ts). Under `sandbox.mode = "bwrap"` this process starts itself again
+        // inside bubblewrap and only relays signals; the copy inside does the work. Fail CLOSED: a deployment
+        // that asked for a jail and has no bubblewrap gets no cell, not an unjailed one.
+        const sandbox = loadSandboxPolicy(ROOT, INSTANCE);
+        if (sandbox.mode === "bwrap" && process.env.STEM_CELL_SANDBOXED !== "1") {
+          if (spawnSync("bwrap", ["--version"]).status !== 0) throw new Error(`sandbox.mode is "bwrap" here and bubblewrap is not installed — refusing to run ${name} outside the jail`);
+          for (const d of [join(INSTANCE, "out", "cells", name), join(INSTANCE, "out", "config"), join(INSTANCE, "runs", name)]) mkdirSync(d, { recursive: true });
+          const jail = bwrapArgs({
+            cell: name, root: ROOT, instance: INSTANCE, home: homedir(),
+            needsModel: cell.manifest.needs.includes("model"),
+            offline: sandbox.offline.includes(name),
+            extraWritable: sandbox.writable[name] ?? [],
+          });
+          console.log(`🧬 ${name} copy ${copy} · in the jail${sandbox.offline.includes(name) ? " · offline" : ""}`);
+          // detached = its own process group, so a stop reaches the cell INSIDE, not only bubblewrap — measured:
+          // a signal to bubblewrap alone kills the inner process without letting it finish its run.
+          const child = spawn("bwrap", [...jail, "--", process.execPath, ...process.execArgv, ...process.argv.slice(1)], {
+            stdio: "inherit", detached: true, env: { ...process.env, STEM_CELL_SANDBOXED: "1" },
+          });
+          const relay = (sig: NodeJS.Signals) => () => { try { process.kill(-child.pid!, sig); } catch { /* already gone */ } };
+          process.on("SIGINT", relay("SIGINT"));
+          process.on("SIGTERM", relay("SIGTERM"));
+          return await new Promise<number>((done) => child.on("exit", (code, sig) => done(code ?? (sig ? 1 : 0))));
+        }
         console.log(`🧬 ${name} copy ${copy}`);
 
         // The window, on a socket, and only for copy 1.
@@ -590,8 +624,42 @@ async function main(): Promise<number> {
         return 0;
       }
 
+      case "mcp": {
+        // The MCP door on stdio, read-only (cell/src/mcp.ts). One JSON message per line in, one answer per
+        // line out. A client registers it as: {"command": "npx", "args": ["tsx", "scripts/stem-cell.ts", "mcp"],
+        // "cwd": "<this checkout>", "env": {"STEM_CELL_INSTANCE": "<the instance>"}}.
+        const policy = loadPolicy(ROOT, INSTANCE);
+        const decisionsFile = join(INSTANCE, "out", "cells", "human-inbox", "decisions.json");
+        const deps = {
+          journal: m.journal, delivery: m.delivery, budget: m.budget, policy, now: () => Date.now(), version: VERSION,
+          registry: registry ?? new Registry(join(ROOT, "registry", "cells.toml")),
+          isEnabled: (name: string) => {
+            const cellRoot = join(ROOT, "genome", name);
+            if (!existsSync(cellRoot)) return true;
+            return loadLayeredConfig<{ enabled?: boolean }>(ROOT, cellRoot, {}, { cellName: name, instanceRoot: INSTANCE }).enabled !== false;
+          },
+          decisions: () => (existsSync(decisionsFile)
+            ? (JSON.parse(readFileSync(decisionsFile, "utf8")) as { id: string; title: string; owner: string; dueAt: string; state: string; options: string[] }[]).filter((d) => d.state === "open")
+            : []),
+        };
+        const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+        for await (const line of rl) {
+          if (!line.trim()) continue;
+          let msg: unknown;
+          try {
+            msg = JSON.parse(line);
+          } catch {
+            process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } }) + "\n");
+            continue;
+          }
+          const answer = handleMcp(msg, deps);
+          if (answer) process.stdout.write(JSON.stringify(answer) + "\n");
+        }
+        return 0;
+      }
+
       default:
-        console.error(`unknown command "${command}" — try health, tick, due, run, pump, console, cell, door, serve, supervise, inbox, codes, cost, time, trust`);
+        console.error(`unknown command "${command}" — try health, tick, due, run, pump, console, cell, door, serve, supervise, inbox, codes, cost, time, trust, mcp`);
         return 2;
     }
   } finally {

@@ -168,6 +168,9 @@ export {
   inboxProjection,
   makeObserveExecutor,
   organismView,
+  runsView,
+  type RunsView,
+  type RunRow,
   type CellSummary,
   type CellView,
   type CodesProjection,
@@ -207,3 +210,4 @@ export {
   type Heartbeat,
   type Liveliness,
 } from "./liveness.js";
+export { handleMcp, MCP_TOOLS, SUPPORTED_PROTOCOLS as MCP_PROTOCOLS, type McpDeps } from "./mcp.js";

@@ -42,6 +42,10 @@ Everything else is written once and shared by all workers, in three layers:
 - **The machine grants permissions.** Anything outside the worker's folder (send mail, write elsewhere, give
   text to a model) is declared up front. If it does not match what the machine allows, the worker does not
   start.
+- **The operating system keeps each worker in its lane** when you switch the jail on
+  (`"sandbox": {"mode": "bwrap"}` in `config/organism.json`). A worker then runs in bubblewrap: the system
+  read-only, its own folders writable, other workers' folders and the machine's config read-only, and no network
+  for the workers you list as offline. Off by default; details in `scripts/systemd/README.md`.
 - **Money is reserved before every model call** and charged after. With no money left, the worker sleeps
   instead of going negative.
 - **Steps can earn the right to become plain code.** A model step that keeps giving the same answer can be
@@ -60,12 +64,24 @@ npx tsx scripts/stem-cell.ts due      # which scheduled reasons to work have com
 npx tsx scripts/stem-cell.ts pump     # work through the message queue
 npx tsx scripts/stem-cell.ts console  # open the workers' pages (one entry point)
 npx tsx scripts/stem-cell.ts cost     # which steps have earned the right to become code
+npx tsx scripts/stem-cell.ts mcp      # read-only MCP server on stdio: workers, runs, what waits for you
 npm run playgrounds                   # one organism, several different businesses
 npx tsx scripts/graph.ts              # map: who passes what to whom
 ```
 
 Workers that need outside accounts (Google, Jira, a mailbox) ship disabled. Settings for a machine go into
 `out/config/cells/<name>.json` there.
+
+The **Runs** tab in the console shows every run of every worker, newest first: its steps, who did each one
+(code or the model), time, cost and outcome. Filters are in the address: `?status=failed&cell=lead-triage`.
+
+**Ask it from your agent.** `stem-cell mcp` is a read-only MCP server with three tools: `workers`, `runs`,
+`waiting`. It cannot start work or spend money. For Claude Code, in `.mcp.json`:
+
+```json
+{ "mcpServers": { "stem-cell": { "command": "npx", "args": ["tsx", "scripts/stem-cell.ts", "mcp"],
+  "cwd": "/path/to/stemcell", "env": { "STEM_CELL_INSTANCE": "/path/to/instance" } } } }
+```
 
 ## Install on a server
 
@@ -88,10 +104,10 @@ machine the human part was 34 minutes.
 
 ## What is in the box
 
-34 workers in `genome/`, 465 tests. Some of them: lead collectors for two Latvian marketplaces
+35 workers in `genome/`, 492 tests. Some of them: lead collectors for two Latvian marketplaces
 (`getapro-collect`, `sslv-it-collect`), `lead-triage`, `lead-letter`, `tg-desk` (the owner's Telegram desk),
 `mail-gateway`, a small CRM (`crm-gather`, `crm-view`), `day-collect` and `day-brief`, `weekly-digest`,
-`doc-search`, `code-graph`, `cell-smith` (drafts new workers) and `nurse` (watches the others).
+`doc-search`, `code-graph`, `cell-smith` (drafts new workers), `nurse` (watches the others) and `runs-page`.
 The full list is generated into `registry/cells.toml`.
 
 Models: Claude or Codex through their command-line tools; the model is a replaceable part of the medium.

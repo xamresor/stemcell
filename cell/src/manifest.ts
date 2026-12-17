@@ -290,7 +290,7 @@ const EXECUTORS: ExecutorKind[] = ["ai", "code", "replay", "shadow", "maintain",
  * There were two hand-kept copies of this array until 2026-08-02, one here and one in observe.ts. Two
  * copies of a closed list is a list one edit away from not being closed.
  */
-export const OBSERVATION_VIEWS = ["inbox", "organism", "codes", "cell", "leads"] as const;
+export const OBSERVATION_VIEWS = ["inbox", "organism", "codes", "cell", "leads", "runs"] as const;
 /** executors whose run may call the model, and therefore may spend money */
 const AI_BACKED: ExecutorKind[] = ["ai", "replay", "shadow"];
 

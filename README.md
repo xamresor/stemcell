@@ -4,6 +4,9 @@ AI workers that live on your own server and do routine work: collect leads, draf
 morning brief, keep a small client file in order. Your data stays on your machine. Every run shows what it
 cost.
 
+Site: [stemcell.sereda.lv](https://stemcell.sereda.lv). It pairs with
+[Knowledge Index](https://github.com/xamresor/postgres-knowledge-index), our code search for AI agents.
+
 License: [AGPL-3.0](LICENSE). Author: Romans Sereda, Riga.
 
 ## How it is built

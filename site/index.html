@@ -210,8 +210,8 @@ footer a{color:var(--ink)}
       <a href="#run" class="opt">A run</a>
       <a href="#inside">Inside</a>
       <a href="#install">Install</a>
-      <a href="#ask" class="opt">Contact</a>
-      <a href="https://github.com/xamresor/stemcell">Source</a>
+      <a href="#ask" class="opt" data-umami-event="contact-nav">Contact</a>
+      <a href="https://github.com/xamresor/stemcell" data-umami-event="source" data-umami-event-from="nav">Source</a>
     </div>
   </div>
   <div class="nav-facts" aria-label="Project facts">
@@ -227,8 +227,8 @@ footer a{color:var(--ink)}
     <h1>AI workers that pass the task along.</h1>
     <p class="lede">Stem Cell runs small AI workers on your own server. Each one catches only the tasks it signed up for, does its part and passes the result on. For small businesses and developers who keep their data in-house.</p>
     <div class="actions">
-      <a class="btn btn-dark" href="https://github.com/xamresor/stemcell">Get the source</a>
-      <a class="btn btn-line" href="#run">See one run</a>
+      <a class="btn btn-dark" href="https://github.com/xamresor/stemcell" data-umami-event="source" data-umami-event-from="hero">Get the source</a>
+      <a class="btn btn-line" href="#run" data-umami-event="see-run">See one run</a>
     </div>
     <p class="soon">Open source under AGPL-3.0. Runs with Claude or Codex.</p>
   </div>
@@ -349,7 +349,7 @@ footer a{color:var(--ink)}
       <div><span class="n" id="secs">4</span><span class="unit">s</span></div>
       <p class="vs">of machine time on the first install. The same install took <b>2 h 35 min</b> of a person's time. On a familiar machine that was <b>34 min</b>, and that is the number we work to cut.</p>
     </div>
-    <div class="cmd" id="cmds"><button class="copy" type="button" id="copy">Copy</button><span class="p">$ </span>npm install
+    <div class="cmd" id="cmds"><button class="copy" type="button" id="copy" data-umami-event="copy-commands">Copy</button><span class="p">$ </span>npm install
 <span class="p">$ </span>npm run check
 <span class="p">$ </span>npx tsx scripts/stem-cell.ts health
 <span class="p">$ </span>npx tsx scripts/stem-cell.ts console</div>
@@ -360,7 +360,7 @@ footer a{color:var(--ink)}
   <div class="wrap">
     <h2>Want it running on your server?</h2>
     <p>I install Stem Cell on your machine and build the first worker for one routine job of yours: sorting leads, answering clients, a morning brief. You see every run and approve what goes out.</p>
-    <a class="btn" href="https://www.linkedin.com/in/romans-sereda/">Write to me on LinkedIn</a>
+    <a class="btn" href="https://www.linkedin.com/in/romans-sereda/" data-umami-event="write-to-me">Write to me on LinkedIn</a>
   </div>
 </section>
 
@@ -370,7 +370,7 @@ footer a{color:var(--ink)}
     <div>
       <p>Knowledge Index maps a codebase: what calls what, and what breaks if a line changes. A worker that writes a spec or touches code asks it first.</p>
       <p>It is our second open-source project, also under AGPL-3.0.</p>
-      <a href="https://knowledge-index.sereda.lv">knowledge-index.sereda.lv</a>
+      <a href="https://knowledge-index.sereda.lv/?ref=stemcell" data-umami-event="ki">knowledge-index.sereda.lv</a>
     </div>
   </div>
 </section>
@@ -378,7 +378,7 @@ footer a{color:var(--ink)}
 <footer>
   <div class="wrap">
     <span>Stem Cell. Open source under AGPL-3.0. Romans Sereda, Riga.</span>
-    <span><a href="https://github.com/xamresor/stemcell">Source</a>&nbsp;&nbsp;&nbsp;<a href="https://www.linkedin.com/in/romans-sereda/">Talk to me</a></span>
+    <span><a href="https://github.com/xamresor/stemcell" data-umami-event="source" data-umami-event-from="footer">Source</a>&nbsp;&nbsp;&nbsp;<a href="https://www.linkedin.com/in/romans-sereda/" data-umami-event="write-to-me" data-umami-event-from="footer">Talk to me</a></span>
   </div>
 </footer>
 
@@ -547,6 +547,7 @@ footer a{color:var(--ink)}
   const fill = (id, l) => { const el = document.getElementById(id); el.replaceChildren(...l.map(v => { const s = document.createElement('span'); s.textContent = v; s.style.display = 'block'; return s; })); };
   function openCard(a, from){
     sel = a;
+    if (window.umami) window.umami.track('worker-card', {worker: a.k});
     document.getElementById('card-h').textContent = a.k;
     document.getElementById('card-w').textContent = a.w;
     fill('card-t', a.t);

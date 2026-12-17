@@ -104,7 +104,7 @@ machine the human part was 34 minutes.
 
 ## What is in the box
 
-35 workers in `genome/`, 492 tests. Some of them: lead collectors for two Latvian marketplaces
+35 workers in `genome/`, 512 tests. Some of them: lead collectors for two Latvian marketplaces
 (`getapro-collect`, `sslv-it-collect`), `lead-triage`, `lead-letter`, `tg-desk` (the owner's Telegram desk),
 `mail-gateway`, a small CRM (`crm-gather`, `crm-view`), `day-collect` and `day-brief`, `weekly-digest`,
 `doc-search`, `code-graph`, `cell-smith` (drafts new workers), `nurse` (watches the others) and `runs-page`.

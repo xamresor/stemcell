@@ -268,11 +268,11 @@ workflow = "lead-triage"
 consumes = ["task.leads.collected"]
 produces = ["task.leads.judged"]
 cell_contract_version = 1
-cell_version = "0.2.0"
+cell_version = "0.3.0"
 concurrency = 1
 queue_limit = 20
 max_runs_per_hour = 12
-steps = [{ name = "brief", executor = "code" }, { name = "judge", executor = "ai" }, { name = "verify", executor = "code" }]
+steps = [{ name = "brief", executor = "code" }, { name = "judge", executor = "shadow" }, { name = "verify", executor = "code" }]
 origin = "catalog"
 
 [[cell]]

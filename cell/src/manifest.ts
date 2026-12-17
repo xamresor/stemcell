@@ -16,6 +16,7 @@
 import { readFileSync } from "node:fs";
 import { parse as parseToml } from "smol-toml";
 
+import type { CompareSpec } from "./compare.js";
 export type ExecutorKind = "ai" | "code" | "replay" | "shadow" | "maintain" | "observe";
 
 /**
@@ -58,6 +59,12 @@ export interface StepDef {
   acceptance_every?: number;
   /** crystallized steps only: fraction of runs that ALSO ask the model and compare (0 < r ≤ 1) */
   canary?: number;
+  /**
+   * shadow steps, and code steps with a canary: which fields ARE the decision (cell/src/compare.ts).
+   * With it the two paths are compared field by field and wording may differ; without it, by hash — and
+   * a model step that returns free text then never matches.
+   */
+  compare?: CompareSpec;
   /** executor "maintain" only: which piece of the medium's housekeeping this step schedules */
   action?: MaintenanceAction;
   /** executor "observe" only: which projection of the organism this step asks for (see observe.ts) */
@@ -386,6 +393,15 @@ export function validateManifest(m: Partial<CellManifest>): string[] {
       if (typeof s.acceptance !== "string" || !s.acceptance.trim()) errs.push(`steps.${s.name}: acceptance must be a non-empty command`);
       if (s.acceptance_every !== undefined && (typeof s.acceptance_every !== "number" || s.acceptance_every < 1))
         errs.push(`steps.${s.name}: acceptance_every must be >= 1`);
+    }
+    if (s.compare !== undefined) {
+      const c = s.compare as Partial<CompareSpec>;
+      if (s.executor !== "shadow" && !(s.executor === "code" && (s.canary ?? 0) > 0))
+        errs.push(`steps.${s.name}: compare says how two paths are judged — this step ("${s.executor}") runs only one. It belongs on a shadow step or a code step with a canary`);
+      if (c.format !== "jsonl" && c.format !== "json") errs.push(`steps.${s.name}: compare.format must be "jsonl" or "json"`);
+      if (!Array.isArray(c.equal) || c.equal.length === 0 || c.equal.some((f) => typeof f !== "string" || !f))
+        errs.push(`steps.${s.name}: compare.equal must name at least one field — a comparison of nothing agrees with everything`);
+      if (c.key !== undefined && (typeof c.key !== "string" || !c.key)) errs.push(`steps.${s.name}: compare.key must be a field name`);
     }
     if (s.canary !== undefined) {
       if (s.executor !== "code") errs.push(`steps.${s.name}: canary is for crystallized (code) steps — this one is "${s.executor}"`);

@@ -13,6 +13,18 @@ Their numbers are better than ours because they are from production:
 | promotion threshold | ≥10 runs, ≥90% same sequence | ≥3 runs, clean shadow window |
 | demotion | on acceptance regression | same |
 
+**Two more, found on 2026-12-17, and one idea taken from the first.**
+
+- [`trevhud/rote`](https://github.com/trevhud/rote) (Apache-2.0) compiles an agent skill into a pipeline
+  ahead of time: rules decide the structure, a model writes the code once, and the result is compared with
+  the original run **field by field**, letting wording differ. We took two things from it in 3.24.0: the
+  field-by-field comparison (`cell/src/compare.ts`; our shadow compared by hash and a model step with free
+  text could never match), and writing the code path BEFORE a window of stable runs. What it does not do and
+  we do: keep the model as the truth on live traffic while the draft is measured, and fall back on drift —
+  its compiled skill has no automatic fallback to the model.
+- [`baryonlabs/workcompiler`](https://github.com/baryonlabs/workcompiler) promotes and demotes a step to a
+  local model behind a quality gate. A middle rung between the big model and plain code; we do not have it.
+
 The harness layer is commoditising in parallel — multi-agent orchestration, scaffolding, managed
 agent platforms. Nothing there is a moat either.
 

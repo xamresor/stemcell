@@ -8,6 +8,7 @@
 // whatever a step (or the model inside it) claims, the artifacts on disk decide. A claimed-but-
 // missing file is needs_human, never ok. v1 broke that twice out of politeness; here it is not a
 // policy but the only code path that can produce a success.
+import { compareOutputs } from "./compare.js";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -147,6 +148,16 @@ export interface RunOutcome {
   error?: string;
 }
 
+/**
+ * Did the code path agree with the model? By the step's `compare` block when it has one — the decision,
+ * field by field — and by hash otherwise. `matched: undefined` = nothing was compared: not a verdict.
+ */
+function judge(step: StepDef, aiOutput: unknown, codeOutput: unknown): { matched: boolean | undefined; note?: string } {
+  if (!step.compare) return { matched: hashOutput(codeOutput) === hashOutput(aiOutput) };
+  const r = compareOutputs(step.compare, aiOutput, codeOutput);
+  return { matched: r.matched, ...(r.matched === false ? { note: `differs: ${r.differing.join(", ")}`.slice(0, 200) } : {}) };
+}
+
 export const hashOutput = (v: unknown): string =>
   createHash("sha256").update(JSON.stringify(v) ?? "undefined").digest("hex").slice(0, 16);
 
@@ -219,6 +230,7 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
 
     let result: StepResult;
     let shadowMatched: boolean | undefined;
+    let shadowNote: string | undefined;
     let codeHash: string | undefined;
     let replayed = false;
     let canaryRun = false;
@@ -294,7 +306,7 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
             canaryRun = true;
             if (aiRes.status === "fulfilled") {
               codeHash = hashOutput(codeRes.value.output);
-              shadowMatched = codeHash === hashOutput(aiRes.value.output);
+              ({ matched: shadowMatched, note: shadowNote } = judge(step, aiRes.value.output, codeRes.value.output));
               costUsd += aiRes.value.costUsd ?? 0; // the reference call is real money
             }
             break;
@@ -326,7 +338,11 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
           if (aiRes.status === "rejected") throw aiRes.reason;
           result = aiRes.value;
           codeHash = codeRes.status === "fulfilled" ? hashOutput(codeRes.value.output) : undefined;
-          shadowMatched = codeRes.status === "fulfilled" && codeHash === hashOutput(aiRes.value.output);
+          if (codeRes.status === "fulfilled") ({ matched: shadowMatched, note: shadowNote } = judge(step, aiRes.value.output, codeRes.value.output));
+          else {
+            shadowMatched = false;
+            shadowNote = `code path threw: ${(codeRes.reason instanceof Error ? codeRes.reason.message : String(codeRes.reason)).slice(0, 160)}`;
+          }
           break;
         }
       }
@@ -434,6 +450,7 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
     };
     steps.push(outcome);
     opts.journal.append({
+      ...(shadowNote ? { note: shadowNote } : {}),
       // R7 is checkable from the journal, not just from a comment: a shape_only step records what the
       // filter removed, so "no content reached the model" can be audited after the fact.
       ...(result.shapeOnly ? { shapeOnly: true, valuesDropped: result.shapeOnly.dropped, valuesKept: result.shapeOnly.kept } : {}),
@@ -446,7 +463,11 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
       ...(deoptimized ? { deoptimized: true } : {}),
     });
 
-    if (shadowMatched === false) {
+    // A trouble code is for a CRYSTALLIZED step that drifted (a canary caught it). A shadow step that
+    // disagrees is a draft being measured: the model is still the truth, the miss is already in the journal
+    // as shadowMatched=false with its note, and that stream is what the nurse reads. Raising a code on every
+    // miss would turn "the draft is not ready yet" into an alarm (2026-12-17).
+    if (shadowMatched === false && canaryRun) {
       emitDtc(opts.journal, {
         code: SPINE_CODES.CANARY_DIVERGENCE,
         cell: manifest.name,

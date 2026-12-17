@@ -232,3 +232,21 @@ test("a listing this machine already answered by hand never reaches the model", 
   medium.budget.close();
   rmSync(root, { recursive: true, force: true });
 });
+
+test("the judge runs in the shadow: the model's verdict travels, and the journal says whether the rules agreed", async () => {
+  const root = mkdtempSync(join(tmpdir(), "sc3-triage-"));
+  const model = new ScriptedModel(
+    ['{"id":"aaa","fit":"keep","why":"laravel backend, remote","pay":"unknown","role":"php backend"}',
+     '{"id":"bbb","fit":"drop","why":"on-site sales, wrong profession","pay":"€800/mo","role":"sales"}'].join("\n"),
+  );
+  const { receipt, medium } = await run(root, model, {
+    source: "ss.lv",
+    fresh: [listing("aaa", "Laravel izstrādātājs", "Meklējam PHP/Laravel izstrādātāju API darbam, attālināti."),
+            listing("bbb", "Pārdošanas vadītājs", "Klientu piesaiste, birojs Rīgā, pilna slodze.")],
+  });
+  assert.equal(receipt.status, "ok", receipt.error ?? "");
+  const judge = medium.journal.read({ cell: "lead-triage", step: "judge" }).at(-1)!;
+  assert.equal(judge.executor, "shadow");
+  assert.equal(judge.shadowMatched, true, "the rules reached the same two decisions in their own words");
+  rmSync(root, { recursive: true, force: true });
+});

@@ -113,6 +113,21 @@ ctx = { runId, cell, workflow, type, input, state, config, paths }. `type` is th
 is how a cell with two inlets knows which one it came through. `state.<stepName>` holds earlier outputs.
 Write only under `paths.cellOut`.
 
+A MODEL STEP THAT MAKES A DECISION IS BORN WITH A CODE DRAFT. If a step asks the model to choose from a
+closed set (keep/drop, a category, a yes/no, a number), do not declare it `executor = "ai"`. Declare it
+`executor = "shadow"`: keep the prompt, add `module = "steps/<step>-code.ts"` with your best plain-rules
+answer to the same question, make the prompt answer in JSON (one object, or one object per line), and add
+
+  [steps.compare]
+  format = "jsonl"      # or "json"
+  key = "id"            # when the answer is a list: the field that names each record
+  equal = ["fit"]       # the fields that ARE the decision; wording fields stay out
+
+The code step returns its answer in the SAME shape the model does — `{ text: "<the same JSON>" }` — so the
+next step reads either one unchanged. The model's answer still travels; the code runs beside it for free and layer 2 records whether the two
+agreed. A draft that is often wrong is fine — it is a measurement, not a promise. A step whose answer is
+free text with no decision in it (a letter, a summary) stays `ai`.
+
 EVIDENCE WINS (invariant 4): whatever you claim, the files on disk decide. A step that says it produced
 something must return its paths in `evidence`, and layer 2 checks they exist.
 

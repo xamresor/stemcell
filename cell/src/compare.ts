@@ -1,0 +1,124 @@
+// compare — did the code path reach the same DECISION as the model? Field by field, not by hash.
+//
+// WHY (2026-12-17). A shadow step ran code beside the model and compared the two outputs by hash. A model
+// step returns raw text, and the text carries free wording, so a code path that agreed on every verdict
+// still never matched: the clean window that licenses ai → code could not fill for any real step. The fix
+// is the one trevhud/rote uses (its proof.py): name the fields that ARE the decision, compare only those,
+// and let the wording differ.
+//
+// A step declares it in its manifest:
+//
+//   [steps.compare]
+//   format = "jsonl"     # how to read a text answer: "jsonl" (one object per line) or "json"
+//   key = "id"           # match records by this field; without it, by position
+//   equal = ["fit"]      # the decision: these fields must agree
+//
+// THREE answers, not two. `matched: undefined` means nothing was compared — both sides had no records.
+// That is "not judged", and it must not count toward a clean window: insufficient evidence is not a
+// verdict (the same law the nurse lives by). rote says it the same way — "same result" is never claimed
+// from zero compared fields.
+//
+// Values are normalized before comparing: text is trimmed, case-folded and its spaces collapsed; numbers
+// are rounded to the cent. Without a `compare` block a step is compared the old way, by hash.
+export interface CompareSpec {
+  /** how to read a text answer */
+  format: "jsonl" | "json";
+  /** match records by this field; absent = by position */
+  key?: string;
+  /** the fields that are the decision — dotted paths ("price.from") */
+  equal: string[];
+}
+
+export interface CompareResult {
+  /** undefined = nothing was compared, so there is no verdict */
+  matched: boolean | undefined;
+  /** field values compared */
+  compared: number;
+  /** what differed, for the person (or the smith) who has to fix the code path — capped */
+  differing: string[];
+}
+
+type Rec = Record<string, unknown>;
+const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Strip a markdown fence the model wrapped its answer in. */
+const unfence = (t: string): string => t.replace(/^\s*```[a-zA-Z]*\s*\n?/, "").replace(/\n?```\s*$/, "");
+
+function fromText(text: string, format: CompareSpec["format"]): Rec[] {
+  const t = unfence(text).trim();
+  if (!t) return [];
+  if (format === "json") {
+    try {
+      const v: unknown = JSON.parse(t);
+      return Array.isArray(v) ? v.filter(isRec) : isRec(v) ? [v] : [];
+    } catch {
+      return [];
+    }
+  }
+  const out: Rec[] = [];
+  for (const line of t.split("\n")) {
+    const l = line.trim();
+    if (!l.startsWith("{")) continue; // prose around the answer is the model's noise, not a record
+    try {
+      const v: unknown = JSON.parse(l);
+      if (isRec(v)) out.push(v);
+    } catch {
+      // a half line is not a record
+    }
+  }
+  return out;
+}
+
+/** An output in any of the shapes a step returns → its records. */
+export function recordsOf(output: unknown, format: CompareSpec["format"]): Rec[] {
+  if (typeof output === "string") return fromText(output, format);
+  if (Array.isArray(output)) return output.filter(isRec);
+  if (!isRec(output)) return [];
+  if (Array.isArray(output.records)) return output.records.filter(isRec);
+  if (typeof output.text === "string" && Object.keys(output).length === 1) return fromText(output.text, format);
+  return [output];
+}
+
+const at = (rec: Rec, path: string): unknown => path.split(".").reduce<unknown>((v, k) => (isRec(v) ? v[k] : undefined), rec);
+
+function norm(v: unknown): string {
+  if (typeof v === "number") return (Math.round(v * 100) / 100).toFixed(2);
+  if (typeof v === "string") {
+    const s = v.trim().toLowerCase().replace(/\s+/g, " ");
+    return /^-?\d+(\.\d+)?$/.test(s) ? (Math.round(Number(s) * 100) / 100).toFixed(2) : s;
+  }
+  return JSON.stringify(v) ?? "undefined";
+}
+
+const MAX_DIFF = 10;
+
+export function compareOutputs(spec: CompareSpec, aiOutput: unknown, codeOutput: unknown): CompareResult {
+  const ai = recordsOf(aiOutput, spec.format);
+  const code = recordsOf(codeOutput, spec.format);
+  const differing: string[] = [];
+  let compared = 0;
+  const pair = (label: string, a: Rec, c: Rec) => {
+    for (const f of spec.equal) {
+      compared++;
+      if (norm(at(a, f)) !== norm(at(c, f))) differing.push(`${label}.${f}`);
+    }
+  };
+  if (spec.key) {
+    const k = spec.key;
+    const byKey = new Map(code.map((r) => [norm(r[k]), r]));
+    const seen = new Set<string>();
+    for (const a of ai) {
+      const id = norm(a[k]);
+      seen.add(id);
+      const c = byKey.get(id);
+      if (!c) differing.push(`${String(a[k])} (missing in code)`);
+      else pair(String(a[k]), a, c);
+    }
+    for (const c of code) if (!seen.has(norm(c[k]))) differing.push(`${String(c[k])} (missing in ai)`);
+  } else {
+    if (ai.length !== code.length) differing.push(`count: ai ${ai.length}, code ${code.length}`);
+    for (let i = 0; i < Math.min(ai.length, code.length); i++) pair(`#${i + 1}`, ai[i]!, code[i]!);
+  }
+  if (compared === 0 && differing.length === 0) return { matched: undefined, compared: 0, differing: [] };
+  return { matched: differing.length === 0, compared, differing: differing.slice(0, MAX_DIFF) };
+}

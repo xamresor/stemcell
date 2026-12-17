@@ -82,6 +82,7 @@ test("roster: real numbers from the organism view, in the field names the page h
   assert.equal(r.openNeedsHuman, 1);
   assert.deepEqual(r.cells[0], {
     cell: "task-intake",
+    domain: "planning",
     depth: 3,
     dead: 1,
     lastStatus: "failed",
@@ -109,4 +110,20 @@ test("a poll is a read: the roster is an artifact, and the watch interval is wha
   assert.equal(roster.max_age_ms, undefined, "an artifact never runs, so there is nothing to cache");
   assert.ok(m.serve!.watch_seconds && m.serve!.watch_seconds > 0, "something has to keep it fresh instead");
   assert.ok(m.serve!.sse, "and the page learns of changes from the journal stream, not from polling harder");
+});
+
+test("the page reads only the fields the roster writes (a renamed field is an empty office)", () => {
+  // Found 2026-12-17: the roster wrote `cell`, the page read `c.name`, and the room rendered with no workers.
+  const r = roster(
+    { cells: [{ name: "a", domain: "d", workflow: "w", consumes: [], produces: [], backlog: 0, dead: 0, runsLastHour: 0, waitingForAPerson: 0, lastEventTs: new Date().toISOString(), lastStatus: "ok" }], totals: { spentUsd: 0, limitUsd: 5, waitingForAPerson: 0 } } as never,
+    Date.now(),
+  );
+  const written = new Set(Object.keys(r.cells[0]!));
+  const html = renderOffice({});
+  // only the two places that walk roster cells: applyState and the boot block
+  const apply = html.slice(html.indexOf("function applyState"), html.indexOf("\nfunction ", html.indexOf("function applyState") + 10));
+  const boot = html.slice(html.indexOf('fetch("roster.json")'), html.indexOf("applyState(st);", html.indexOf('fetch("roster.json")')));
+  assert.ok(apply.length > 50 && boot.length > 50, "the two roster readers were found");
+  const read = new Set([...(apply + boot).matchAll(/\bc\.([a-zA-Z]+)\b/g)].map((m) => m[1]!));
+  for (const f of read) assert.ok(written.has(f), `the page reads c.${f}, which the roster does not write`);
 });

@@ -104,6 +104,12 @@ h1{font-weight:500;font-size:clamp(40px,5.4vw,76px);line-height:1.02;letter-spac
 
 /* sections */
 section{padding:clamp(80px,11vw,140px) 0}
+.why{padding-bottom:0}
+.why-q{color:#C02E1A;font-weight:800;font-size:clamp(26px,3.3vw,44px);line-height:1.14;letter-spacing:-.025em;margin:0 0 .5em}
+.why-a{font-weight:500;font-size:clamp(26px,3.3vw,44px);line-height:1.14;letter-spacing:-.025em;margin:0;max-width:22em}
+.why-a + .why-a{margin-top:.7em}
+.why-a b{font-weight:800;color:#C02E1A}
+.why-more{color:var(--muted);max-width:38em;margin:28px 0 0}
 h2{font-weight:500;font-size:clamp(30px,3.6vw,46px);line-height:1.08;letter-spacing:-.025em;margin:0 0 20px;max-width:15em}
 .sub{color:var(--muted);max-width:34em;margin:0}
 .two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(32px,6vw,90px);align-items:start}
@@ -237,6 +243,15 @@ footer a{color:var(--ink)}
   </div>
   <div class="card" id="card" hidden role="dialog" aria-labelledby="card-h"><button type="button" id="card-x" aria-label="Close">×</button><h3 id="card-h"></h3><p class="what" id="card-w"></p><dl><dt>takes</dt><dd id="card-t"></dd><dt>gives</dt><dd id="card-p"></dd></dl></div>
 </header>
+
+<section class="why" id="why">
+  <div class="wrap">
+    <p class="why-q">Why Stem Cell?</p>
+    <p class="why-a">Because it is built for <b>task crystallization</b>: a step the model keeps doing the same way hardens into plain code.</p>
+    <p class="why-a">And it stands on <b>the idea Kubernetes</b> was built on: you declare what a worker takes and gives, and the platform does the rest.</p>
+    <p class="why-more">A crystallized step costs nothing per run and never leaves your machine. The code runs in the model's shadow first; if its answers drift, the step goes back to the model.</p>
+  </div>
+</section>
 
 <section id="run">
   <div class="wrap two">

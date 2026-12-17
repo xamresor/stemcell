@@ -22,7 +22,7 @@ canvas{image-rendering:pixelated;width:min(96vw,1440px);height:auto;border:1px s
 #bar{display:flex;gap:16px;align-items:center;width:min(96vw,1440px);justify-content:space-between}
 #legendbox{color:var(--muted);font-size:12px}
 </style></head><body>
-<div id="bar"><span><a href="${back}">← organism</a> <a href="${inboxUrl}/" style="margin-left:10px">🖐 human-inbox</a></span><div id="legendbox">реальное состояние: стопка на столе = очередь · красные комки = dead letters · zZ за столом = бюджет исчерпан (анабиоз) · ! = последний шаг failed/needs_human · монитор горит = недавно работал · 90с без событий → chill zone · + = обход доктора</div></div>
+<div id="bar"><span><a href="${back}">← organism</a> <a href="${inboxUrl}/" style="margin-left:10px">🖐 human-inbox</a></span><div id="legendbox">real state: a pile on the desk = the queue · red crumpled paper = dead letters · zZ at the desk = budget spent (asleep) · ! = last step failed/needs_human · monitor on = worked recently · 90 s without events → chill zone · + = the doctor on rounds</div></div>
 <canvas id="c" width="1440" height="900"></canvas>
 <div class="muted" id="sub" style="color:var(--muted);font-size:12px">connecting…</div>
 <script>
@@ -223,8 +223,8 @@ const SEATS = []; // every worker gets a seat — nobody is left grinding out of
 for (const c of [COUCH1, COUCH2]) for (let i=0;i<c.seats;i++) SEATS.push({x:c.x+8+i*18, y:c.y+1, busy:null});
 const IDLE_MS = 90000; // no logged event for 90s = the cell is measurably idle → couch
 // chill-zone small talk (plain text — the canvas label font has no emoji). Cosmetic banter only.
-const CHATTER = ["zZ","кофе?","тихо сегодня","видел деплой?","$/task падал","кто съел токены?","жду таск","тесты ок","опять митоз","где доктор?","0 в очереди","chill…"];
-const REPLY = ["ага","хех","+","не говори","красота","зато дёшево","скоро","да ну","ок","мхм"];
+const CHATTER = ["zZ","coffee?","quiet today","seen the deploy?","$/task went down","who ate the tokens?","waiting for a task","tests ok","mitosis again","where is the doctor?","0 in the queue","chill…"];
+const REPLY = ["yep","heh","+","tell me about it","lovely","cheap though","soon","no way","ok","mhm"];
 const workers = new Map(); let nurse = null, human = null, floats = [], papersDelivered = 0, t = 0;
 
 function hashHue(s){ let h=0; for(const ch of s) h=(h*31+ch.charCodeAt(0))>>>0; return h; }
@@ -268,7 +268,7 @@ function applyState(st){
   const now = Date.now();
   if (typeof st.openNeedsHuman === "number") papersDelivered = st.openNeedsHuman; // the boss's pile is REAL
   for (const c of st.cells){
-    const w = workers.get(c.name); if(!w) continue;
+    const w = workers.get(c.cell); if(!w) continue;
     w.inbox = c.depth ?? 0;
     w.dead = c.dead ?? 0;
     if (c.budget && c.budget.limit > 0) w.exhausted = c.budget.spent >= c.budget.limit - 0.005; // anabiosis
@@ -381,20 +381,20 @@ function onEvent(e){
 fetch("roster.json").then(r=>r.json()).then(st=>{
   const cells = st.cells;
   // nurse works from the med corner, not a desk — it does not consume a slot
-  const seated = cells.filter(c=>c.name!=="nurse").slice(0, SLOTS.length).map(c=>c.name);
-  const unseated = cells.filter(c=>c.name!=="nurse" && !seated.includes(c.name)).map(c=>c.name);
+  const seated = cells.filter(c=>c.cell!=="nurse").slice(0, SLOTS.length).map(c=>c.cell);
+  const unseated = cells.filter(c=>c.cell!=="nurse" && !seated.includes(c.cell)).map(c=>c.cell);
   if (unseated.length) window.__officeUnseated = unseated; // surfaced in the status line, never hidden
   let slot = 0;
   cells.forEach((c)=>{
-    const i = c.name === "nurse" ? 0 : slot;
-    if (c.name !== "nurse" && !seated.includes(c.name)) return; // no desk left — reported, not dropped
-    if (c.name !== "nurse") slot++;
-    if (c.name === "nurse"){ nurse = mkWorker(c.name, c.domain, i); nurse.kind="nurse"; nurse.home={x:MED.x+10,y:MED.y+24}; nurse.pos={...nurse.home}; workers.set(c.name, nurse); }
+    const i = c.cell === "nurse" ? 0 : slot;
+    if (c.cell !== "nurse" && !seated.includes(c.cell)) return; // no desk left — reported, not dropped
+    if (c.cell !== "nurse") slot++;
+    if (c.cell === "nurse"){ nurse = mkWorker(c.cell, c.domain, i); nurse.kind="nurse"; nurse.home={x:MED.x+10,y:MED.y+24}; nurse.pos={...nurse.home}; workers.set(c.cell, nurse); }
     else {
-      const w = mkWorker(c.name, c.domain||"?", i);
+      const w = mkWorker(c.cell, c.domain||"?", i);
       // measured idleness from the roster: no logged event, or an old one → start on the couch
       w.lastEventAt = c.lastEventAgoMs === null ? 0 : Date.now() - c.lastEventAgoMs;
-      workers.set(c.name, w);
+      workers.set(c.cell, w);
     }
   });
   applyState(st);
@@ -406,7 +406,7 @@ fetch("roster.json").then(r=>r.json()).then(st=>{
   const sub = ()=>{
     const tot = [...workers.values()].reduce((a,w)=>({q:a.q+(w.inbox||0), d:a.d+(w.dead||0)}),{q:0,d:0});
     const missing = window.__officeUnseated || [];
-    document.getElementById("sub").textContent = "cells: " + cells.map(c=>c.name).join(" · ")
+    document.getElementById("sub").textContent = "cells: " + cells.map(c=>c.cell).join(" · ")
       + "  —  queued " + tot.q + " · dead " + tot.d + " · live off the same event log as the boring page"
       + (missing.length ? "  —  ⚠️ no desk for: " + missing.join(", ") + " (add a slot in SLOTS)" : "");
   };
@@ -537,7 +537,7 @@ function frame(){
     else label(w.cell.slice(0,16), d[0]-1, d[1]+37, "#eef3f8", 7);
   }
   label("chill zone", CHILL.x+110, CHILL.y+66, "#c9d2db", 7);
-  label("human · эскалации", HUMAN.x-6, HUMAN.y+40, "#e3ebf2", 7);
+  label("human · escalations", HUMAN.x-6, HUMAN.y+40, "#e3ebf2", 7);
 
   for (const f of floats){ f.ttl--; f.y-=0.25; label(f.text, f.x-f.text.length*2.4, f.y, f.color, 8); }
   floats = floats.filter(f=>f.ttl>0);

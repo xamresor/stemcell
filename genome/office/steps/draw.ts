@@ -19,6 +19,7 @@ import { renderOffice } from "./office.js";
 
 export interface RosterCell {
   cell: string;
+  domain: string;
   depth: number;
   dead: number;
   lastStatus?: string;
@@ -31,6 +32,7 @@ export function roster(view: OrganismView | undefined, nowMs: number): { cells: 
   return {
     cells: (view?.cells ?? []).map((c) => ({
       cell: c.name,
+      domain: c.domain,
       depth: c.backlog,
       dead: c.dead,
       ...(c.lastStatus !== undefined ? { lastStatus: c.lastStatus } : {}),

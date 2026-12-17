@@ -1,0 +1,58 @@
+# dashboard — the console: one page that says what the organism is doing, what it owes, what it spent,
+# and who it is waiting for. Read-only and zero LLM: it never writes to the world, and a page that could
+# would be a page nobody dares reload.
+#
+# The nav is a PROJECTION of the manifests. Every cell with a [ui] block becomes a tab, so plugging in a
+# cartridge adds a tab and removing it removes one — nobody maintains a list of pages, which is the only
+# way a list of pages stays true.
+#
+# What the v2 version carried and this one does not: gather.ts, analytics.ts and render.ts reading the
+# event log, the spool and the budget ledger by path. That is `executor = "observe"` now.
+#
+# Deliberately NOT ported here: the cost curve and the codability verdicts. They belong to the cheapening
+# loop's own reports, and drawing them from a page before that exists would mean two places computing
+# "is this step ready to be code" — which is how two answers to one question happen.
+
+name = "dashboard"
+domain = "ops"
+workflow = "organism-snapshot"
+cell_contract_version = 1
+cell_version = "0.2.0"
+# Nothing. A page is not woken by the wire: its snapshot happens when the door opens, its render happens
+# when somebody asks, and its watch interval is the door's too. Six pages used to listen to a generic
+# `task.ops.tick`, which is how ONE envelope woke eight cells including a Telegram poll.
+consumes = []
+produces = []
+
+concurrency = 1
+queue_limit = 20
+# free to run, and the ceiling is still here: it is what stands between a held-down reload key and a
+# busy loop on somebody's workstation
+max_runs_per_hour = 600
+needs = ["delivery", "journal", "clock"]
+effects = []
+
+[ui]
+tab = "Обзор"
+group = "core"
+icon = "🧬"
+order = 1
+
+[serve]
+sse = true
+snapshot = true
+routes = [
+  # two reloads in a second are one run; the page also learns of changes from /events
+  { path = "/", kind = "render", file = "dashboard.html", max_age_ms = 3000 },
+  { path = "/state.json", kind = "artifact", file = "state.json" },
+]
+
+[[steps]]
+name = "look"
+executor = "observe"
+view = "organism"
+
+[[steps]]
+name = "draw"
+executor = "code"
+module = "steps/draw.mjs"

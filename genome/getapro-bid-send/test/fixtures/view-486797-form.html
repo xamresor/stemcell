@@ -1,0 +1,482 @@
+
+<div class="bid-form-container">
+    <div class="light-bg bid-post-form">
+    
+    <h2 class="text-center mb-10">
+        <span class="hidden-xs">Iesniegt pieteikumu ar sava pakalpojuma piedāvājumu</span>
+        <span class="visible-xs">Jūsu piedāvājums</span>
+    </h2>
+<form action="/bid/create" class="forms form-horizontal" id="bid-form" method="post"><input name="__RequestVerificationToken" type="hidden" value="TEST-TOKEN" />        <div class="form-group mb-5">
+            <div class="col-md-offset-4 col-sm-8">
+                <label class="checkbox-inline" for="IsMoreDetailsRequired">
+                    <input class="check-box" data-val="true" data-val-required="Lauks “Nepieciešams vairāk informācijas” ir obligāts" id="IsMoreDetailsRequired" name="IsMoreDetailsRequired" type="checkbox" value="true" /><input name="IsMoreDetailsRequired" type="hidden" value="false" />
+                    Nepieciešams vairāk informācijas
+                </label>
+            </div>
+        </div>
+        <div id="price-range" class="form-group hidden">
+            <label class="col-md-4 control-label">Cenu diapazons</label>
+            <div class="form-inline fadeInUp ml-5">
+                <div class="input-range fadeInUp">
+                    <div class="label">No</div>
+                    <div class="input-group">
+                        <input class="form-control text-box single-line" data-val="true" data-val-number="The field No must be a number." data-val-range="Cenai jābūt no  €0 līdz €99999" data-val-range-max="99999" data-val-range-min="0" data-val-regex="Laukam No jābūt norādītiem tikai cipariem" data-val-regex-pattern="([0-9]+)" data-val-required="Lauks “No” ir obligāts" id="CostFrom" name="CostFrom" type="number" value="0" />
+                        <div class="input-group-addon">&euro;</div>
+                    </div>
+                </div>
+                <div class="input-range fadeInUp">
+                    <div class="label">līdz</div>
+                    <div class="input-group">
+                        <input class="form-control text-box single-line" data-val="true" data-val-number="The field līdz must be a number." data-val-range="Cenai jābūt no  €1 līdz €99999" data-val-range-max="99999" data-val-range-min="1" data-val-regex="Laukam līdz jābūt norādītiem tikai cipariem" data-val-regex-pattern="([0-9]+)" data-val-required="Lauks “līdz” ir obligāts" id="CostTo" name="CostTo" type="number" value="0" />
+                        <div class="input-group-addon">&euro;</div>
+                    </div>
+                </div>
+                <div class="col-md-offset-4 col-md-8"><span class="field-validation-valid text-danger" data-valmsg-for="CostFrom" data-valmsg-replace="true" placeholder="0,00"></span></div>
+                <div class="col-md-offset-4 col-md-8"><span class="field-validation-valid text-danger" data-valmsg-for="CostTo" data-valmsg-replace="true" placeholder="0,00"></span></div>
+
+            </div>
+        </div>
+        <div id="set-price" class="form-group">
+            <label for="bidPriceStatic" class="col-md-4 control-label">Cena</label>
+            <div class="col-sm-3">
+                <div class="input-group">
+                    <input class="form-control text-box single-line" data-val="true" data-val-number="The field Cena must be a number." data-val-range="Izskatās, ka Jūs aizmirsāt norādīt cenu par darbu" data-val-range-max="99999" data-val-range-min="0" data-val-regex="Laukam Cena jābūt norādītiem tikai cipariem" data-val-regex-pattern="([0-9]+)" data-val-required="Lauks “Cena” ir obligāts" id="Cost" name="Cost" placeholder="0,00" type="number" value="0" />
+                    <div class="input-group-addon">&euro;</div>
+                </div>
+            </div>
+            <div class="col-md-offset-4 col-md-8">
+                <span class="field-validation-valid text-danger" data-valmsg-for="Cost" data-valmsg-replace="true"></span>
+            </div>
+
+        </div>
+        <div class="form-group">
+            <label for="UpfrontPaymentPart" class="col-md-4 control-label">Priekšapmaksa</label>
+            <div class="col-sm-4 col-md-3">
+                <select class="form-control" data-val="true" data-val-number="The field UpfrontPaymentPart must be a number." data-val-required="Lauks “UpfrontPaymentPart” ir obligāts" id="bidPrepaiment" name="UpfrontPaymentPart"><option selected="selected" value="0">Nav nepieciešams</option>
+<option value="10">10%</option>
+<option value="25">25%</option>
+<option value="50">50%</option>
+<option value="75">75%</option>
+<option value="100">100%</option>
+</select>
+            </div>
+        </div>
+        <div class="form-group">
+            <label for="bidStartDate" class="col-md-4 control-label">Gatavs uzsākt no</label>
+            <div class="col-md-8">
+                <div class="job-start">
+                    <div class="job-start-when">
+                        <div class="job-start-when_date">
+                            <input class="text-box single-line" data-val="true" data-val-required="Lauks “Datums” ir obligāts" id="AvailableDates" name="AvailableDates" placeholder="Datums" readonly="true" type="text" value="27/10/2026" />
+                            <label></label>
+                        </div>
+                    </div>
+                </div>
+                <span class="field-validation-valid text-danger" data-valmsg-for="AvailableDates" data-valmsg-replace="true"></span>
+            </div>
+        </div>
+        <div class="form-group">
+            <label for="jobBidDetails" class="control-label col-md-4">
+                Jautājumi/komentāri
+                <span class="text-warning"><b>Uzmanību!</b> Neatstājiet savu kontaktinformāciju šājā laukumā.</span>                
+            </label>
+            <div class="col-md-8">
+                    <select name="SavedMessages" id="SavedMessages" class="form-control hidden">
+                        <option value="">
+                            Saglabātie piedāvājuma teksti
+                        </option>
+                    </select>
+
+
+                <textarea cols="20" data-val="true" data-val-length="Ir pārsniegts maksimālais atļauto zīmju skaits (2000)" data-val-length-max="2000" htmlAttributes="{ class = form-control text-box multi-line, maxlength = 2000 }" id="Message" name="Message" rows="2">
+</textarea>
+                <div>
+                    <span>
+                        <a href="#" class="bid-message-action-link inactive" id="save-message" data-url="/bid/savebidmessage">
+                            Saglabāt tekstu <i class="icon-ok-circle"></i>
+                        </a>
+                        <a href="#" class="bid-message-action-link text-danger hidden" id="delete-message" data-url="/bid/deletebidmessage">
+                            Izdzēst saglabāto tekstu <i class="icon-cancel-circled"></i>
+                        </a>
+                    </span>
+                </div>
+                <span class="field-validation-valid text-danger" data-valmsg-for="Message" data-valmsg-replace="true"></span>
+            </div>
+        </div>
+        <div class="row bid-submit-controls">
+
+            <div class="col-md-offset-4 col-md-8">
+                <div id="bid-form-submit" class="btn btn-default" >Nosūtīt piedāvājumu</div>
+            </div>
+        </div>
+        <div class="row">
+
+            <div class="text-center">
+                <hr class="m-20" />
+
+                <div class="app-download-buttons">
+                    <div class="app-download-buttons-container">
+                        <a href='https://play.google.com/store/apps/details?id=lv.getapro.app' target='_blank'>
+                            <img alt='Ielādēt no Google Play' src='https://getaprolv.blob.core.windows.net/global/badges/google-play-badge_US-UK.png' />
+                        </a>
+                    </div>
+                    <div class="app-download-buttons-container">
+                        <a href='https://apps.apple.com/lv/app/getapro-lv/id6446759195' target='_blank'>
+                            <img alt='Lejupielādēt no App Store' src='https://getaprolv.blob.core.windows.net/global/badges/App_Store_Badge_US-UK_RGB_blk_092917.svg' class="ios-download-button" />
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+<input data-val="true" data-val-number="The field JobId must be a number." data-val-required="Lauks “JobId” ir obligāts" id="JobId" name="JobId" type="hidden" value="486797" /></form>
+    </div>
+</div>
+
+<script>
+    var BidMessagesSaveSetTitle = 'Izveidojiet nosaukumu';
+    var BidMessagesSaveMessageConfirm = 'Saglabāt piedāvājuma tekstu';
+    var BidMessagesDeleteMessageConfirm = 'Izdzēst saglabāto tekstu?';
+    var BidMessagesSaveMessageConfirmation = 'Piedāvājuma teksts saglabāts!';
+    var BidMessagesDeleteMessageConfirmation = 'Saglabāts teksts izdzēsts!';
+    var BidAddServicePopupTitle = 'Šis pakalpojums nav aktivizēts jūsu iestatījumos';
+    var BidAddServicePopupText = 'Pievienot "" jūsu sniegto pakalpojumu sarakstam?';
+    var BidAddServicePopupAddAndBuy = 'Pievienot un apmaksāt';
+    var BidActivateLicensePopupTitle = 'Abonements nav aktīvs';
+    var BidActivateLicensePopupText = 'Lai nosūtītu piedāvājumu, ir nepieciešams aktivizēt Abonementu.';
+    var BidActivateLicensePopupBtn = 'Aktivizēt';
+
+    var licenseUrl = '/tradesman/license';
+    var addServiceUrl = '/tradesman/profile/addservice';
+    var isCreateDisabled = 'False' == 'True';
+    var noLicense = 'False' == 'True';
+    var serviceNotSelected = 'False' == 'True';
+    var lowerPriceBand = 'False' == 'True';
+
+    var serviceId = '0';
+    var returnUrl = '/job/details/486797';
+
+    $(document).ready(function () {
+        restoreFormState();
+    });
+
+    if (verificationPending || isSuspended) {
+        $("input, select, textarea, #bid-form-submit").prop("disabled", true);
+    }
+    if (!isCreateDisabled) {
+        $("#cust-name").removeClass("hidden");
+    }
+    $("#add-service-lnk").click(function (e) {
+        e.preventDefault();
+        addService();
+    });
+    $("#bid-form-submit").click(function (e) {
+        e.preventDefault();
+        var self = $(this);
+        var form = $("#bid-form");
+
+        if (!form.valid()) {
+            return; // Exit early if the form is not valid
+        }
+
+        if (lowerPriceBand) {
+            upgradePriceBand();
+        }
+        else if (serviceNotSelected) {
+            addService();
+        } else if (noLicense) {
+            buyLicense();
+        } else {
+            bidSubmit();
+        }
+    });
+    $("#low-band-link").click(function (e) {
+        e.preventDefault();
+        upgradePriceBand();
+    });
+
+    let bidSubmit = function () {
+        var form = $("#bid-form");
+        $("#bid-form-submit").addClass("disabled");
+        $("body").css("cursor", "wait");
+        form.submit();
+    }
+    let buyLicense = function () {
+        Swal.fire({
+            title: BidActivateLicensePopupTitle,
+            text: BidActivateLicensePopupText,
+            icon: 'warning',
+            reverseButtons: true,
+            showCancelButton: true,
+            cancelButtonText: resources.Cancel,
+            confirmButtonText: BidActivateLicensePopupBtn,
+            showLoaderOnConfirm: true,
+            preConfirm: () => {
+                saveFormState();
+                return new Promise(resolve => {
+                    window.location.href = `${licenseUrl}?returnUrl=${returnUrl}`;
+                    setTimeout(() => {
+                        resolve();//resolve (close swal) after a second to minimise wait for redirect
+                    }, 2000);
+                });
+            }
+        });
+    };
+    let addService = function () {
+        Swal.fire({
+            title: BidAddServicePopupTitle,
+            text: BidAddServicePopupText,
+            icon: "warning",
+            showCancelButton: true,
+            confirmButtonText: BidAddServicePopupAddAndBuy,
+            cancelButtonText: resources.Cancel,
+            reverseButtons: true,
+            showLoaderOnConfirm: true,
+            preConfirm: () => {
+                saveFormState();
+                // Return a Promise here to Swal so it waits for it to resolve
+                return $.ajax({
+                    url: addServiceUrl,
+                    method: 'POST',
+                    data: { serviceId: serviceId }
+                }).then(response => {
+                    // Wait a bit to ensure the loader stays visible until the redirect
+                    return new Promise(resolve => {
+                        window.location.href = `${licenseUrl}?returnUrl=${returnUrl}`;
+                        setTimeout(() => {
+                            resolve();//resolve (close swal) after a second to minimise wait for redirect
+                        }, 2000);
+                    });
+                }).catch(error => {
+                    // Show an error message if AJAX fails
+                    Swal.showValidationMessage(resources.ErrorHeader + ' ' + resources.ErrorText);
+                });
+            }
+        });
+    };
+
+    let upgradePriceBand = function () {
+        Swal.fire({
+            title: "Jūsu abonements ļauj veikt piedāvājumus tikai pasūtījumiem ārpus Rīgas!",
+            html: `
+                <div>
+                    Lai veiktu piedāvājumus pasūtījumiem Rīgā, jums nepieciešams iegādāties abonementu ar reģionu  &laquo;Visa Latvija&raquo;.
+                </div>
+                <div style="margin-top: 15px;">
+                    <label>
+                        <input type="checkbox" id="notifyCheckbox" style="margin-right: 10px;">
+                        Vēlos saņemt paziņojumus par pasūtījumiem no visas Latvijas
+                    </label>
+                </div>
+            `,
+            customClass: {
+                title: "title-small content-wide",
+                htmlContainer: "content-wide",
+            },
+            icon: 'warning',
+            reverseButtons: true,
+            showCancelButton: true,
+            cancelButtonText: resources.Cancel,
+            confirmButtonText: "Atjaunot abonementu",
+            showLoaderOnConfirm: true,
+            preConfirm: () => {
+                const isChecked = document.getElementById('notifyCheckbox').checked;
+
+                saveFormState();
+
+                return new Promise((resolve, reject) => {
+                    if (isChecked) {
+                        $.post("/tradesman/account/setanylocation?returnUrl=%2Fjob%2Fdetails%2F486797&high=true")
+                            .done((data) => {
+                                if (data.success === true) {
+                                    setTimeout(() => {
+                                        window.location.href = "/tradesman/license?returnUrl=%2Fjob%2Fdetails%2F486797&high=true";
+                                        resolve();
+                                    }, 2000);
+                                } else {
+                                    Swal.fire(resources.ErrorHeader, resources.ErrorText, "error");
+                                    resolve();
+                                }
+                            })
+                            .fail((jqXHR, textStatus, errorThrown) => {
+                                Swal.fire(resources.ErrorHeader, resources.ErrorText, "error");
+                                reject(errorThrown);
+                            });
+                    } else {
+                        setTimeout(() => {
+                            window.location.href = "/tradesman/license?returnUrl=%2Fjob%2Fdetails%2F486797&high=true";
+                            resolve();
+                        }, 2000);
+                    }
+                });
+            }
+        });
+    };
+
+    function saveFormState() {
+        var formState = $("#bid-form").serializeArray(); // Serializes form data
+        var jobId = $("[name='JobId']").val(); // Get JobId from hidden input
+
+        // Store both the form state and JobId in localStorage
+        localStorage.setItem("bidFormState", JSON.stringify({ formState: formState, jobId: jobId }));
+    }
+    function restoreFormState() {
+        var savedData = JSON.parse(localStorage.getItem("bidFormState"));
+        if (savedData) {
+            var currentJobId = $("[name='JobId']").val(); // Get current JobId from hidden input
+
+            // Restore form only if the JobId matches
+            if (savedData.jobId === currentJobId) {
+                savedData.formState.forEach(function (field) {
+                    $("[name='" + field.name + "']").val(field.value); // Restore each field's value
+                });
+                localStorage.removeItem("bidFormState"); // Clear saved data after restoring
+            }
+        }
+    }
+    $('#IsMoreDetailsRequired').click(function () {
+        $('#price-range').toggleClass("hidden");
+        $('#set-price').toggleClass("hidden");
+    })
+
+    $('#AvailableDates').flatpickr({
+        dateFormat: "d/m/Y",
+        locale: culture,
+        allowInput: true,
+        minDate: "today"
+    });
+
+    //bid messages
+    $("#save-message").click(function (event) {
+        event.preventDefault();
+        if ($(this).hasClass("inactive"))
+            return;
+
+        var saveTextUrl = $(this).data("url");
+        Swal.fire({
+            title: BidMessagesSaveMessageConfirm,
+            showCancelButton: true,
+            reverseButtons: true,
+            confirmButtonText: resources.Save,
+            cancelButtonText: resources.Cancel,
+            input: 'text',
+            inputLabel: BidMessagesSaveSetTitle,
+            showLoaderOnConfirm: true,
+            inputValidator: (value) => {
+                return new Promise((resolve) => {
+                    if (!value) {
+                        resolve(BidMessagesSaveSetTitle)
+                    }
+                    else {
+                        resolve();
+                    }
+                })
+            },
+            preConfirm: (title) => {
+                var data = {
+                    message: $("#Message").val(),
+                    title: title
+                }
+                return fetch(saveTextUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                }).then(response => {
+                    if (!response.ok) {
+                        throw new Error(response.statusText)
+                    }
+                    return response.json()
+                }).catch(error => {
+                    return error
+                })
+            }
+        }).then(result => {
+            if (result.isConfirmed) {
+                if (result.value instanceof Error) {
+                    Swal.fire(ErrorHeader, ErrorText, "error")
+                }
+                else {
+                    $("#SavedMessages").append($('<option>', {
+                        value: result.value.Message,
+                        text: result.value.Title,
+                        'data-message-id': result.value.Id
+                    }));
+                    $("#SavedMessages").val(result.value.Message);
+                    $("#SavedMessages").removeClass("hidden");
+                    enableDeleteBidMessage();
+                    Swal.fire(BidMessagesSaveMessageConfirmation, "", "success")
+                }
+            }
+        })
+    });
+
+
+    $("#SavedMessages").change(function () {
+        if ($(this).val()) {
+            enableDeleteBidMessage();
+        }
+        else {
+            enableSaveBidMessage()
+        }
+        $("#Message").val($(this).val());
+        toggleSaveBidMessage($("#Message").val());
+    });
+    $("#Message").keyup(function () {
+        toggleSaveBidMessage($("#Message").val());
+        enableSaveBidMessage();
+    });
+
+    $("#delete-message").click(function (event) {
+        var self = $(this);
+        var seletedMessage = $("#SavedMessages option:selected");
+        var messageId = seletedMessage.data("message-id");
+        var messageTitle = seletedMessage.text();
+        event.preventDefault();
+        Swal.fire({
+            title: BidMessagesDeleteMessageConfirm,
+            text: messageTitle,
+            icon: "warning",
+            showCancelButton: true,
+            reverseButtons: true,
+            confirmButtonText: resources.Delete,
+            cancelButtonText: resources.Cancel
+        }).then((result) => {
+            if (result.isConfirmed) {
+                $.post(self.data("url"), { id: messageId }, function () {
+                    $("#SavedMessages option[data-message-id='" + messageId + "']").remove();
+                    $("#Message").val("");
+                    toggleSaveBidMessage(false);
+                    enableSaveBidMessage();
+                    Swal.fire(BidMessagesDeleteMessageConfirmation, "", "success")
+                }).fail(function () {
+                    Swal.fire(ErrorHeader, ErrorText, "error");
+                });
+
+            }
+        });
+    });
+
+    var enableSaveBidMessage = function () {
+        $("#save-message").removeClass("hidden")
+        $("#delete-message").addClass("hidden")
+    }
+
+    var enableDeleteBidMessage = function () {
+        $("#save-message").addClass("hidden")
+        $("#delete-message").removeClass("hidden")
+    }
+    var toggleSaveBidMessage = function (enabled) {
+        if (enabled)
+            $("#save-message").removeClass("inactive")
+        else
+            $("#save-message").addClass("inactive")
+    }
+
+    if (!isImpersonationSession()) {
+        $.ajax({
+            url: '/tradesman/job/marklistpageseen',
+            type: 'POST',
+            data: { status: 'Approved', jobIds: [486797] }
+        });
+    }
+</script>
+

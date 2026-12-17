@@ -1,0 +1,50 @@
+# nurse — the generic nurse. She looks at the organism and says what she sees, and that is ALL she does.
+#
+# The division was settled 2026-08-01: the nurse only issues verdicts and never acts; the smith is the one
+# thing that touches the genome — it creates, cuts and reassembles. So every type here is a FACT, not an
+# imperative. v2 produced `differentiation_requested` and nothing consumed it, which is what a name for an
+# action nobody performs gets you: a wire that looks connected on paper and is dead on the map.
+#
+# Zero LLM and no effects: reading projections and drawing conclusions costs nothing and changes nothing.
+#
+# Two rules came over from v2 unchanged because both cost real hours to learn — hysteresis (two sweeps to
+# enter a stall, two to leave it) and the episode latch (a verdict fires once per episode; an unknown
+# measurement leaves the latch alone; a cleared condition drops it). Both live in the genome, in
+# judge.ts and advise.ts, and both have their own tests.
+
+name = "nurse"
+domain = "ops"
+workflow = "health-sweep"
+cell_contract_version = 1
+cell_version = "0.3.0"
+consumes = ["task.ops.sweep_due"]
+produces = [
+  "task.ops.cell_unhealthy",
+  "task.ops.cell_recovered",
+  "task.ops.complexity_exceeded",
+  "task.ops.step_codifiable",
+  "task.ops.diagnostic_alert",
+  # A cell waiting for a type nobody announces will never run. A FACT, like the rest — she says the wire
+  # is broken and does nothing about it. What happens next is the self-healing loop: human-inbox turns
+  # this into a decision a person must sign, and only their signature becomes work (2026-08-02).
+]
+
+concurrency = 1
+queue_limit = 20
+needs = ["delivery", "journal", "budget", "clock"]
+effects = []
+
+[[steps]]
+name = "look"
+executor = "observe"
+view = "organism"
+
+[[steps]]
+name = "codes"
+executor = "observe"
+view = "codes"
+
+[[steps]]
+name = "judge"
+executor = "code"
+module = "steps/sweep.ts"

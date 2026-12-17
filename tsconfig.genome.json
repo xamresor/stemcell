@@ -1,0 +1,6 @@
+{
+  "_comment": "The layer that changes most often was the layer nobody typechecked: 17 of 18 genome packages had no typecheck script, so `npm run check` reported a clean typecheck while never opening genome/. One config covers the whole layer, so a new cartridge is included by existing rather than by remembering.",
+  "extends": "./tsconfig.base.json",
+  "include": ["genome/**/*.ts", "contracts/**/*.ts"],
+  "exclude": ["**/node_modules/**"]
+}

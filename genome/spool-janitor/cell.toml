@@ -1,0 +1,42 @@
+# spool-janitor — ops hygiene, and the smallest cell it is possible to write: a manifest, and nothing
+# else. No steps/ directory, no module, no test fixture that needs a process.
+#
+# The bus keeps every settled message and output row forever and nothing forgets them. On a tick this
+# cell prunes what is older than its retention and reports the counts. Never pending, never processing,
+# never dead — only fully settled work is safe to forget, and that is the delivery port's contract,
+# tested in the delivery suite rather than asserted here.
+#
+# The v2 version of this cell carried a TypeScript module. As first forged it opened bus.sqlite and ran
+# its own DELETE — defensible ("spool hygiene is the cell's skill") and still wrong: a cell writing
+# another component's tables is reimplementing the delivery contract from the outside. Moving the SQL
+# onto the port left the cell holding one line of glue, and v3's rule is that glue is machinery. So the
+# operation is named from a catalogue the gate checks, and what stays here is the only part that is a
+# decision: what "old" means.
+
+name = "spool-janitor"
+domain = "ops"
+workflow = "spool-hygiene"
+cell_contract_version = 1
+cell_version = "0.2.0"
+consumes = ["task.ops.retention_due"]
+produces = ["task.ops.spool_pruned"]
+
+concurrency = 1
+queue_limit = 20
+needs = ["delivery", "journal", "clock"]
+
+# Pure. Forgetting settled history is not an effect on the world — it touches nothing outside the
+# medium the deployment owns, and it cannot leave the machine.
+effects = []
+
+[[steps]]
+name = "prune"
+executor = "maintain"
+action = "delivery.prune"
+# The shipped default. A target that wants three months of spool says so in its own config
+# (`retentionDays`), not by editing this cartridge.
+#
+# Retention is also the wire's DEDUPE MEMORY: a forgotten row takes its idempotency key with it, so a
+# message redelivered after the window would be applied a second time. Pick a retention longer than any
+# plausible redelivery, not just longer than the disk is comfortable with.
+retention_days = 14

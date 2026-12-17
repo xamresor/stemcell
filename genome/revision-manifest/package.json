@@ -1,0 +1,9 @@
+{
+  "name": "@stem-cell/revision-manifest",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The owner's description of the programme becomes numbered requirements, each with the owner's exact words; versions kept as written, secrets redacted on the way in.",
+  "scripts": { "test": "tsx --test test/*.test.ts", "typecheck": "tsc --noEmit" },
+  "dependencies": { "@stem-cell/cell": "*" }
+}

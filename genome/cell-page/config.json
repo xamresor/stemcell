@@ -1,0 +1,6 @@
+{
+  "_comment": "promptChars: how much of a step's prompt is shown before it folds; the whole prompt is in the fold. recentRuns: how many run records to list.",
+  "enabled": true,
+  "promptChars": 600,
+  "recentRuns": 30
+}

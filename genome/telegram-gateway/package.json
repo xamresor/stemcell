@@ -1,0 +1,14 @@
+{
+  "name": "@stem-cell/telegram-gateway",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "The only cell that speaks Telegram: incoming messages become envelopes, reply envelopes become sendMessage calls.",
+  "scripts": {
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@stem-cell/cell": "*",
+    "@stem-cell/medium": "*"
+  }
+}

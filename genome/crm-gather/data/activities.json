@@ -1,0 +1,114 @@
+[
+  {
+    "id": "ac_1",
+    "type": "call",
+    "body": "Intro call — open to a move for the right PE mandate",
+    "date": "2026-07-23",
+    "author": "Anna",
+    "parent_type": "candidacy",
+    "parent_id": "cd_1"
+  },
+  {
+    "id": "ac_2",
+    "type": "note",
+    "body": "Client wants a second interview; schedule this week",
+    "date": "2026-07-29",
+    "author": "Anna",
+    "parent_type": "candidacy",
+    "parent_id": "cd_1",
+    "follow_up_date": "2026-07-30",
+    "done": false
+  },
+  {
+    "id": "ac_3",
+    "type": "email",
+    "body": "Sent shortlist of 3 to Elīna",
+    "date": "2026-07-31",
+    "author": "Anna",
+    "parent_type": "assignment",
+    "parent_id": "as_cfo"
+  },
+  {
+    "id": "ac_4",
+    "type": "meeting",
+    "body": "Coffee — very interested, notice period 3 months",
+    "date": "2026-07-31",
+    "author": "Anna",
+    "parent_type": "candidacy",
+    "parent_id": "cd_2",
+    "follow_up_date": "2026-08-04",
+    "done": false
+  },
+  {
+    "id": "ac_5",
+    "type": "note",
+    "body": "Promised to send JD by EOD",
+    "date": "2026-07-28",
+    "author": "Anna",
+    "parent_type": "candidacy",
+    "parent_id": "cd_4",
+    "follow_up_date": "2026-08-01",
+    "done": false
+  },
+  {
+    "id": "ac_6",
+    "type": "call",
+    "body": "Offer verbally accepted, awaiting paperwork",
+    "date": "2026-07-31",
+    "author": "Anna",
+    "parent_type": "candidacy",
+    "parent_id": "cd_6",
+    "follow_up_date": "2026-08-02",
+    "done": false
+  },
+  {
+    "id": "ac_7",
+    "type": "note",
+    "body": "Chase for interview feedback",
+    "date": "2026-07-26",
+    "author": "Anna",
+    "parent_type": "candidacy",
+    "parent_id": "cd_7",
+    "follow_up_date": "2026-07-27",
+    "done": false
+  },
+  {
+    "id": "ac_8",
+    "type": "email",
+    "body": "Screening questionnaire sent",
+    "date": "2026-07-14",
+    "author": "Anna",
+    "parent_type": "candidacy",
+    "parent_id": "cd_8"
+  },
+  {
+    "id": "ac_9",
+    "type": "meeting",
+    "body": "BD lunch — GreenGrid may retain us for COO",
+    "date": "2026-07-20",
+    "author": "Anna",
+    "parent_type": "company",
+    "parent_id": "co_greengrid"
+  },
+  {
+    "id": "ac_10",
+    "type": "note",
+    "body": "Placed — invoice sent, guarantee 6mo",
+    "date": "2026-07-07",
+    "author": "Anna",
+    "parent_type": "candidacy",
+    "parent_id": "cd_12",
+    "done": true
+  },
+  {
+    "id": "ac_11",
+    "type": "note",
+    "body": "Retention review due — unsuccessful, last contact 175d ago",
+    "date": "2026-07-30",
+    "author": "Anna",
+    "parent_type": "person",
+    "parent_id": "p_ratniece",
+    "follow_up_date": "2026-08-02",
+    "done": false
+  }
+]

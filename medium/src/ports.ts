@@ -1,0 +1,170 @@
+// Layer 1 — the contracts, and nothing else.
+//
+// The medium is everything the organism needs from the world and owns none of: how a message gets
+// delivered, where the journal is written, who holds the budget, what time it is, which model
+// answers. Each is a port here and an implementation next door. A SQLite spool on one box, NATS
+// across three, or nothing at all — the layer above cannot tell, which is the only thing that makes
+// "the medium can be anything" true rather than aspirational.
+//
+// One rule shows up in the shape of every port: **the medium does not know the message format.**
+// v2's bus parsed the envelope to find the idempotency key, which quietly made the wire an expert on
+// the wire format — so the day the envelope became an A2A task, the bus needed editing. Here the
+// caller hands over the two fields delivery actually needs (a dedupe key and a type to index) plus
+// an opaque body. The bus never parses anything, and never has an opinion about what it carries.
+
+/** A message as the wire sees it: two fields it must index, and a body it must not read. */
+export interface Wire {
+  /** dedupe key — one application per (cell, key), however many deliveries (invariant 5) */
+  idemKey: string;
+  /** the routing type; stored so a human can query the spool, never used to decide a recipient */
+  type: string;
+  /** opaque to the medium */
+  body: string;
+}
+
+export interface Claimed {
+  seq: number;
+  toCell: string;
+  body: string;
+  attempts: number;
+}
+
+/**
+ * Delivery: claim with a lease, dedupe exactly once, retry at least once, bury what keeps killing
+ * workers. A wire — never routing. Who receives an envelope is decided one layer up by
+ * produces[] ∩ consumes[], and no implementation of this port is allowed to have an opinion.
+ */
+export interface DeliveryPort {
+  /** false when deduped: this (cell, idemKey) was already accepted */
+  enqueue(toCell: string, msg: Wire): boolean;
+  isDuplicate(toCell: string, idemKey: string): boolean;
+  claimNext(cell: string): Claimed | undefined;
+  /**
+   * Settle a claim. `attempts` is the FENCE and it is not optional in spirit: pass what `claimNext` gave
+   * you, and the store applies the update only if that is still the claim it is holding.
+   *
+   * Without it, a copy that went slow — its lease expired, another copy reclaimed the message and is
+   * working on it right now — comes back and marks the work done. Two copies then believe they own one
+   * message, and the second one's result is written over a job somebody else is still doing. Returns false
+   * when the claim was stale, which the caller must treat as "this is no longer mine" rather than ignore.
+   */
+  complete(seq: number, attempts?: number): boolean;
+  /** Same fence. `stale` means another copy owns this message now, so this failure is not news. */
+  fail(seq: number, attempts?: number): "retry" | "dead" | "stale";
+  /** pending + processing — backpressure reads this against queue_limit */
+  depth(cell: string): number;
+  deadCount(cell: string): number;
+  recordOutput(fromCell: string, msg: Wire): void;
+  lastOutputSeq(fromCell: string): number;
+  outputsSince(fromCell: string, sinceSeq: number): { seq: number; body: string }[];
+  /** forget settled history; must never touch pending, processing or dead */
+  prune(cutoffMs: number): { messages: number; outputs: number };
+  close(): void;
+}
+
+/** One line per step, append-only. Every projection reads this; nothing reads a cell's own files. */
+export interface StepEvent {
+  ts: string;
+  runId: string;
+  cell: string;
+  step: string;
+  executor: string;
+  ms: number;
+  outputHash: string;
+  /** absent in pre-status logs, which only recorded successes — read as "ok".
+   *  "skipped" is its own fact since 2026-08-18: a step whose declared precondition did not hold never
+   *  ran, and calling that "ok" would let a cost report invent work that did not happen. */
+  status?: "ok" | "failed" | "needs_human" | "skipped";
+  /** what the step ACTUALLY cost, never the cap it was allowed (invariant 9) */
+  costUsd?: number;
+  note?: string;
+  shadowMatched?: boolean;
+  replayed?: boolean;
+  [k: string]: unknown;
+}
+
+/**
+ * What a projection may ask the journal for.
+ *
+ * `since` and `limit` are optional and they matter: every projection cares about recent history, and a
+ * journal that can only be read whole makes each of them O(everything). Measured before they existed:
+ * the organism view took 48 ms over a thousand events, 141 ms over ten thousand and 1758 ms over a
+ * hundred thousand, because it read and parsed the entire log once per cell.
+ *
+ * An implementation may ignore them and stay correct — reading more than was asked for is never wrong,
+ * only slow — which is what lets the file journal remain a plain greppable file.
+ */
+export interface JournalFilter {
+  cell?: string;
+  step?: string;
+  /** ISO timestamp; events strictly older than this may be left out */
+  since?: string;
+  /** at most this many, MOST RECENT first in effect — the tail is what projections want */
+  limit?: number;
+}
+
+export interface JournalPort {
+  append(e: Omit<StepEvent, "ts">): void;
+  /** diagnostics, same store, discriminated by kind:"dtc" — kept out of read() on purpose */
+  appendDtc(e: Record<string, unknown>): void;
+  read(filter?: JournalFilter): StepEvent[];
+  readRaw(filter?: JournalFilter): StepEvent[];
+}
+
+/** What a hold looks like to its owner. The pool is conserved: two cells cannot promise one euro. */
+export interface BudgetHold {
+  holdId: string;
+  owner: string;
+  capUsd: number;
+}
+
+/**
+ * A model's price is known only after the call, so the flow is authorize(cap) → capture(actual).
+ * authorize() returning null IS the brake: the caller goes to anabiosis, it does not "try anyway".
+ */
+export interface BudgetPort {
+  setLimit(usd: number): void;
+  limit(): number;
+  spent(): number;
+  remaining(): number;
+  authorize(owner: string, capUsd: number, lifeMs?: number): BudgetHold | null;
+  capture(holdId: string, actualUsd: number): void;
+  /** the call never happened — the whole cap returns to the pool */
+  release(holdId: string): void;
+  close(): void;
+}
+
+/** Time is injected, never ambient — otherwise a retry, a lease and a test all disagree. */
+export interface ClockPort {
+  now(): number;
+  sleep(ms: number): Promise<void>;
+}
+
+export interface ModelCall {
+  prompt: string;
+  /** the adapter must kill the call at this ceiling; exceeding it is an enforcement bug */
+  capUsd: number;
+  model?: string;
+  cwd?: string;
+  timeoutMs?: number;
+}
+
+export interface ModelResult {
+  text: string;
+  /** what it actually cost. Recording the cap here is the bug that made a $2.95 run look like $2.00. */
+  costUsd: number;
+}
+
+export interface ModelPort {
+  name: string;
+  call(c: ModelCall): Promise<ModelResult>;
+}
+
+/** Everything the layer above may reach for. A cell constructs none of it. */
+export interface Medium {
+  delivery: DeliveryPort;
+  journal: JournalPort;
+  budget: BudgetPort;
+  clock: ClockPort;
+  model?: ModelPort;
+}

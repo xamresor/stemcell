@@ -1,0 +1,31 @@
+{
+  "id": "p_vitols",
+  "first_name": "Roberts",
+  "last_name": "Vītols",
+  "emails": [
+    "roberts.vītols@example.com"
+  ],
+  "phones": [
+    "+371 2xxxxxxx"
+  ],
+  "linkedin_url": "linkedin.com/in/robertsvītols",
+  "location_city": "Riga",
+  "country": "LV",
+  "current_title": "CFO",
+  "current_company_id": "co_greengrid",
+  "seniority": "C-level",
+  "skills": [],
+  "status": "placed",
+  "tags": [],
+  "gdpr": {
+    "legal_basis": "legitimate_interest",
+    "legal_basis_purpose": "active search",
+    "outcome_status": "placed",
+    "last_contact_date": "2026-07-22",
+    "delete_after": "2027-07-27",
+    "source_of_data": "referral"
+  },
+  "created": "2026-06-02T19:43:02.832Z",
+  "updated": "2026-07-26T19:43:02.832Z",
+  "functional_area": "Finance"
+}

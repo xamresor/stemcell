@@ -1,0 +1,5 @@
+{
+  "_comment": "Knobs this cell actually reads. `model` is the medium's model name for the classify step; `enabled` is the target's switch. Nothing here is a secret — the chat token belongs to telegram-gateway and lives in .env.",
+  "enabled": true,
+  "model": "haiku"
+}

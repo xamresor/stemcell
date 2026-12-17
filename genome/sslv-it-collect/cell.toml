@@ -1,0 +1,69 @@
+# sslv-it-collect — the ss.lv rail, and nothing else.
+#
+# GOAL: know every NEW IT-work listing on ss.lv, and say nothing when there is nothing new.
+#
+# ONE SOURCE, ONE CELL (decided 2026-08-18). Every board dies its own death: ss.lv breaks by changing
+# its markup, a mailbox rail breaks by changing a mail template. Sharing a cell between them would mean
+# one health gate for two unrelated ways of being broken, and a trouble code that cannot say which rail
+# went down. The triage that follows knows nothing about where a listing came from — that is what keeps
+# the sources separable.
+#
+# WHY RSS AND NOT SCRAPING: measured 2026-08-18 — ss.lv serves a real feed per subcategory at
+# /lv/work/are-required/<slug>/rss/ (text/xml, ttl 5, <item> with title, link, pubDate and a description
+# that carries the body). Four IT slugs held 21 live listings between them. One polite request per slug
+# beats parsing a listings page, and it is the difference between reading what is published and taking
+# what is not offered.
+#
+# ZERO LLM AND NO EFFECT: fetching a public feed with the machine owner's own network sends nothing out
+# and changes nothing. `corpus.egress` belongs to the step that hands a listing to a model, and that step
+# is in lead-triage.
+#
+# THE ZERO THAT MUST NOT BE SILENT: a feed that parses to zero items while the body was NOT empty is the
+# failure mode this cell exists to catch — the lesson of an importer whose typed zero passed
+# validation and an error would at least have woken somebody. It raises P1-SSLV-PARSE-EMPTY and needs a
+# human; "no new listings" is only ever said about a feed that was actually read.
+
+name = "sslv-it-collect"
+domain = "leads"
+workflow = "sslv-it-collect"
+cell_contract_version = 1
+cell_version = "0.1.0"
+consumes = ["task.leads.scan_due"]
+produces = ["task.leads.collected"]
+
+concurrency = 1
+queue_limit = 20
+needs = ["delivery", "journal", "clock"]
+effects = []
+
+[health]
+config = ["feeds"]
+
+# Four steps, and the ORDER is a measurement, not a preference (2026-08-18): the feed's description
+# often holds only labels, so the advert's text has to come from its page. Pages are therefore read
+# AFTER dedupe (or we would re-fetch the same adverts forever) and BEFORE the seen-store is written
+# (or a failed page would lose a listing we had already marked as announced).
+[[steps]]
+name = "fetch"
+executor = "code"
+module = "steps/fetch-step.ts"
+
+[[steps]]
+name = "pick"
+executor = "code"
+module = "steps/pick-step.ts"
+
+# Nothing new means nothing to read and nothing to announce: the last step does not run, so the cell says
+# nothing at all — no envelope, and therefore no model downstream woken to judge an empty page. Declared
+# once here rather than remembered by every author.
+[[steps]]
+name = "enrich"
+executor = "code"
+module = "steps/enrich-step.ts"
+when = "state.pick.fresh > 0"
+
+[[steps]]
+name = "commit"
+executor = "code"
+module = "steps/commit-step.ts"
+when = "state.pick.fresh > 0"

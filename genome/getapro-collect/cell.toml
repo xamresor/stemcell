@@ -1,0 +1,54 @@
+# getapro-collect — the GetaPro rail: read the public category listings every 15 minutes, turn each new open
+# job into a listing the lead rails already know how to judge. Zero LLM, no effects: it reads public pages.
+#
+# Why the site and not mail (2026-10-28, measured): GetaPro has no RSS (/job/rss, /rss, /feed → 404), but
+# the category listing is server-rendered — ten cards in the HTML, the job link only base64-hidden in
+# `data-href`. The 2026-09-10 rail read the «new job» notice mail instead, believing the cards were drawn by
+# a script; that was wrong, and it tied the rail to a mailbox password nobody ever supplied. Reading the
+# listing needs no login, so the tradesman's account is not at stake.
+#
+# THE ZERO THAT MUST NOT BE SILENT: a listing page that answers and holds no card raises
+# P1-GETAPRO-PARSE-EMPTY and needs a human — the owner hears «GetaPro broke», not «no new jobs».
+#
+# What leaves: `task.leads.collected` in the SAME shape sslv-it-collect sends — `source`, `fresh[]` with
+# id/url/title/body/fullText/publishedIso — so lead-triage, lead-letter and the ledger need no change. The
+# card's budget («Līdz 70,00€») travels as `price`.
+
+name = "getapro-collect"
+domain = "leads"
+workflow = "getapro-collect"
+cell_contract_version = 1
+cell_version = "0.2.0"
+consumes = ["task.leads.getapro_scan_due"]
+produces = ["task.leads.collected"]
+
+concurrency = 1
+queue_limit = 50
+max_runs_per_hour = 120
+needs = ["delivery", "journal", "clock"]
+effects = []
+
+[health]
+config = ["categories"]
+
+[[steps]]
+name = "fetch"
+executor = "code"
+module = "steps/fetch-step.ts"
+
+[[steps]]
+name = "pick"
+executor = "code"
+module = "steps/pick-step.ts"
+
+[[steps]]
+name = "enrich"
+executor = "code"
+module = "steps/enrich-step.ts"
+when = "state.pick.fresh > 0"
+
+[[steps]]
+name = "commit"
+executor = "code"
+module = "steps/commit-step.ts"
+when = "state.pick.fresh > 0"

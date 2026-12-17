@@ -1,0 +1,28 @@
+# The one door: every window of every mounted cell, on one port.
+#
+# Nothing here knows a cell's name, and no cartridge knows a port. Cells with a [serve] block are
+# mounted at /cell/<name>/, and a cartridge switched off in this deployment gets no window at all.
+[Unit]
+Description=Stem Cell — the console (one door, every window)
+Documentation=file://@TARGET@/current/docs/LAYERS.md
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=@TARGET@/current
+Environment=STEM_CELL_INSTANCE=@TARGET@/state
+Environment=STEM_CELL_CONSOLE_PORT=@PORT@
+# Uncomment on a machine that is not just yours: it locks `emit` and `invoke` — the two routes that DO
+# something — behind a shared secret, while the read-only pages stay open. A token is a secret, so it lives
+# here or in an EnvironmentFile, never in a config file (invariant 8).
+# Environment=STEM_CELL_CONSOLE_TOKEN=@TOKEN@
+ExecStart=/usr/bin/env npx tsx scripts/stem-cell.ts console
+# a crash is worth retrying; a red release is not this unit's business — the landing already rolled back
+Restart=always
+RestartSec=5s
+# it binds 127.0.0.1 and writes only under the instance
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

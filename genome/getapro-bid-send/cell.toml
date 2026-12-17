@@ -1,0 +1,34 @@
+# getapro-bid-send — post ONE bid on GetaPro from the tradesman's own session, and say how it went.
+#
+# The only cell that speaks for the tradesman on the marketplace, so it is also the narrowest: it does not
+# choose jobs, write letters or set prices. It is told all three by an owner's explicit «send» (tg-desk), and
+# its whole effect is one POST to /bid/create. Decided 2026-10-28: bids leave only from this server, never from
+# the owner's browser, and never without that press — automatic sending is a later, separate decision.
+#
+# The session is a secret (invariant 8): GETAPRO_COOKIE in the instance's env, the cookie line of a logged-in
+# browser. When it dies the cell does not retry — it answers `ok: false, sessionDead: true`, and the owner hears it.
+#
+# What leaves: `task.leads.bid_sent` — {jobId, title, url, cost, ok, why?, position?, total?}, DATA for whoever
+# keeps the owner informed.
+
+name = "getapro-bid-send"
+domain = "leads"
+workflow = "getapro-bid-send"
+cell_contract_version = 1
+cell_version = "0.2.0"
+consumes = ["task.leads.bid_send_requested"]
+produces = ["task.leads.bid_sent"]
+
+concurrency = 1
+queue_limit = 20
+max_runs_per_hour = 30
+needs = ["delivery", "journal", "clock"]
+effects = ["external.send"]
+
+[health]
+env = ["GETAPRO_COOKIE"]
+
+[[steps]]
+name = "send"
+executor = "code"
+module = "steps/send-step.ts"

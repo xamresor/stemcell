@@ -1,0 +1,8 @@
+# One handle for the organism: `systemctl --user start stem-cell.target` brings up the door, the schedule
+# timer and every cell copy that was enabled. Stopping it stops them all.
+[Unit]
+Description=Stem Cell — the organism
+Wants=stem-cell-door.service stem-cell-due.timer
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,5 @@
+{
+  "effects_allow": ["corpus.egress", "territory.write", "external.send"],
+  "budget_usd_per_day": 3,
+  "timezone": "Europe/London"
+}

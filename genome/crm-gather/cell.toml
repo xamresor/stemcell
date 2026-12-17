@@ -1,0 +1,44 @@
+# crm-gather — read the картотека's card store, and hand it on. The worker half of the картотека,
+# cut out of crm-view on 2026-08-02.
+#
+# WHY IT IS ITS OWN CELL (LAYERS R8). Reading a client's card store is work whose cost grows with THEIR
+# data; drawing a page is work whose cost does not. They shared a cell, so every page reload re-read
+# every card on disk — fine against ten fixture files, and exactly the shape of the problem code-graph
+# already had against a 6 MB graph. `max_age_ms = 5000` on the route was a plaster over it.
+#
+# Now the reading happens on a schedule, once, and the page draws whatever it was last sent. A reload
+# costs nothing, and a store big enough to be slow slows down one scheduled run instead of every person
+# who opens a tab.
+#
+# The one decision everything hangs on is in the schema, not here: the pipeline STAGE lives on a
+# candidacy (person × assignment), never on a person — one senior sits at different stages on different
+# searches. The board and the follow-up list read candidacies for that reason.
+#
+# Read-only, and that is a ceiling rather than a starting point: it never writes a card. Edits, when
+# they come, arrive as envelopes like everything else — a reader that writes is a second writer, and
+# then two things own the truth.
+
+name = "crm-gather"
+domain = "observability"
+workflow = "crm-gather"
+cell_contract_version = 1
+cell_version = "0.1.0"
+consumes = ["task.crm.refresh_due"]
+produces = ["task.crm.gathered"]
+
+concurrency = 1
+queue_limit = 20
+needs = ["delivery", "journal", "clock"]
+
+# Reading a directory the deployment pointed us at is not an effect: it is inside the machine the
+# organism runs on, it leaves nothing behind, and it sends nothing anywhere.
+effects = []
+
+[health]
+# the card store must be there, wherever this deployment put it
+paths = ["{{config.dataDir}}"]
+
+[[steps]]
+name = "gather"
+executor = "code"
+module = "steps/gather-step.ts"

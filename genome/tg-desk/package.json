@@ -1,0 +1,14 @@
+{
+  "name": "@stem-cell/tg-desk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The owner's desk in Telegram: GetaPro offers with /send and /drop, the owner's presses back as imperatives, and a status answer.",
+  "scripts": {
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@stem-cell/cell": "*"
+  }
+}

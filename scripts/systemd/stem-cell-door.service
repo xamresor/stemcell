@@ -1,0 +1,22 @@
+# The door, when the cells are processes: it owns nothing and proxies everything.
+#
+# Same addresses as the in-process console — /cell/<name>/…, /_cells, / — so nothing a person or a page knows
+# changes when a cell moves out of this process. It reads out/sockets/, and a cell that is not running is a
+# 404 that names what IS running rather than an empty page.
+[Unit]
+Description=Stem Cell — the door (proxies to whatever cells are running)
+After=network.target
+PartOf=stem-cell.target
+
+[Service]
+Type=simple
+WorkingDirectory=@TARGET@/current
+Environment=STEM_CELL_INSTANCE=@TARGET@/state
+Environment=STEM_CELL_CONSOLE_PORT=@PORT@
+ExecStart=/usr/bin/env npx tsx scripts/stem-cell.ts door
+Restart=always
+RestartSec=5s
+NoNewPrivileges=true
+
+[Install]
+WantedBy=stem-cell.target

@@ -1,0 +1,13 @@
+{
+  "_comment": "feeds: the IT slugs of ss.lv's «Darbs → Vajadzīgi» rubric, measured live on 2026-08-18. A deployment may narrow or widen this list without touching the cartridge. fixtureDir: when set, the feeds are read from disk instead of the network — that is how this cell is exercised, and tested, with no network at all. minIntervalMs: politeness floor between two requests in one run. readPages: read the advert's own page when the feed entry carried only labels — measured 2026-08-18, ss.lv often does exactly that; maxPagesPerRun caps how many pages one scan may read.",
+  "enabled": true,
+  "baseUrl": "https://www.ss.lv/lv/work/are-required",
+  "feeds": ["programmer", "network-administrator", "computer-technician", "web-designer"],
+  "fixtureDir": "",
+  "minIntervalMs": 1500,
+  "maxItemsPerFeed": 40,
+  "readPages": true,
+  "maxPagesPerRun": 25,
+  "seenPath": "seen.json",
+  "seenKeep": 4000
+}

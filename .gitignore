@@ -1,0 +1,19 @@
+# deployment data — per client, never here
+out/
+runs/
+*.sqlite
+*.sqlite-*
+events.jsonl
+
+# secrets
+.env
+.env.*
+
+node_modules/
+
+# build output — the artifact is rebuilt, never committed
+dist/
+
+# the vendored npm cache: tens of megabytes, built per platform, rebuilt by `npm run vendor`
+vendor/
+__pycache__/

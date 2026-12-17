@@ -1,0 +1,5 @@
+{
+  "_comment": "Off until the Google half (day-collect) has completed OAuth once — a brief with nothing to write about is not worth a model call. `enabled` is a shipped DEFAULT: the target's out/config/cells/day-brief.json has the last word, which is what lets one signed package land on machines that disagree.",
+  "enabled": false,
+  "model": "haiku"
+}

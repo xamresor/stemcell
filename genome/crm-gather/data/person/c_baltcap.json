@@ -1,0 +1,30 @@
+{
+  "id": "c_baltcap",
+  "first_name": "Elīna",
+  "last_name": "Grava",
+  "emails": [
+    "elīna.grava@example.com"
+  ],
+  "phones": [
+    "+371 2xxxxxxx"
+  ],
+  "linkedin_url": "linkedin.com/in/elīnagrava",
+  "location_city": "Riga",
+  "country": "LV",
+  "current_title": "Managing Partner",
+  "current_company_id": "co_baltcap",
+  "seniority": "Partner",
+  "skills": [],
+  "status": "active",
+  "tags": [],
+  "gdpr": {
+    "legal_basis": "contract",
+    "legal_basis_purpose": "active search",
+    "outcome_status": "active",
+    "last_contact_date": "2026-07-22",
+    "delete_after": "2028-07-01",
+    "source_of_data": "client"
+  },
+  "created": "2026-06-02T19:43:02.832Z",
+  "updated": "2026-07-26T19:43:02.832Z"
+}

@@ -1,0 +1,51 @@
+# mail-gateway — the e-mail organ: the owner's notes and questions arrive as mail, and the book's answers,
+# reminders and digests leave as mail. Zero LLM. The only cell that speaks IMAP and SMTP.
+#
+# WHY IT EXISTS. Two people out of two asked for a contact book that lives where they already work; for a
+# consultant that is a mailbox, not a chat. The Telegram gateway is the same shape — one cell, two directions,
+# one workflow — and the envelope's TYPE tells the worker which way a run is going.
+#
+# WHOSE MAIL IT READS. Only the owner's: a message from anybody not in `allowedSenders` is dropped unread,
+# counted, never parsed. A contact book that took notes from any e-mail address would let a stranger write
+# into it by writing to it (invariant 10 — what comes from the world is data, and here it is not even that).
+# Bodies are copied, never interpreted; interpreting is task-intake's job, one envelope later.
+#
+# A WORKER, IN PYTHON. `imaplib`, `smtplib` and `email` are in the standard library, so this rail costs a
+# deployment nothing to install and this repository no dependency — the same choice that put the Google rail
+# in Python, for the opposite reason. The worker gets data on stdin and answers on stdout; it never sees the
+# wire.
+#
+# OFFLINE BY DESIGN. `config.fixture` names a JSON file of messages and the worker reads that instead of a
+# server, through the same protocol; sent mail goes to an outbox file. A gateway nobody can run without a
+# mailbox is a gateway nobody will maintain.
+
+name = "mail-gateway"
+domain = "comms"
+workflow = "mail-bridge"
+cell_contract_version = 1
+cell_version = "0.1.0"
+consumes = ["task.comms.mail_poll_due", "task.comms.mail_send_requested"]
+# Two kinds of mail leave here under two names, and the difference is who may act on them:
+#   task.comms.mail_message — the OWNER's mail (allowedSenders): an instruction, read by task-intake.
+#   task.comms.mail_feed    — a FEED's mail (feeds[]): data from a machine (a marketplace's "new job"
+#                             notice), read by a collector that parses it. task-intake never sees it, so
+#                             no model classifies it and nobody replies to a no-reply address (2026-09-10).
+produces = ["task.comms.mail_message", "task.comms.mail_feed"]
+
+concurrency = 1
+queue_limit = 100
+needs = ["delivery", "journal", "clock"]
+
+# invariant 10 — the one external effect this cell exercises. Granted by the deployment, never by itself.
+effects = ["external.send"]
+
+[health]
+# NAMES only; the password lives in .env. `user` and the two hosts are config, not secrets.
+env = ["MAIL_PASSWORD"]
+config = ["imapHost", "smtpHost", "user"]
+commands = ["python3"]
+
+[[steps]]
+name = "bridge"
+executor = "code"
+worker = "python3 steps/bridge.py"

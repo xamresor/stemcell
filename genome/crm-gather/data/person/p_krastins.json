@@ -1,0 +1,33 @@
+{
+  "id": "p_krastins",
+  "first_name": "Edgars",
+  "last_name": "Krastiņš",
+  "emails": [
+    "edgars.krastiņš@example.com"
+  ],
+  "phones": [
+    "+371 2xxxxxxx"
+  ],
+  "linkedin_url": "linkedin.com/in/edgarskrastiņš",
+  "location_city": "Riga",
+  "country": "LV",
+  "current_title": "Finance Manager",
+  "current_company_id": "co_nordfin",
+  "seniority": "C-level",
+  "skills": [],
+  "status": "do_not_contact",
+  "tags": [],
+  "gdpr": {
+    "legal_basis": "legitimate_interest",
+    "legal_basis_purpose": "active search",
+    "outcome_status": "withdrawn",
+    "last_contact_date": "2026-07-22",
+    "delete_after": "2028-07-01",
+    "source_of_data": "linkedin",
+    "do_not_contact": true,
+    "dnc_reason": "candidate_request",
+    "dnc_date": "2026-07-17"
+  },
+  "created": "2026-06-02T19:43:02.832Z",
+  "updated": "2026-07-26T19:43:02.832Z"
+}

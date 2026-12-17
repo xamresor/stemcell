@@ -1,0 +1,14 @@
+{
+  "name": "@stem-cell/sslv-it-collect",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The ss.lv rail: read the IT-work RSS feeds, keep only what was never seen, and refuse to call a broken feed empty.",
+  "scripts": {
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@stem-cell/cell": "*"
+  }
+}

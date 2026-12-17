@@ -1,0 +1,245 @@
+// One suite, run twice: once against the SQLite spool, once against the delivery that has no bus.
+//
+// This is not thoroughness for its own sake. The rule that call parameters are a fallback rather
+// than a second path only holds if "no bus" is indistinguishable from "a bus" to the layer above —
+// and the honest way to claim that is to make both pass the same contract, not to assert it in a
+// comment. If one of these two ever needs its own special case in a test, the layer has a hole.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { MemoryDelivery } from "../src/memory.js";
+import { Spool } from "../src/spool.js";
+import { fixedClock } from "../src/clock.js";
+import type { ClockPort, DeliveryPort } from "../src/ports.js";
+
+const wire = (idemKey: string, type = "task.demo") => ({ idemKey, type, body: JSON.stringify({ hello: idemKey }) });
+
+interface Impl {
+  name: string;
+  make(opts: { clock: ClockPort; maxAttempts?: number; leaseMs?: number; baseRetryMs?: number }): { bus: DeliveryPort; cleanup(): void };
+}
+
+const IMPLS: Impl[] = [
+  {
+    name: "memory (no bus at all)",
+    make: (o) => ({ bus: new MemoryDelivery(o), cleanup: () => {} }),
+  },
+  {
+    name: "sqlite spool",
+    make: (o) => {
+      // deliberately a path two levels below a directory that does not exist yet
+      const dir = mkdtempSync(join(tmpdir(), "sc3-spool-"));
+      const bus = new Spool(join(dir, "state", "out", "bus.sqlite"), o);
+      return { bus, cleanup: () => { bus.close(); rmSync(dir, { recursive: true, force: true }); } };
+    },
+  },
+];
+
+for (const impl of IMPLS) {
+  const fresh = (over: { maxAttempts?: number; leaseMs?: number; baseRetryMs?: number } = {}) => {
+    const clock = fixedClock();
+    return { clock, ...impl.make({ clock, ...over }) };
+  };
+
+  test(`${impl.name}: a message goes in and comes out once`, () => {
+    const { bus, cleanup } = fresh();
+    assert.equal(bus.enqueue("worker", wire("k1")), true);
+    const claimed = bus.claimNext("worker");
+    assert.equal(JSON.parse(claimed?.body ?? "{}").hello, "k1");
+    bus.complete(claimed!.seq);
+    assert.equal(bus.claimNext("worker"), undefined);
+    cleanup();
+  });
+
+  test(`${impl.name}: the same idempotency key is refused, however many times it arrives`, () => {
+    const { bus, cleanup } = fresh();
+    assert.equal(bus.enqueue("worker", wire("k1")), true);
+    assert.equal(bus.enqueue("worker", wire("k1")), false);
+    assert.equal(bus.enqueue("worker", wire("k1")), false);
+    assert.equal(bus.depth("worker"), 1);
+    assert.equal(bus.isDuplicate("worker", "k1"), true);
+    cleanup();
+  });
+
+  test(`${impl.name}: the same key for a DIFFERENT cell is a different message`, () => {
+    const { bus, cleanup } = fresh();
+    assert.equal(bus.enqueue("a", wire("k1")), true);
+    assert.equal(bus.enqueue("b", wire("k1")), true);
+    cleanup();
+  });
+
+  test(`${impl.name}: a claim nobody finished is reclaimable once its lease expires`, () => {
+    const { bus, clock, cleanup } = fresh({ leaseMs: 1000 });
+    bus.enqueue("worker", wire("k1"));
+    const first = bus.claimNext("worker");
+    assert.equal(bus.claimNext("worker"), undefined, "still leased");
+    (clock as ReturnType<typeof fixedClock>).advance(1001);
+    const second = bus.claimNext("worker");
+    assert.equal(second?.seq, first?.seq);
+    assert.equal(second?.attempts, 1, "the reclaim counts as an attempt");
+    cleanup();
+  });
+
+  test(`${impl.name}: a message that keeps killing its worker is buried, not looped forever`, () => {
+    const { bus, clock, cleanup } = fresh({ leaseMs: 100, maxAttempts: 3 });
+    bus.enqueue("worker", wire("poison"));
+    for (let i = 0; i < 5; i++) {
+      bus.claimNext("worker");
+      (clock as ReturnType<typeof fixedClock>).advance(101);
+    }
+    assert.equal(bus.claimNext("worker"), undefined);
+    assert.equal(bus.deadCount("worker"), 1);
+    cleanup();
+  });
+
+  test(`${impl.name}: failure backs off, then gives up`, () => {
+    const { bus, clock, cleanup } = fresh({ maxAttempts: 3, baseRetryMs: 10 });
+    bus.enqueue("worker", wire("k1"));
+    let verdict: "retry" | "dead" | "stale" = "retry";
+    for (let i = 0; i < 3 && verdict === "retry"; i++) {
+      const c = bus.claimNext("worker");
+      assert.ok(c, `attempt ${i} should find the message`);
+      verdict = bus.fail(c.seq);
+      (clock as ReturnType<typeof fixedClock>).advance(10_000);
+    }
+    assert.equal(verdict, "dead");
+    assert.equal(bus.deadCount("worker"), 1);
+    cleanup();
+  });
+
+  test(`${impl.name}: depth counts what is owed, and only that`, () => {
+    const { bus, cleanup } = fresh();
+    bus.enqueue("worker", wire("a"));
+    bus.enqueue("worker", wire("b"));
+    assert.equal(bus.depth("worker"), 2);
+    const c = bus.claimNext("worker");
+    assert.equal(bus.depth("worker"), 2, "in flight is still owed");
+    bus.complete(c!.seq);
+    assert.equal(bus.depth("worker"), 1);
+    cleanup();
+  });
+
+  test(`${impl.name}: outputs are readable from a cursor, so a late consumer misses nothing`, () => {
+    const { bus, cleanup } = fresh();
+    assert.equal(bus.lastOutputSeq("producer"), 0);
+    bus.recordOutput("producer", wire("o1", "task.done"));
+    const cursor = bus.lastOutputSeq("producer");
+    bus.recordOutput("producer", wire("o2", "task.done"));
+    assert.deepEqual(
+      bus.outputsSince("producer", cursor).map((o) => JSON.parse(o.body).hello),
+      ["o2"],
+    );
+    cleanup();
+  });
+
+  // The rule that cost v2 a forged cell reaching into the bus with its own DELETE.
+  test(`${impl.name}: prune forgets settled history and nothing else`, () => {
+    const { bus, clock, cleanup } = fresh();
+    bus.enqueue("worker", wire("done"));
+    bus.complete(bus.claimNext("worker")!.seq);
+    bus.enqueue("worker", wire("pending"));
+    bus.enqueue("worker", wire("inflight"));
+    bus.claimNext("worker");
+    bus.enqueue("worker", wire("dead"));
+    const d = bus.claimNext("worker");
+    // burn its attempts without advancing past the lease, so it dies by failure not reclaim
+    for (let i = 0; i < 5; i++) {
+      try {
+        bus.fail(d!.seq);
+      } catch {
+        break;
+      }
+    }
+    (clock as ReturnType<typeof fixedClock>).advance(60_000);
+    const removed = bus.prune(clock.now());
+    assert.equal(removed.messages, 1, "only the done one");
+    assert.equal(bus.deadCount("worker"), 1, "a dead letter is the only trace of a poison message");
+    assert.ok(bus.depth("worker") >= 1, "unfinished work is still owed to someone");
+    cleanup();
+  });
+
+  test(`${impl.name}: THE FENCE — a live but LATE copy cannot settle work somebody else now owns`, () => {
+    // The sequence this exists to stop: copy A claims a message · A goes slow · the lease expires · copy B
+    // reclaims it and starts working · A finishes and marks it done · B finishes and marks it done again.
+    // One message, two workers, and the store agreed with both. `attempts` is the fence: a reclaim
+    // increments it, so A's number no longer matches and A is TOLD rather than silently believed.
+    const { bus, clock, cleanup } = fresh({ leaseMs: 1000 });
+    bus.enqueue("worker", wire("k1"));
+
+    const a = bus.claimNext("worker")!;
+    (clock as ReturnType<typeof fixedClock>).advance(1001); // A is slow; its lease expires
+    const b = bus.claimNext("worker")!;
+    assert.equal(b.seq, a.seq, "the same message came back to somebody else");
+    assert.equal(b.attempts, a.attempts + 1, "and the reclaim is what moves the fence");
+
+    assert.equal(bus.complete(a.seq, a.attempts), false, "A finishing late must not close B's work");
+    assert.equal(bus.fail(a.seq, a.attempts), "stale", "and A failing late must not burn B's attempt");
+    assert.equal(bus.depth("worker"), 1, "the message is still owed: B has it");
+
+    assert.equal(bus.complete(b.seq, b.attempts), true, "B, who actually owns it, settles it");
+    assert.equal(bus.depth("worker"), 0);
+    cleanup();
+  });
+
+  // Every deadline in this store is a wall-clock instant, and a wall clock is not monotonic. One NTP
+  // correction backwards and nothing expires any more: the copy holding this message died, but its
+  // lease now runs an hour longer than it was written for, and no other copy may touch the work.
+  // The organism does not crash — it goes quiet, which is worse to diagnose.
+  test(`${impl.name}: a clock yanked BACKWARDS must not freeze a lease`, () => {
+    const { bus, clock, cleanup } = fresh({ leaseMs: 1000 });
+    const advance = (ms: number) => (clock as ReturnType<typeof fixedClock>).advance(ms);
+    bus.enqueue("worker", wire("k1"));
+
+    const a = bus.claimNext("worker")!;
+    advance(-3_600_000); // NTP steps the wall clock an hour into the past mid-run
+
+    assert.equal(bus.claimNext("worker"), undefined, "the jump must not SHORTEN the lease either — 1 s was 1 s");
+    advance(1001);
+    const b = bus.claimNext("worker");
+    assert.equal(b?.seq, a.seq, "and after the second it was owed, the message comes back");
+    assert.equal(b?.attempts, a.attempts + 1, "as an ordinary reclaim, counted");
+    cleanup();
+  });
+
+  // The other direction needs no repair, and it is worth a test saying so: a forward jump only makes
+  // deadlines arrive early, and an early reclaim is exactly what the fence above is there to survive.
+  test(`${impl.name}: a clock yanked FORWARDS just expires the lease early, which is safe`, () => {
+    const { bus, clock, cleanup } = fresh({ leaseMs: 1000 });
+    bus.enqueue("worker", wire("k1"));
+    const a = bus.claimNext("worker")!;
+    (clock as ReturnType<typeof fixedClock>).advance(3_600_000);
+    const b = bus.claimNext("worker")!;
+    assert.equal(b.seq, a.seq);
+    assert.equal(bus.complete(a.seq, a.attempts), false, "the late holder is still fenced out");
+    cleanup();
+  });
+
+  // A backwards jump that lands between two retries must not extend the backoff either.
+  test(`${impl.name}: a clock yanked BACKWARDS must not freeze a retry backoff`, () => {
+    const { bus, clock, cleanup } = fresh({ maxAttempts: 5, baseRetryMs: 1000, leaseMs: 60_000 });
+    const advance = (ms: number) => (clock as ReturnType<typeof fixedClock>).advance(ms);
+    bus.enqueue("worker", wire("k1"));
+    const c = bus.claimNext("worker")!;
+    assert.equal(bus.fail(c.seq, c.attempts), "retry"); // next_retry_at = now + 1000
+
+    advance(-3_600_000);
+    assert.equal(bus.claimNext("worker"), undefined, "still backing off, and for the same 1 s");
+    advance(1001);
+    assert.ok(bus.claimNext("worker"), "the backoff ended when it was meant to");
+    cleanup();
+  });
+}
+
+// A scar, not a feature: SQLite will not create a missing directory, and a freshly landed release
+// has no out/ at all because deployment data never travels inside the package. A brand-new organism
+// could not open its own wire until this mkdir existed (found by the landing health gate, 2026-07-31).
+test("the spool creates its own directory — a new organism must be able to open its wire", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sc3-fresh-"));
+  const path = join(dir, "does", "not", "exist", "bus.sqlite");
+  const bus = new Spool(path);
+  assert.equal(existsSync(path), true);
+  bus.close();
+  rmSync(dir, { recursive: true, force: true });
+});

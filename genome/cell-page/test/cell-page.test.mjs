@@ -1,0 +1,89 @@
+// cell-page: one cell on one page. What is worth asserting: the anatomy comes from the REAL manifest, the
+// prompt of a model step is on the page, a secret in the deployment's config is not, and a run record on disk
+// is listed.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { MemoryDelivery, MemoryJournal, Ledger, fixedClock } from "@stem-cell/medium";
+import { Cell, StaticRegistry, parseManifest, writeRunRecord } from "@stem-cell/cell";
+import { renderCell } from "../steps/draw.mjs";
+
+const CELL_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+const ORG_ROOT = join(CELL_ROOT, "..", "..");
+const NOW = Date.parse("2026-09-10T08:00:00.000Z");
+
+const entry = (name, extra = {}) => ({ name, domain: "d", workflow: "w", consumes: [], produces: [], cell_contract_version: 1, ...extra });
+const REGISTRY = new StaticRegistry([
+  entry("cell-page"),
+  entry("contact-intake", { domain: "crm", consumes: ["task.crm.record_requested"], produces: ["task.crm.recorded"], cell_version: "0.1.0" }),
+]);
+
+function fixture() {
+  const root = mkdtempSync(join(tmpdir(), "sc3-cellpage-"));
+  const clock = fixedClock(NOW);
+  const medium = { delivery: new MemoryDelivery({ clock }), journal: new MemoryJournal(clock), budget: new Ledger(join(root, "out", "budget.sqlite"), { limitUsd: 5, clock }), clock };
+  // a deployment config for the cell being looked at — with a key that looks like a secret, to prove it never reaches the page
+  mkdirSync(join(root, "out", "config", "cells"), { recursive: true });
+  writeFileSync(join(root, "out", "config", "cells", "contact-intake.json"), JSON.stringify({ dataDir: "/srv/book", stages: ["Enquiry", "Delivered"], api_key: "sk-THIS-MUST-NOT-SHOW" }));
+  // one run record, written by the one writer
+  writeRunRecord(join(root, "runs", "contact-intake"), { cell: "contact-intake", task: "crm-record:tg:900", workflow: "contact-intake", outcome: "ok", costUsd: 0.004, durationMs: 1234, body: "# contact-intake\n\nsteps: brief(code/ok) → interpret(ai/ok) → record(code/ok)\n\nevidence:\n- /srv/book/person/p_anna.json\n" }, "note:900", NOW - 60_000);
+  medium.journal.append({ runId: "r1", cell: "contact-intake", step: "interpret", executor: "ai", ms: 900, outputHash: "", status: "ok", costUsd: 0.004 });
+  return {
+    root, medium,
+    open: () => Cell.open({ cellRoot: CELL_ROOT, orgRoot: ORG_ROOT, instanceRoot: root, medium, registry: REGISTRY }),
+    cleanup: () => { medium.budget.close(); rmSync(root, { recursive: true, force: true }); },
+  };
+}
+
+test("the manifest: a storefront with no tab, no effects, nothing to spend", () => {
+  const m = parseManifest(readFileSync(join(CELL_ROOT, "cell.toml"), "utf8"));
+  assert.deepEqual(m.produces, []);
+  assert.deepEqual(m.effects, []);
+  assert.equal(m.ui, undefined, "a page that needs ?cell= is a destination, not a tab");
+  assert.equal(m.steps.map((s) => s.executor).join(","), "observe,code");
+  assert.ok(!m.needs.includes("model"));
+});
+
+test("the page shows what the cell is made of — steps, prompt, files — and what it did, with secrets redacted", async () => {
+  const f = fixture();
+  const receipt = await (await f.open()).render({ query: { cell: "contact-intake" } }, "look:contact-intake");
+  assert.equal(receipt.status, "ok", receipt.error ?? "");
+  const html = readFileSync(join(f.root, "out", "cells", "cell-page", "cell.html"), "utf8");
+  // anatomy from the real manifest
+  assert.match(html, /brief<\/b>/);
+  assert.match(html, /interpret<\/b>/);
+  assert.match(html, /ex-ai/, "the model step is marked as the model's");
+  assert.match(html, /You turn ONE note from the owner/, "the agent's prompt is on the page");
+  assert.match(html, /<code>cards\.ts<\/code>/, "the scripts under steps/ are listed");
+  assert.match(html, /corpus\.egress/);
+  // config: the deployment's word is shown, the secret is not
+  assert.match(html, /\/srv\/book/);
+  assert.ok(!html.includes("sk-THIS-MUST-NOT-SHOW"), "a value under a secret-looking key never reaches the page");
+  assert.match(html, /•••/);
+  // the run record and the journal
+  assert.match(html, /crm-record:tg:900/);
+  assert.match(html, /brief\(code\/ok\) → interpret\(ai\/ok\)/);
+  assert.match(html, /\$0\.004/);
+  f.cleanup();
+});
+
+test("no cell asked for, and a cell that does not exist, are said in words rather than drawn empty", async () => {
+  const f = fixture();
+  const cell = await f.open();
+  const none = await cell.render({ query: {} }, "look:none");
+  assert.equal(none.status, "ok", none.error ?? "");
+  assert.match(readFileSync(join(f.root, "out", "cells", "cell-page", "cell.html"), "utf8"), /какая клетка\?/);
+  const ghost = await cell.render({ query: { cell: "no-such-cell" } }, "look:ghost");
+  assert.equal(ghost.status, "ok", ghost.error ?? "");
+  assert.match(readFileSync(join(f.root, "out", "cells", "cell-page", "cell.html"), "utf8"), /такой клетки нет/);
+  f.cleanup();
+});
+
+test("renderCell is pure: a view with no anatomy still draws its events", () => {
+  const html = renderCell({ name: "x", found: true, recent: [{ ts: new Date(NOW).toISOString(), step: "s", executor: "code", status: "ok", ms: 3 }], stability: [], waiting: [], runs: [] }, NOW);
+  assert.match(html, /манифест недоступен/);
+  assert.match(html, /<code>s<\/code>/);
+});

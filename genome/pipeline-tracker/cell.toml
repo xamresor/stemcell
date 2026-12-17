@@ -1,0 +1,46 @@
+# pipeline-tracker — who went quiet, what was promised and not done, what is overdue. Zero LLM.
+#
+# GOAL: the owner never has to open the book to learn what they owe. Once a day the tracker reads the
+# cards and says, in one message: these follow-ups are past their date, these opportunities have not
+# moved, these people have gone quiet. Asked directly ("who went quiet?"), it answers the same way, now.
+#
+# BORN CRYSTALLISED. Every rule here is a date comparison against a threshold the deployment set. There
+# is nothing for a model to judge, and a model here would be paying tokens to compare two dates — so the
+# cell has no budget, no model port, and its cost is unreachable rather than avoided.
+#
+# TWO INLETS, ONE WORKFLOW. The daily occasion (`task.crm.review_due`, from the schedule) and a person's
+# question (`task.crm.query_requested`, from task-intake) run the same steps; the envelope's TYPE tells
+# notify whether to speak to the configured owner or to whoever asked. A promise past its date on a tick
+# also becomes a DECISION in the human inbox — done / snooze / drop — with a deadline, because "the tracker
+# mentioned it once" is not the same as "somebody owns it".
+#
+# READ-ONLY. It never writes a card. Marking a follow-up done is a note to contact-intake like any other.
+
+name = "pipeline-tracker"
+domain = "crm"
+workflow = "pipeline-tracker"
+cell_contract_version = 1
+cell_version = "0.1.0"
+consumes = ["task.crm.review_due", "task.crm.query_requested"]
+produces = ["task.human.decision_requested", "task.comms.telegram_reply_requested", "task.comms.mail_send_requested"]
+
+concurrency = 1
+queue_limit = 20
+max_runs_per_hour = 60
+needs = ["delivery", "journal", "clock"]
+# Reading a directory the deployment pointed at is not an effect. Sending is the gateways'.
+effects = []
+
+[health]
+config = ["dataDir"]
+
+[[steps]]
+name = "collect"
+executor = "code"
+module = "steps/collect-step.ts"
+
+[[steps]]
+name = "notify"
+executor = "code"
+module = "steps/notify-step.ts"
+record = "output"

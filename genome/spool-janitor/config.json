@@ -1,0 +1,5 @@
+{
+  "_comment": "The only knob: how much settled spool history to keep. The manifest ships 14 days; this file is where a target disagrees, and out/config/cells/spool-janitor.json is where a target disagrees with THIS.",
+  "enabled": true,
+  "retentionDays": 14
+}

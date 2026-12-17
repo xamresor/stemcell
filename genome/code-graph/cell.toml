@@ -1,0 +1,63 @@
+# code-graph — the cartographer organ: it wraps the knowledge-index graphify graph and answers
+# explain / path / affected / query over it. Zero LLM, because graphify already did the AST work and
+# paying a model to re-read a parsed graph would be a strange way to save money.
+#
+# Read-only and no declared effect: a prebuilt graph is a projection, and reading it changes nothing.
+#
+# THE CUT OF 2026-08-02 (LAYERS R8). This cell used to answer questions too, and the two halves lived at
+# different speeds: the overview is derived from a 6 MB file that changes daily at most, a question is
+# answered in milliseconds and is different every time. Every `/query` re-parsed the whole graph to
+# rebuild an overview the answer did not use. Questions are `code-graph-query` now; what is left here is
+# one storefront drawing one slow-moving page.
+#
+# Two things it needs from the machine and cannot ship: the graph file and the directory the interactive
+# map lives in. Both are declared, both are checked before a release is switched to — v2 needed a
+# TypeScript probe for the first and hand-rolled a traversal guard for the second.
+
+name = "code-graph"
+domain = "knowledge"
+workflow = "code-graph"
+cell_contract_version = 1
+cell_version = "0.2.0"
+# Nothing. A page is not woken by the wire: its snapshot happens when the door opens, its render happens
+# when somebody asks, and its watch interval is the door's too. Six pages used to listen to a generic
+# `task.ops.tick`, which is how ONE envelope woke eight cells including a Telegram poll.
+consumes = []
+produces = []
+
+concurrency = 1
+queue_limit = 20
+max_runs_per_hour = 600
+needs = ["delivery", "journal", "clock"]
+effects = []
+
+[health]
+config = ["graphPath"]
+commands = ["graphify"]
+paths = ["{{config.graphPath}}", "{{config.vizDir}}"]
+
+[ui]
+tab = "Код-граф"
+group = "tools"
+icon = "🗺"
+order = 2
+
+[serve]
+snapshot = true
+routes = [
+  # the landing map parses a 6 MB graph: 36 ms during which every window on the door is frozen
+  { path = "/", kind = "render", file = "map.html", max_age_ms = 10000 },
+  # the interactive map, straight off graphify's output directory. One guard, in layer 2, instead of a
+  # hand-rolled prefix check per cell — and no directory listing, ever.
+  { path = "/viz/", kind = "static", dir = "{{config.vizDir}}" },
+]
+
+[[steps]]
+name = "ask"
+executor = "code"
+module = "steps/ask.ts"
+
+[[steps]]
+name = "draw"
+executor = "code"
+module = "steps/draw.ts"

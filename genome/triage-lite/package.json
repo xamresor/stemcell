@@ -1,0 +1,12 @@
+{
+  "name": "@stem-cell/triage-lite",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Одна жалоба с улицы становится короткой постановкой задачи, и рядом видно, чем это проверено.",
+  "scripts": {
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": { "@stem-cell/cell": "*" }
+}

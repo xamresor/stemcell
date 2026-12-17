@@ -1,0 +1,4 @@
+{
+  "_comment": "The port lives in the manifest beside the ui tab that must agree with it. Nothing here is a secret.",
+  "enabled": true
+}

@@ -1,0 +1,63 @@
+# crm-view — the картотека's read-only projection: the card store (person · company · assignment ·
+# candidacy · activity) as a table, a board by stage, follow-ups due, and a GDPR-retention panel.
+# Zero LLM: born terminally differentiated.
+#
+# The one decision everything hangs on is in the schema, not here: the pipeline STAGE lives on a
+# candidacy (person × assignment), never on a person — one senior sits at different stages on different
+# searches. The board and the follow-up list read candidacies for that reason.
+#
+# Read-only, and that is a ceiling rather than a starting point: it never writes a card. Edits, when they
+# come, arrive as envelopes like everything else — a view that writes is a second writer, and then two
+# things own the truth.
+#
+# THE CUT OF 2026-08-02 (LAYERS R8). Reading the card store left for `crm-gather`, and what stayed here
+# is a storefront: it draws the last state it was sent and never opens a card file. While the two were
+# one cell, every page reload re-read every card on disk — harmless against ten fixture files, and the
+# exact shape of the problem code-graph already had against a 6 MB graph, papered over with
+# `max_age_ms`. Now a reload costs nothing and a large store slows one scheduled run instead of every
+# person who opens a tab.
+#
+# The shape the two agree on is `contracts/crm.ts`, type-only, so nothing is emitted and no code crosses
+# a genome boundary.
+
+name = "crm-view"
+domain = "observability"
+workflow = "crm-view"
+cell_contract_version = 1
+cell_version = "0.2.0"
+# One type, and a specific one: the state crm-gather just read. This is not the mistake of six pages
+# listening to a generic `task.ops.tick` — that is a type meaning "something happened somewhere", and
+# this is a page being handed the thing it draws.
+consumes = ["task.crm.gathered"]
+produces = []
+
+concurrency = 1
+queue_limit = 20
+max_runs_per_hour = 600
+needs = ["delivery", "journal", "clock"]
+effects = []
+
+[ui]
+tab = "Картотека"
+group = "tools"
+icon = "📇"
+order = 1
+
+[serve]
+snapshot = true
+routes = [
+  # No max_age_ms any more: a render is now reading one kept file and drawing it, and throttling a
+  # cheap thing only makes the page staler than it needs to be.
+  { path = "/", kind = "render", file = "crm.html" },
+  { path = "/crm.json", kind = "artifact", file = "crm.json" },
+]
+
+[[steps]]
+name = "keep"
+executor = "code"
+module = "steps/keep.ts"
+
+[[steps]]
+name = "draw"
+executor = "code"
+module = "steps/draw.ts"

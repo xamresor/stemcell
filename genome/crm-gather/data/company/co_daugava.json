@@ -1,0 +1,11 @@
+{
+  "id": "co_daugava",
+  "name": "Daugava Bank",
+  "industry": "Banking",
+  "location": "Riga, LV",
+  "status": "prospect",
+  "off_limits": true,
+  "off_limits_until": "2026-11-29",
+  "created": "2026-01-13T19:43:02.832Z",
+  "updated": "2026-01-13T19:43:02.832Z"
+}

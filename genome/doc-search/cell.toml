@@ -1,0 +1,61 @@
+# doc-search — the librarian organ: it wraps the knowledge-index qmd collection (on-device vector +
+# BM25) and answers three questions — how is the collection, what matches this, show me that passage.
+# Zero LLM: qmd does the retrieval, and paying a model to do what an index does for free would be a
+# strange way to save money.
+#
+# Read-only, and no effect is declared: it queries a prebuilt index and writes nothing to the world —
+# the same posture as a page reading a projection.
+#
+# The territory it serves lives OUTSIDE the organism, so its existence cannot be shipped: `kbRoot` is a
+# deployment fact. v2 needed a TypeScript health module to check it; here the declared path interpolates
+# config and the landing gate refuses a release on a machine where the index is not where they said.
+
+name = "doc-search"
+domain = "knowledge"
+workflow = "doc-search"
+cell_contract_version = 1
+cell_version = "0.2.0"
+# Nothing. A page is not woken by the wire: its snapshot happens when the door opens, its render happens
+# when somebody asks, and its watch interval is the door's too. Six pages used to listen to a generic
+# `task.ops.tick`, which is how ONE envelope woke eight cells including a Telegram poll.
+consumes = []
+produces = []
+
+concurrency = 1
+queue_limit = 20
+# every page load is a run, and a smart search can take a minute — this is the ceiling that keeps a
+# reload key from queueing sixty of them
+max_runs_per_hour = 600
+needs = ["delivery", "journal", "clock"]
+effects = []
+
+[health]
+config = ["kbRoot"]
+commands = ["qmd"]
+paths = ["{{config.kbRoot}}"]
+
+[ui]
+tab = "Доки"
+group = "tools"
+icon = "📚"
+order = 3
+
+[serve]
+snapshot = true
+routes = [
+  # the console itself is cheap to re-serve; /search and /get always run, because the question differs
+  { path = "/", kind = "render", file = "docs.html", max_age_ms = 5000 },
+  # both of these run the same workflow with the request's query — the page's own JavaScript calls them
+  { path = "/search", kind = "render", file = "search.json", content_type = "application/json; charset=utf-8" },
+  { path = "/get", kind = "render", file = "doc.txt", content_type = "text/plain; charset=utf-8" },
+]
+
+[[steps]]
+name = "ask"
+executor = "code"
+module = "steps/ask.ts"
+
+[[steps]]
+name = "draw"
+executor = "code"
+module = "steps/draw.ts"

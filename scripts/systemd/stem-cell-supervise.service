@@ -1,0 +1,21 @@
+# One pass of "who has gone quiet". Exits immediately — the timer owns the rhythm, exactly as `due` does.
+#
+# systemd already restarts a copy that CRASHED. It cannot see a copy that HUNG: the process is running,
+# the unit is active, and nothing at all is being done. This pass reads the heartbeats every long-lived
+# process writes from inside its own work loop and says which ones stopped beating.
+#
+# `--restart` lets it bring back a copy whose pid is GONE (a heartbeat left behind by a process that
+# died outside systemd's view — a container reaped it, an OOM kill of a unit that was never enabled).
+# It deliberately never restarts a copy that is merely SILENT: that one is still running, still holding
+# its lease, and starting another would give you two of it. Those are handed to a person instead.
+[Unit]
+Description=Stem Cell — find the copies that stopped beating
+
+[Service]
+Type=oneshot
+WorkingDirectory=@TARGET@/current
+Environment=STEM_CELL_INSTANCE=@TARGET@/state
+ExecStart=/usr/bin/env npx tsx scripts/stem-cell.ts supervise --restart
+# exit 3 means "something is down", which is a finding this command reports rather than a crash of it
+SuccessExitStatus=0 3
+NoNewPrivileges=true

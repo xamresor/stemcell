@@ -1,0 +1,13 @@
+{
+  "name": "@stem-cell/jira-spec-drafter",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "The revenue cell: four planning documents for a Jira issue, grounded in the issue, the knowledge base and a read-only code territory — and a deterministic verifier that refuses a draft full of stubs.",
+  "scripts": {
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@stem-cell/cell": "*"
+  }
+}

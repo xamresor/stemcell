@@ -1,0 +1,6 @@
+{
+  "_comment": "Nothing here is a secret, and nothing here is a PERSON: `defaultOwner` ships empty because a name is a fact about the machine this lands on, not about the cartridge (2026-08-19). An unowned decision is the failure this store exists to prevent, so layer 2 falls back to \"unassigned\" and the page shows it as exactly that — visibly wrong, rather than quietly addressed to somebody who does not work here. The deployment sets a name in out/config/cells/human-inbox.json.",
+  "enabled": true,
+  "defaultOwner": "",
+  "defaultDueHours": 48
+}

@@ -1,0 +1,48 @@
+# contacts-import — a spreadsheet of people becomes cards, once. Zero LLM.
+#
+# GOAL: a consultant with twenty years of contacts does not type them into a chat one by one. They drop a
+# CSV — a LinkedIn connections export, a Google Contacts export, anything with a name and an e-mail — into
+# the import folder, say "import it", and the book has them. Every imported card carries where it came
+# from (`source_of_data = import:<file>`) and a last-contact date, so the tracker can say who has gone quiet
+# from day one instead of after ninety days of silence.
+#
+# BORN CRYSTALLISED. Reading a CSV is a parser's job; matching a header called "Email Address" to `emails`
+# is a table, not a judgement. A model here would be paying tokens to do what a lookup does for free.
+#
+# ONE WRITER, STILL. This cell writes cards, and so does contact-intake — is that two writers? No: both write
+# through the same rule (match by e-mail, then by name; never overwrite a field that is already set), and
+# neither runs while the other does (`concurrency = 1` each, and an import is a thing a person starts on
+# purpose, not a schedule). The honest statement is: two doors, one discipline. If that ever stops being
+# true, the import becomes an envelope to contact-intake instead.
+#
+# THE FILE MUST BE INSIDE THE IMPORT FOLDER. A path outside it is refused, not read: a step that reads any
+# file it is handed is a step that one day reads /etc/passwd because a chat said so (invariant 10).
+
+name = "contacts-import"
+domain = "crm"
+workflow = "contacts-import"
+cell_contract_version = 1
+cell_version = "0.1.0"
+consumes = ["task.crm.import_requested"]
+produces = ["task.crm.imported", "task.crm.refresh_due", "task.comms.telegram_reply_requested", "task.comms.mail_send_requested"]
+
+concurrency = 1
+queue_limit = 5
+max_runs_per_hour = 12
+needs = ["delivery", "journal", "clock"]
+# cards are written into the client's territory
+effects = ["territory.write"]
+
+[health]
+config = ["dataDir"]
+
+[[steps]]
+name = "parse"
+executor = "code"
+module = "steps/parse-step.ts"
+
+[[steps]]
+name = "write"
+executor = "code"
+module = "steps/write-step.ts"
+record = "output"

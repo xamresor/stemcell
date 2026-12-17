@@ -1,0 +1,9 @@
+{
+  "dataDir": "/srv/book",
+  "stages": ["Enquiry", "Call", "Proposal", "Agreed", "Delivered"],
+  "engagementTypes": ["speaking", "consulting", "training", "coaching", "academy"],
+  "relationshipLevels": ["Acknowledge", "Explore", "Act", "Identify", "Integrate", "Enlist"],
+  "retentionDays": 1095,
+  "defaultLegalBasis": "legitimate_interest",
+  "defaultSource": "owner_note"
+}

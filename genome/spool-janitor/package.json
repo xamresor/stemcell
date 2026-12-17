@@ -1,0 +1,13 @@
+{
+  "name": "@stem-cell/spool-janitor",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Ops hygiene as a declaration: on a tick, forget settled spool history older than the retention and report what was forgotten. A manifest and nothing else — no code at all.",
+  "scripts": {
+    "test": "tsx --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@stem-cell/cell": "*"
+  }
+}

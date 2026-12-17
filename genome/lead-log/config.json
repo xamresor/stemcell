@@ -1,0 +1,4 @@
+{
+  "_comment": "Nothing here is a secret and nothing here is a path: the page finds the engine's records through the observation view and its own store under its cellOut. A deployment that does not run the lead rails switches this off in out/config/cells/lead-log.json.",
+  "enabled": true
+}

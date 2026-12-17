@@ -1,0 +1,13 @@
+{
+  "name": "@stem-cell/office",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "The same journal the console reads, drawn as a pixel-art office where the workers are cells. No event, no animation.",
+  "scripts": {
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@stem-cell/cell": "*"
+  }
+}

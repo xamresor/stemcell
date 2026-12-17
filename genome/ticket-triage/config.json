@@ -1,0 +1,7 @@
+{
+  "_comment": "territory is the read-only repository a technical plan is grounded in. It may be empty on purpose: the prompt then writes 'no code territory configured for this instance' instead of inventing file names, which is the honest failure mode for a playground instance.",
+  "enabled": false,
+  "_why_disabled": "seeded for a playground; a real deployment switches it on and points territory at its repository",
+  "territory": "",
+  "model": "sonnet"
+}

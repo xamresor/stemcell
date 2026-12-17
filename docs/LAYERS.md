@@ -1,0 +1,165 @@
+# Three layers
+
+The design lives here. `README.md` is how to run it, `CLAUDE.md` is the rulebook, `STATUS.md` is what
+is done. None of them repeat this page.
+
+```
+   ┌──────────────────────────────────────────────────────┐
+   │  3 · GENOME   genome/<name>/   the code the cell runs  │  open · changeable · matures ai→code
+   ├──────────────────────────────────────────────────────┤
+   │  2 · CELL     cell/            A2A+ in, A2A+ out       │  ours · signed · one behaviour
+   ├──────────────────────────────────────────────────────┤
+   │  1 · MEDIUM   medium/          delivery · journal ·    │  anything · swappable · the client's
+   │                                budget · clock · model  │
+   └──────────────────────────────────────────────────────┘
+```
+
+The shape is Laravel Actions, and not by accident — the isomorphism was checked in July before any of
+this was written. Everything up to `handle()` is the cell; `handle()` is the genome; what the cell
+talks to is the medium.
+
+**Why the layers are drawn here rather than described.** In v2 the boundary between machinery and
+logic existed only in prose, and fourteen cells crossed it: about 1600 lines of plumbing, most of it
+declarations wearing TypeScript's clothes — `probes:` in fourteen cells, `needs:` in fourteen,
+`serve:` in six. Nobody did anything wrong. A rule only a human can check is a rule that drifts, so
+`scripts/lint-layers.ts` checks these.
+
+## 1 · The medium
+
+Everything the organism needs from the world and owns none of.
+
+It can be anything: a SQLite spool on one box, NATS across three, or nothing at all — a single cell
+with no bus gets a medium whose delivery is an in-memory queue living for one run. The layer above
+cannot tell, which is what makes this a layer rather than an aspiration.
+
+It is the client's, it is open, and its hashes are pinned in the instance so that a well-meant `ssh`
+and a quick fix are visible. **That check is against accidents, not adversaries** — on someone else's
+server the owner can switch off anything we write.
+
+The medium never learns the message format. v2's bus parsed the envelope to find the idempotency key,
+which made the wire an expert on the wire, so the day the envelope became an A2A task the bus needed
+editing. Delivery now takes a dedupe key, a type to index, and an opaque body; there is no `JSON.parse`
+in layer 1.
+
+## 2 · The cell
+
+One binary. A2A+ in, A2A+ out, and in between everything that is the same for every cell in the world:
+claim or be called · authorize the declared effects against the deployment allowlist · throttle ·
+hold the budget · deduplicate · **call the genome** · judge by evidence · record · emit.
+
+A cell contains no code of its own. If it seems to need some, that code is machinery and belongs here.
+
+Four things left the cell and are not coming back:
+
+- **`backend`** — which model answers is the medium's business; a mock run swaps a port.
+- **`cycle`** — everything starts from an envelope, and a tick is an envelope, so a gateway is
+  triggered rather than self-driving.
+- **`probes` as code** — they were always declarations. `health.paths/writable/commands` interpolate
+  `{{config.x}}`, which is the one case v2 genuinely needed a program for.
+- **`serve` as a handler** — six cells each carried a small web server, because v2 asked them for a
+  `handler(req, res)`: URL parsing, content types, a traversal guard written three different ways
+  (one of them wrong), an SSE fan-out copied twice. A window is now `[serve]` plus routes, and four
+  kinds covered all six: `artifact` (send what the genome wrote) · `static` (a tree, no listing) ·
+  `render` (run, then send) · `invoke` (a POST becomes an envelope). The last one matters most: an
+  HTTP request gets no private path into a cell — it goes through the queue like a sibling would (R1),
+  and its body is data, never instructions.
+
+## 3 · The genome
+
+The code the cell runs, and the only thing that differs between two cells: a prompt, a module, a
+worker in another language, or the same step in two forms while it crystallizes.
+
+**One organism, one genome.** Biology is worth copying properly: every cell carries the same genome
+and what makes a liver cell a liver cell is which part is expressed. So the genome is the whole
+catalogue, `genome/<name>/` is one gene, and a running cell expresses one of them. Differentiation is
+which gene is switched on, and when cell-smith writes a new cell it is writing a new gene — a sentence
+that is now literally true.
+
+---
+
+## The rules
+
+**R1 · One way in.** A cell is entered by a message from the wire or by call parameters, and these are
+not two paths: `invoke` builds an envelope and works the queue. So the record, the budget, the
+idempotency check and the verdict cannot differ by which door was used, and there is nothing to be in
+a hurry past. "No bus" is not a branch — it is an empty medium.
+
+**R2 · Parameters are the fallback, not the choice.** Where a bus exists it is required: a parameter
+call enqueues and waits. Parameters exist for one cell with no bus at all.
+
+**R3 · A2A+ is native in and out — the routing stays ours.** We take the message shape; its task states
+are semantic twins of ours and `INPUT_REQUIRED` *is* `needs_human`. We do not take its addressing. The
+moment a sender names a recipient, the contact rule is dead and something must know the whole diagram.
+Delivery is `produces[] ∩ consumes[]` and nothing else.
+
+**R4 · Their version is not ours.** Every stored envelope pins `contract_version`, so an old row still
+reads after A2A's next breaking release. One field.
+
+**R5 · Declarations live in the manifest** — needs, probes, serve, effects. A declaration findable only
+by reading TypeScript is a declaration nobody reads: not the gate, not health, not the client asking
+what this may touch.
+
+**R6 · A signature is a label, not a lock.** It says where a cell came from and that nothing changed on
+the way. It cannot control what the machine's owner does. Ours carry our signature, cells forged on
+site carry the instance's, and provenance is then visible from the file itself.
+
+**R7 · The forge reads shape, not content.** Recon may read schemas, field names, types, counts, response
+shapes — never rows, mail bodies or names. A filter sits between recon and the model, and a test proves
+it ran. Real values, when genuinely needed, are a human-approved list.
+
+**R8 · There are two kinds of cell, and they are allowed different things.**
+
+The invariants above are written for a cell that does WORK. A cell that draws a SCREEN has a different
+honest shape, and pretending otherwise makes one of them look broken. So name them:
+
+|                          | **worker**                                    | **storefront**                                    |
+|--------------------------|-----------------------------------------------|---------------------------------------------------|
+| what it is for           | moving the world one envelope at a time        | showing a person what is true right now            |
+| entered by               | the wire (`consumes[]`)                        | a person opening a page, and the wire              |
+| state held in memory     | **a smell** — see below                        | **legitimate** — that is what a screen is           |
+| what survives a restart  | everything that mattered                       | nothing has to; the next render rebuilds it        |
+| copies                   | as many as the queue needs                     | copy 1 mounts the window; the rest work the queue  |
+
+**A worker with a fat hand is a smell.** It is claimed a message, it may die halfway, and another copy
+will reclaim that message and start again from the envelope. Anything it was holding in memory is gone,
+and anything it needed that was only in memory it now cannot have. So a worker's state goes to the
+medium or onto disk as evidence, and what it holds between two steps is the smallest thing that works.
+The test is one question: *if this process is killed right now, does another copy finish the job?*
+
+**A storefront holding screen state in hand is fine.** A rendered page, a fan-out of SSE clients, a
+throttle counter, the last artifact it drew — none of that is owed to anyone. If the process dies the
+person presses reload and the next render computes it again from the journal, which is the only source
+either kind is allowed to read from anyway (R5, invariant 7). Persisting it would be caching a
+projection, which is how a page starts lying.
+
+The two are not separate machinery and no manifest key selects them — a cell is a storefront by having
+a `[serve]` block, and both are the same binary. The distinction is a review rule: **when one cell is
+both, that is a cut, not a design** — the gathering half and the drawing half live at different speeds
+and want different numbers of copies.
+
+**R9 · "Exactly once" is exactly once WITHIN THE RETENTION WINDOW, and that is all it is.**
+
+Delivery deduplicates on `idempotency_key`: the unique index on `(to_cell, idem_key)` refuses a second
+copy of a message the wire has already seen. That memory is the row. `spool-janitor` prunes settled rows
+older than `retention_days` (shipped: **14 days**), and a pruned row takes its key with it — so a message
+redelivered after the window is a message the wire has never heard of, and it is applied a second time.
+
+Nothing is broken about that; the alternative is a dedupe table that grows forever. What is dangerous is
+believing the guarantee has no edge. Say it plainly:
+
+- **inside the window** — a redelivery, a double-click, a retrying sender: refused, once and for all.
+- **outside the window** — the wire's memory is gone. What protects you is the second half of invariant
+  5, the **external marker on the target side**: the row in the client's CRM, the file on disk, the
+  comment already on the ticket. That is the guarantee that does not expire, and it is the reason
+  invariant 5 says "persisted **plus** an external marker" rather than either one alone.
+- **choosing the number** — retention is not a disk-space setting. It must outlast any plausible
+  redelivery: a counterparty's retry policy, a queue that was down for a weekend, a human replaying a
+  week-old export. Set it from that, then check the disk.
+
+## Replacing v2
+
+v3 takes over when it passes the same four suites — clean room, mutations, playgrounds, seed — and not
+before. Until then v2 keeps the pilot and is not migrated.
+
+**The tests come over unchanged.** Every regression test in v2 encodes a bug that cost real money or
+real hours. A test that cannot be ported without editing means the design moved, and we want to be told.

@@ -1,0 +1,12 @@
+{
+  "_comment": "dataDir: the картотека (empty in the cartridge on purpose). stages: the deployment's stage list, LAST = terminal — empty means the recruiter defaults. windowDays: how far back a week looks. quietDays: as in pipeline-tracker. ownerChatId / ownerEmail: where the digest goes; both empty means it is written to disk and nobody is told, which is a deployment mistake the run record will show. minChars: a digest shorter than this is a stub.",
+  "enabled": true,
+  "model": "sonnet",
+  "dataDir": "",
+  "stages": [],
+  "windowDays": 7,
+  "quietDays": 90,
+  "ownerChatId": 0,
+  "ownerEmail": "",
+  "minChars": 200
+}

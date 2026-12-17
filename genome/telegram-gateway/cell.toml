@@ -1,0 +1,38 @@
+# telegram-gateway — the comms organ, and the only cell in the organism that touches Telegram.
+# Incoming bot messages become envelopes; reply envelopes become sendMessage calls. Zero LLM: born
+# terminally differentiated, and reading a chat through a model would be paying tokens for what a
+# library does for free.
+#
+# One cell, two directions, one workflow. Which direction a run is going is the envelope's TYPE, which
+# layer 2 hands to the step — v2's cell branched on it inside its own drain loop. Splitting the bridge in
+# two would mean two cells sharing a token and a rate limit, which is two cells that must agree about a
+# third thing.
+#
+# The `cycle` is gone: a gateway is triggered rather than self-driving (LAYERS §2). A tick is an ordinary
+# envelope, so "poll now" is something the pulse says, not something this cell decides on its own.
+
+name = "telegram-gateway"
+domain = "comms"
+workflow = "telegram-bridge"
+cell_contract_version = 1
+cell_version = "0.3.0"
+consumes = ["task.comms.poll_due", "task.comms.telegram_reply_requested"]
+produces = ["task.comms.telegram_message"]
+
+concurrency = 1
+queue_limit = 100
+needs = ["delivery", "journal", "clock"]
+
+# invariant 10 — the one external effect this cell exercises. The deployment's allowlist grants it and
+# the boot gate refuses to run without the grant; nothing here can grant itself anything.
+effects = ["external.send"]
+
+[health]
+# NAMES only. A value here would be a committed secret. The landing gate polls this before switching a
+# release, so a target that forgot the token fails the switch rather than failing later at a person.
+env = ["TELEGRAM_BOT_TOKEN"]
+
+[[steps]]
+name = "bridge"
+executor = "code"
+module = "steps/bridge.ts"

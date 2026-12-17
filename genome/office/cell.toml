@@ -1,0 +1,73 @@
+# office — the easter-egg organ: the same event stream the console eats, projected as a pixel-art office
+# where the workers are cells. Zero LLM, writes nothing to the world.
+#
+# The honesty rule is the whole point, and it is wired rather than promised: no event, no animation. A
+# worker types only when its cell logged a step; papers walk to the human desk only on needs_human; the
+# doctor does rounds only on a nurse event. Idle workers breathe and drink coffee — cosmetic, and never
+# dressed up as work. Its own test suite checks that the wiring says so.
+#
+# Second consumer of the same projections as the dashboard, which is the interesting part: two very
+# different pages, one journal, and neither of them reads the other's files.
+#
+# ASKED AND ANSWERED, 2026-08-02: should this be cut in two, the way crm-view and code-graph were?
+# **No** — and the reason is kept here so the question is not re-opened on the strength of a line count.
+# Those two were cut because they held two VERBS at two speeds: reading somebody's card store, or
+# parsing a 6 MB graph, on every page reload. This cell has one verb. `renderOffice()` takes no state at
+# all — it is a pure string, and its 548 lines are pixel art, 96 of them literal `px()` calls. The only
+# data work is `roster()`, forty lines re-shaping the organism view into the field names this page has
+# always used, which is exactly what LAYERS R8 calls legitimate storefront work: the judgement about
+# what to show and how.
+#
+# Cutting here would buy a second cell whose whole job is that re-shaping, an envelope to carry it and a
+# store on this side to keep it — machinery to move forty lines. Size is not the test; two verbs at two
+# speeds is.
+
+name = "office"
+domain = "observability"
+workflow = "office-viz"
+cell_contract_version = 1
+cell_version = "0.2.0"
+# Nothing. A page is not woken by the wire: its snapshot happens when the door opens, its render happens
+# when somebody asks, and its watch interval is the door's too. Six pages used to listen to a generic
+# `task.ops.tick`, which is how ONE envelope woke eight cells including a Telegram poll.
+consumes = []
+produces = []
+
+concurrency = 1
+queue_limit = 20
+# The page polls /roster.json every 5 s. That was once 720 runs an hour — and 720 run-record files — because
+# every poll was a run. `max_age_ms` treated the symptom; this removes the cause: the roster is an ARTIFACT
+# now, refreshed on a watch interval, so a poll reads a file and never runs a workflow. The ceiling below is
+# a ceiling nothing normal comes near.
+max_runs_per_hour = 600
+needs = ["delivery", "journal", "clock"]
+effects = []
+
+[ui]
+tab = "Офис"
+group = "core"
+icon = "🏢"
+order = 3
+
+[serve]
+sse = true
+snapshot = true
+# While somebody is watching, refresh the roster every fifteen seconds. The door skips this entirely when
+# no page is listening, so an empty room costs nothing at all.
+watch_seconds = 15
+routes = [
+  { path = "/", kind = "artifact", file = "office.html" },
+  # An ARTIFACT, not a render: a poll is a read. The page asks every 5 s and gets whatever the last watch
+  # run produced, so a hundred open tabs cost one run — and no poll leaves a run record behind.
+  { path = "/roster.json", kind = "artifact", file = "roster.json" },
+]
+
+[[steps]]
+name = "look"
+executor = "observe"
+view = "organism"
+
+[[steps]]
+name = "draw"
+executor = "code"
+module = "steps/draw.ts"

@@ -1,0 +1,55 @@
+# day-collect — the Google rail, and nothing else. Cut out of day-brief on 2026-08-02.
+#
+# TWO VERBS, TWO CELLS. `collect` fetches; `compose`+`deliver` write a brief and check it. They were one
+# cell, and the cost of that was paid on every failure:
+#
+#   · a Google outage burned the retry budget of a step that had not run yet;
+#   · a model failure re-fetched the mailbox on the next attempt — a second egress of somebody's private
+#     mail for a step that had already succeeded;
+#   · one cell needed `model`, a budget, `corpus.egress` AND OAuth credentials, so its health gate was
+#     the union of two unrelated ways to be broken.
+#
+# Now: this cell is zero-LLM, spends nothing, and reaches Google read-only. The half that pays a model
+# lives in `day-brief` and is woken by what this one produces.
+#
+# Why a worker: the Google client libraries are Python. Rewriting OAuth in TypeScript to keep the
+# language uniform would be the wrong kind of tidiness.
+#
+# The worker command is a plain `python3`, not `uv run --with …`. The convenience version was written
+# first and made the cell impossible to exercise offline — resolving two packages needs a network, and a
+# cell nobody can run without a Google account is a cell nobody will touch. The libraries are a
+# deployment requirement now (uv, pip or a system package — the cell does not care), and the worker
+# reads a fixture instead when config.fixture names one, which is how the suite runs the REAL protocol
+# with no account at all.
+#
+# Why not MCP: an MCP server is a door for a human's assistant in a chat. A gateway cell must be
+# zero-LLM — reading a calendar through a model means paying tokens for what a library does for free,
+# and inviting a model to interpret an inbox it should only be copying.
+
+name = "day-collect"
+domain = "brief"
+workflow = "day-collect"
+cell_contract_version = 1
+cell_version = "0.1.0"
+consumes = ["task.brief.due"]
+produces = ["task.brief.collected"]
+
+concurrency = 1
+queue_limit = 10
+needs = ["delivery", "journal", "clock"]
+
+# No effect class. Reading a calendar and an inbox with the machine owner's own credentials sends
+# nothing out and changes nothing; `corpus.egress` belongs to the step that hands fragments of them to a
+# model, and that step is in `day-brief`. Declaring it here would have this cell asking for a permission
+# it never exercises, which is how an allowlist stops meaning anything.
+effects = []
+
+[health]
+config = ["credentialsDir"]
+commands = ["python3"]
+paths = ["{{config.credentialsDir}}"]
+
+[[steps]]
+name = "collect"
+executor = "code"
+worker = "python3 steps/collect.py"

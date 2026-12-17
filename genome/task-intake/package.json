@@ -1,0 +1,13 @@
+{
+  "name": "@stem-cell/task-intake",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Free text in, a structured task out: a cheap classifier over mixed Russian/Latvian/English chat, and a deterministic router that never blindly trusts it.",
+  "scripts": {
+    "test": "tsx --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@stem-cell/cell": "*"
+  }
+}

@@ -1,0 +1,18 @@
+# The queue. Separate from the console on purpose: a page falling over must not stop work being done.
+[Unit]
+Description=Stem Cell — work the queue
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=@TARGET@/current
+Environment=STEM_CELL_INSTANCE=@TARGET@/state
+# the pool for the whole organism, in dollars. Two cells cannot promise one euro (invariant 9).
+Environment=STEM_CELL_BUDGET=@BUDGET@
+ExecStart=/bin/sh -c 'while :; do npx tsx scripts/stem-cell.ts pump --max 50 || true; sleep 5; done'
+Restart=always
+RestartSec=5s
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

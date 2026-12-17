@@ -1,0 +1,7 @@
+{
+  "_comment": "Facts about THIS machine: where the prebuilt graph and the interactive map live. A target that keeps them elsewhere says so in out/config/cells/code-graph.json, and health refuses the release if they are not there. Cross-page links are relative (/cell/<name>/) — the organism has one door, so no page carries a host or a port.",
+  "enabled": true,
+  "graphPath": "/srv/knowledge-index/graphify-out/graph.json",
+  "vizDir": "/srv/knowledge-index/graphify-out",
+  "queryTimeoutMs": 15000
+}

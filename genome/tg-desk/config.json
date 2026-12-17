@@ -1,0 +1,7 @@
+{
+  "_comment": "ownerChatId: the one Telegram chat this desk listens to and writes to — a fact about whose instance this is, so it is set by the instance, never shipped. timeZone: whose clock «сегодня» and the times in «статус» are on.",
+  "enabled": false,
+  "_why_disabled": "an instance switches it on with its owner's chat id",
+  "ownerChatId": 0,
+  "timeZone": "Europe/Riga"
+}

@@ -1,0 +1,13 @@
+{
+  "_comment": "dataDir: the картотека this deployment reads (the same directory contact-intake writes; empty in the cartridge on purpose). stages: the deployment's stage list, LAST = terminal — empty means the recruiter defaults. coldDays: an open opportunity with no activity for this long is 'stalled'. quietDays: a person with no contact for this long is 'gone quiet'. upcomingDays: how far ahead the 'coming up' list looks. ownerChatId / ownerEmail: where the daily message goes (0 / empty = nowhere but the run record). dueHours: how long the owner has to answer a follow-up decision. maxItems: per list, in one message.",
+  "enabled": true,
+  "dataDir": "",
+  "stages": [],
+  "coldDays": 21,
+  "quietDays": 90,
+  "upcomingDays": 7,
+  "ownerChatId": 0,
+  "ownerEmail": "",
+  "dueHours": 72,
+  "maxItems": 15
+}

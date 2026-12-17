@@ -1,0 +1,13 @@
+{
+  "_comment": "dataDir is relative to the cell unless absolute — a real deployment points it at the client's картотека, which is why the cards here are a fixture and not data. coldDays: no activity for this long in an active stage counts as cold. retentionHorizonDays: a delete_after date inside this window is surfaced.",
+  "enabled": true,
+  "dataDir": "data",
+  "coldDays": 14,
+  "retentionHorizonDays": 60,
+
+  "_vocabulary": "Empty lists mean the cartridge's defaults (a recruiter's: Sourced…Placed, retained|contingent). A deployment writes its own words here — the same files, the same rule (stage on the junction), other words. `labels` are UI strings for crm-view, keyed as in genome/crm-view/steps/view.ts. The LAST stage is terminal.",
+  "stages": [],
+  "engagementTypes": [],
+  "relationshipLevels": [],
+  "labels": {}
+}

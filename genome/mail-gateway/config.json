@@ -1,0 +1,15 @@
+{
+  "_comment": "imapHost/imapPort and smtpHost/smtpPort: the mailbox this instance reads and sends from (Google: imap.gmail.com 993 / smtp.gmail.com 465 with an app password; Microsoft 365 needs OAuth, which this rail does not do — see the cell header). user: the mailbox login and the From address. allowedSenders: the ONLY addresses whose mail becomes instructions (task.comms.mail_message) — the owner's own; empty means read no instructions. feeds: [{from, source}] — senders whose mail is DATA (task.comms.mail_feed, e.g. a marketplace's new-job notices), tagged with `source` for the collector that parses it; links from the HTML part are kept. Both lists empty means read nobody. folder: which IMAP folder to poll. markSeen: whether polled mail is flagged read. maxPerPoll: a cap per run, the rest waits for the next poll. fixture: a JSON file of messages to read instead of a server (tests, offline runs); when set, sent mail is appended to out/outbox.jsonl and nothing leaves the machine.",
+  "enabled": true,
+  "imapHost": "",
+  "imapPort": 993,
+  "smtpHost": "",
+  "smtpPort": 465,
+  "user": "",
+  "allowedSenders": [],
+  "feeds": [],
+  "folder": "INBOX",
+  "markSeen": true,
+  "maxPerPoll": 20,
+  "fixture": ""
+}

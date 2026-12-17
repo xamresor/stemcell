@@ -1,0 +1,6 @@
+{
+  "_comment": "Off by default: forging on a machine that is not ours is switched on deliberately, and only after recon is split into shape and content (docs/LAYERS.md R7). Nothing here is a secret.",
+  "enabled": false,
+  "_why_disabled": "a forge that runs unasked on a client's machine is the thing R7 exists to prevent",
+  "model": "sonnet"
+}

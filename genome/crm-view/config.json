@@ -1,0 +1,4 @@
+{
+  "_comment": "Cross-page links are relative (/cell/<name>/) — the organism has one door, so no page carries a host or a port. The card store's location and thresholds moved to crm-gather on 2026-08-02: this cell draws what it is sent and never opens a card file.",
+  "enabled": true
+}

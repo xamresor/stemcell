@@ -1,0 +1,32 @@
+# tg-desk — the owner's desk in Telegram: new GetaPro offers go out with /send and /drop, the owner's presses
+# come back as imperatives, and «статус» is answered from what this desk has seen.
+#
+# Why a desk and not the gateway: telegram-gateway is the wire (poll, send) and stays ignorant of what is said.
+# Why not human-inbox: the inbox is the console's screen; a chat is a second place to answer the same
+# question, and the one the owner actually carries (asked 2026-10-28: «пусть пишет мне в Telegram»).
+#
+# Safety: only `ownerChatId` is listened to — a bot's address is public, anyone can write to it. A send is
+# never invented here: `task.leads.bid_send_requested` leaves only on the owner's own `/send_<id>`, with the
+# letter exactly as lead-letter's verifier passed it and the price the letter offers (or the one the owner typed).
+
+name = "tg-desk"
+domain = "comms"
+workflow = "tg-desk"
+cell_contract_version = 1
+cell_version = "0.2.0"
+consumes = ["task.human.decision_requested", "task.comms.telegram_message", "task.leads.collected", "task.leads.bid_sent"]
+produces = ["task.comms.telegram_reply_requested", "task.leads.bid_send_requested"]
+
+concurrency = 1
+queue_limit = 100
+max_runs_per_hour = 600
+needs = ["delivery", "journal", "clock"]
+effects = []
+
+[health]
+config = ["ownerChatId"]
+
+[[steps]]
+name = "desk"
+executor = "code"
+module = "steps/desk-step.ts"

@@ -1,0 +1,13 @@
+{
+  "name": "@stem-cell/human-inbox",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "The escalation organ: everything the organism is waiting for a person to decide, on one page, with a box to answer in. A reply is an envelope, and there is no private store beside the wire.",
+  "scripts": {
+    "test": "tsx --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@stem-cell/cell": "*"
+  }
+}

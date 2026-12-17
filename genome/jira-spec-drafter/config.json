@@ -1,0 +1,7 @@
+{
+  "_comment": "Deployment specifics. `territory` is the read-only code repository the draft is grounded in — a fact about THIS machine, declared as a health path so the landing gate refuses a release where it is missing. No Jira credentials here: the MCP server the model uses carries its own, out of this repo (invariant 8).",
+  "enabled": false,
+  "_why_disabled": "the Jira MCP server and a territory checkout are not configured on this machine",
+  "territory": "/srv/code/your-repo",
+  "model": "sonnet"
+}

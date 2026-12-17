@@ -1,0 +1,201 @@
+// Configuration in four layers that never overlap in purpose.
+//
+//   .env                          SECRETS ONLY. Never committed, never in a JSON file.
+//   config/organism.json          what the whole instance shares: console URLs, default model,
+//                                 budget ceiling, timezone, data root.
+//   genome/<name>/config.json     this cell's own knobs: its port, its thresholds, its grants.
+//   <instance>/out/config/…       the target machine's say. Never ships.
+//
+// Precedence is the obvious one — the closer to the code, the stronger — with one deliberate
+// exception at the end: the target's own config wins over everything, because that is what lets ONE
+// signed package land on machines that disagree. It lives inside out/ on purpose: that directory is
+// the instance's state, is symlinked across releases, and never enters an artifact, so switching a
+// cartridge off there survives every upgrade and travels nowhere.
+//
+// Two rules with teeth:
+//   1. every cell HAS a config.json, even a nearly empty one. A cell whose knobs are invisible is a
+//      cell nobody can deploy differently; the prototype documents what can be tuned.
+//   2. a secret in a config file is a BUG, not a shortcut. This module refuses to load such a file
+//      rather than letting the value ride along into a run record or a landing package.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { loadJson } from "@stem-cell/medium";
+
+export const ORGANISM_CONFIG = join("config", "organism.json");
+export const CELL_CONFIG = "config.json";
+/** target-local overrides, inside out/ — the instance's state dir, which never ships */
+export const LOCAL_ORGANISM_CONFIG = join("out", "config", "organism.json");
+export const LOCAL_CELL_CONFIG = (cell: string): string => join("out", "config", "cells", `${cell}.json`);
+
+/** Keys whose VALUE would be a secret. Deliberately specific: "key_id" and "keys" are not secrets. */
+// Named explicitly rather than by a bare "_key": `idempotency_key` and `sort_key` are structural,
+// and a guard that cries wolf on them gets switched off within a week.
+const SECRET_KEY = /(^|_)(token|secret|password|passwd|apikey|api_key|access_key|signing_key|secret_key|private_key|credential)s?(_|$)/;
+/**
+ * …and these suffixes mean the key POINTS AT a secret rather than holding one.
+ *
+ * The directory words are here because of a real false positive: `credentialsDir` names a folder,
+ * and the guard refused to boot the cell that needed it. A path to a secret is not a secret, and a
+ * guard that fails on honest configuration teaches people to disable the guard.
+ */
+const REFERENCE_SUFFIX = /_(url|uri|id|name|path|file|dir|directory|folder|location|policy|hint|env|var|count|limit|enabled|required)$/;
+
+/** camelCase and snake_case are the same word here: apiToken === api_token. */
+export function normalizeKey(key: string): string {
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/[.-]/g, "_")
+    .toLowerCase();
+}
+
+export function looksLikeSecret(key: string): boolean {
+  const k = normalizeKey(key);
+  return SECRET_KEY.test(k) && !REFERENCE_SUFFIX.test(k);
+}
+
+export interface ConfigProblem {
+  path: string;
+  key: string;
+}
+
+/** Every secret-looking key carrying a non-empty string value, with its dotted path. */
+export function findSecrets(value: unknown, trail: string[] = []): ConfigProblem[] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+  const out: ConfigProblem[] = [];
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    const path = [...trail, k].join(".");
+    if (looksLikeSecret(k) && typeof v === "string" && v.trim() !== "") out.push({ path, key: k });
+    out.push(...findSecrets(v, [...trail, k]));
+  }
+  return out;
+}
+
+/** Objects merge key by key; everything else (arrays, scalars) is replaced by the closer layer. */
+export function deepMerge<T>(base: T, override: unknown): T {
+  if (override === undefined) return base;
+  if (!base || typeof base !== "object" || Array.isArray(base) || !override || typeof override !== "object" || Array.isArray(override)) {
+    return override as T;
+  }
+  const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
+  for (const [k, v] of Object.entries(override as Record<string, unknown>)) {
+    out[k] = k in out ? deepMerge(out[k], v) : v;
+  }
+  return out as T;
+}
+
+export interface ConfigLayers {
+  organism: { path: string; present: boolean };
+  cell: { path: string; present: boolean };
+  localOrganism: { path: string; present: boolean };
+  localCell: { path: string; present: boolean };
+}
+
+/** Which files actually contributed — printed by the boot gate, so a surprise is visible not silent. */
+export function configLayers(orgRoot: string, cellRoot: string, cellName?: string, instanceRoot?: string): ConfigLayers {
+  const organism = join(orgRoot, ORGANISM_CONFIG);
+  const cell = join(cellRoot, CELL_CONFIG);
+  const name = cellName ?? cellRoot.split("/").filter(Boolean).pop() ?? "";
+  // local overrides follow the DATA, not the code: they are this machine's say
+  const dataRoot = instanceRoot ?? orgRoot;
+  const localOrganism = join(dataRoot, LOCAL_ORGANISM_CONFIG);
+  const localCell = join(dataRoot, LOCAL_CELL_CONFIG(name));
+  return {
+    organism: { path: organism, present: existsSync(organism) },
+    cell: { path: cell, present: existsSync(cell) },
+    localOrganism: { path: localOrganism, present: existsSync(localOrganism) },
+    localCell: { path: localCell, present: existsSync(localCell) },
+  };
+}
+
+/**
+ * The deployment's effect allowlist, read from the ORGANISM layers only.
+ *
+ * Deliberately not from the cell's own config.json. A cartridge that can grant itself the right to
+ * send mail is the app-store permission problem with extra steps: the whole point of invariant 10 is
+ * that the thing being granted does not hold the pen. So the allowlist lives with the deployment —
+ * `config/organism.json` as shipped, and `out/config/organism.json` as the target's final word.
+ */
+export function loadDeploymentGrants(orgRoot: string, instanceRoot?: string): string[] {
+  const out = new Set<string>();
+  for (const path of [join(orgRoot, ORGANISM_CONFIG), join(instanceRoot ?? orgRoot, LOCAL_ORGANISM_CONFIG)]) {
+    if (!existsSync(path)) continue;
+    const raw = loadJson<{ effects_allow?: unknown }>(path, {});
+    for (const e of Array.isArray(raw.effects_allow) ? raw.effects_allow : []) if (typeof e === "string") out.add(e);
+  }
+  return [...out];
+}
+
+// ── policy: the numbers layer 2 must be TOLD rather than know ─────────────────
+//
+// Every threshold below used to be a `?? 10` inside the module that used it — which reads as harmless
+// and is not. A number written into the engine is a business decision the engine made on its own: how
+// many clean shadow runs earn a promotion, how many divergences confirm drift, how long a page keeps
+// showing work as "waiting for a person". A deployment that disagreed had to edit our code, and the
+// answer to "why is this ten" was "because it always was", with no one place to look.
+//
+// So they live here. Layer 2 MEASURES — it counts matches, divergences and open items — and it is told
+// where the lines are. The defaults are still shipped, because a fresh landing must work without anybody
+// filling in a form; the difference is that they are shipped from ONE named place instead of five.
+export interface Policy {
+  /** how far the inbox views look back for work waiting on a person. A display window, not a retention. */
+  inboxWindowDays: number;
+  /** occurrences before a diagnostic or a canary divergence stops being PENDING and becomes CONFIRMED */
+  confirmAfter: number;
+  codability: {
+    /** how many runs the stability and shadow windows look back over */
+    window: number;
+    /** below this many runs, stability is `undefined` rather than a number — insufficient evidence is not a verdict */
+    minRuns: number;
+    /** stability at or above this counts as "stable" for CANDIDACY. Not a licence: only shadow evidence is. */
+    stableAt: number;
+  };
+}
+
+/**
+ * The shipped defaults, stated once.
+ *
+ * Each is an opinion, and each is now somewhere an operator can find and change it: `config/organism.json`
+ * under `policy`, or the target's own `out/config/organism.json`.
+ */
+export const DEFAULT_POLICY: Policy = {
+  inboxWindowDays: 90,
+  confirmAfter: 2,
+  codability: { window: 10, minRuns: 3, stableAt: 1 },
+};
+
+/** The instance's policy: the shipped defaults, then `config/organism.json`, then the target's own word. */
+export function loadPolicy(orgRoot: string, instanceRoot?: string): Policy {
+  let policy: Policy = { ...DEFAULT_POLICY, codability: { ...DEFAULT_POLICY.codability } };
+  for (const path of [join(orgRoot, ORGANISM_CONFIG), join(instanceRoot ?? orgRoot, LOCAL_ORGANISM_CONFIG)]) {
+    if (!existsSync(path)) continue;
+    const raw = loadJson<{ policy?: unknown }>(path, {});
+    if (raw.policy && typeof raw.policy === "object" && !Array.isArray(raw.policy)) policy = deepMerge(policy, raw.policy);
+  }
+  return policy;
+}
+
+export interface LayeredConfigOptions {
+  refuseSecrets?: boolean;
+  cellName?: string;
+  instanceRoot?: string;
+}
+
+export function loadLayeredConfig<T>(orgRoot: string, cellRoot: string, fallback: T, opts: LayeredConfigOptions = {}): T {
+  const layers = configLayers(orgRoot, cellRoot, opts.cellName, opts.instanceRoot);
+  let merged = fallback;
+  for (const layer of [layers.organism, layers.cell, layers.localOrganism, layers.localCell]) {
+    if (!layer.present) continue;
+    const raw = loadJson<Record<string, unknown>>(layer.path, {});
+    if (opts.refuseSecrets !== false) {
+      const secrets = findSecrets(raw);
+      if (secrets.length) {
+        throw new Error(
+          `${layer.path}: secrets do not belong in configuration — move ${secrets.map((s) => s.path).join(", ")} to .env ` +
+            `and read it from process.env (invariant 8)`,
+        );
+      }
+    }
+    merged = deepMerge(merged, raw);
+  }
+  return merged;
+}

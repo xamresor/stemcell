@@ -1,0 +1,24 @@
+{
+  "dataDir": "/srv/book",
+  "coldDays": 21,
+  "retentionHorizonDays": 60,
+  "stages": ["Enquiry", "Call", "Proposal", "Agreed", "Delivered"],
+  "engagementTypes": ["speaking", "consulting", "training", "coaching", "academy"],
+  "relationshipLevels": ["Acknowledge", "Explore", "Act", "Identify", "Integrate", "Enlist"],
+  "labels": {
+    "title": "Contacts", "people": "people", "assignments": "opportunities", "active": "open", "placed": "delivered",
+    "followups": "follow-ups", "cold": "stalled", "retention": "retention",
+    "tabTable": "Table", "tabBoard": "Board", "tabFollowups": "Follow-ups", "tabRetention": "Retention",
+    "person": "Person", "title_": "Title", "assignment": "Opportunity", "client": "Organisation", "stage": "Stage",
+    "tier": "Tier", "nextAction": "Next action", "activity": "Last activity",
+    "noFollowups": "no open follow-ups", "overdue": "overdue", "today": "today", "inDays": "in",
+    "when": "When", "date": "Date", "type": "Type", "what": "What", "context": "Who",
+    "noRetention": "nothing near its retention date",
+    "retentionNote": "retention = a computed deletion date; listed here are cards inside the horizon or flagged for review.",
+    "outcome": "Outcome", "lastContact": "Last contact", "deleteAfter": "Delete after", "daysLeft": "Days left", "flags": "Flags",
+    "status": "Status", "relationship": "Relationship", "location": "Location", "basis": "Legal basis", "source": "Source",
+    "yes": "yes", "no": "no", "identity": "Identity", "gdpr": "Data protection", "assignmentsOf": "Opportunities",
+    "noAssignments": "no opportunities", "history": "History", "noActivities": "no activity yet",
+    "footer": "read-only view of your contact book · changes go in by chat or e-mail, not from here · the data lives on this server"
+  }
+}

@@ -1,0 +1,113 @@
+# Stem Cell
+
+AI workers that live on your own server and do routine work: collect leads, draft replies, put together a
+morning brief, keep a small client file in order. Your data stays on your machine. Every run shows what it
+cost.
+
+License: [AGPL-3.0](LICENSE). Author: Romans Sereda, Riga.
+
+## How it is built
+
+Each worker (a **cell**) is one folder:
+
+```
+genome/day-brief/
+  cell.toml     what it takes, what it produces, what it needs, what it may touch, how to check it is ready, its steps
+  config.json   settings; never passwords or keys
+  steps/        the steps: plain code or a call to a model (the prompt lives in cell.toml)
+  test/         its own tests
+```
+
+Everything else is written once and shared by all workers, in three layers:
+
+1. **Medium:** queue, journal, wallet, clock, model access. Replaceable: another queue or another model
+   does not change the workers.
+2. **Cell:** the common body of every worker. It takes a message, checks the worker's permissions,
+   reserves money, runs the steps, checks the result on disk, writes the journal and announces it is done.
+3. **Genome:** the worker's own steps. Everything specific to one job lives here and only here.
+
+`scripts/lint-layers.ts` refuses a worker whose code is not in `steps/`, and any layer that reaches upward.
+
+## Why you can check it
+
+- **Workers never call each other.** A worker announces "this happened". Any worker that declared it wants
+  that kind of message picks it up. Nobody assigns tasks.
+- **Files decide, not words.** After a step that used a model, a code step opens the files and checks them.
+  If the model said "done" and the disk is empty, the work is not done.
+- **Unclear work goes to a human**, as a question with a name and a deadline. A missed deadline approves
+  nothing.
+- **The machine grants permissions.** Anything outside the worker's folder (send mail, write elsewhere, give
+  text to a model) is declared up front. If it does not match what the machine allows, the worker does not
+  start.
+- **Money is reserved before every model call** and charged after. With no money left, the worker sleeps
+  instead of going negative.
+- **Steps can earn the right to become plain code.** A model step that keeps giving the same answer can be
+  replaced by code, with no model and no cost. If it drifts, it goes back to the model.
+
+## Run it
+
+```bash
+npm install
+npm run check                         # types, tests, layer boundaries, catalogue freshness
+npm run mutations                     # does the installer notice a broken package?
+harness/cleanroom/cleanroom.sh run    # does it install on a wiped machine? (needs docker)
+
+npx tsx scripts/stem-cell.ts health   # is every worker ready to work here
+npx tsx scripts/stem-cell.ts due      # which scheduled reasons to work have come
+npx tsx scripts/stem-cell.ts pump     # work through the message queue
+npx tsx scripts/stem-cell.ts console  # open the workers' pages (one entry point)
+npx tsx scripts/stem-cell.ts cost     # which steps have earned the right to become code
+npm run playgrounds                   # one organism, several different businesses
+npx tsx scripts/graph.ts              # map: who passes what to whom
+```
+
+Workers that need outside accounts (Google, Jira, a mailbox) ship disabled. Settings for a machine go into
+`out/config/cells/<name>.json` there.
+
+## Install on a server
+
+```bash
+openssl genpkey -algorithm ed25519 -out release.pem
+openssl pkey -in release.pem -pubout -out release.pem.pub
+
+STEM_CELL_SIGNING_KEY=release.pem npx tsx scripts/pack.ts
+npx tsx scripts/land.ts --package dist/stem-cell-<version>.tar.gz \
+                        --manifest dist/landing-<version>.json \
+                        --target ~/stem-cell --key release.pem.pub
+```
+
+The new version is unpacked next to the running one. The signature and every file are checked, old data is
+connected, and every worker is asked "ready?". Only then does the switch happen. A red check switches
+nothing, and the previous version keeps running. `scripts/systemd/` has the units to keep it running.
+
+Measured: the first install took 4 seconds of machine time and 2 h 35 min of human time. On a familiar
+machine the human part was 34 minutes.
+
+## What is in the box
+
+34 workers in `genome/`, 465 tests. Some of them: lead collectors for two Latvian marketplaces
+(`getapro-collect`, `sslv-it-collect`), `lead-triage`, `lead-letter`, `tg-desk` (the owner's Telegram desk),
+`mail-gateway`, a small CRM (`crm-gather`, `crm-view`), `day-collect` and `day-brief`, `weekly-digest`,
+`doc-search`, `code-graph`, `cell-smith` (drafts new workers) and `nurse` (watches the others).
+The full list is generated into `registry/cells.toml`.
+
+Models: Claude or Codex through their command-line tools; the model is a replaceable part of the medium.
+
+## Docs
+
+The longer docs are in Russian for now:
+
+| | |
+|---|---|
+| `docs/PLAIN.md` | the whole design in plain words, with a glossary |
+| `docs/LAYERS.md` | the same design in engineering terms, with the reason for each decision |
+| `CLAUDE.md` | the ten rules every change must keep (also read by coding agents) |
+| `docs/STATUS.md` | what works, what does not, and what comes next |
+| `docs/PRIOR_ART.md` | who reached these ideas before us |
+| `CHANGELOG.md` | what changed in each version and which defect it caught |
+| `harness/README.md` | four ways not to take this code on trust |
+
+## Works with
+
+[Knowledge Index](https://knowledge-index.sereda.lv): open-source code search for AI agents, for workers that
+need to know a codebase.

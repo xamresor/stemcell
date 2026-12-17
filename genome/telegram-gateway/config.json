@@ -1,0 +1,7 @@
+{
+  "_comment": "The token is NOT here and never will be — it lives in .env (invariant 8). pollSeconds is Telegram's long-poll window; maxPerBatch bounds one run's fan-out so a flood cannot become one enormous run.",
+  "enabled": false,
+  "_why_disabled": "no bot token on this machine; the target switches it on in out/config/cells/telegram-gateway.json",
+  "pollSeconds": 25,
+  "maxPerBatch": 20
+}

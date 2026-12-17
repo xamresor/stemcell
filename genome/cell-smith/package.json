@@ -1,0 +1,13 @@
+{
+  "name": "@stem-cell/cell-smith",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "The cell that builds cells: survey the catalogue, draft the gene, and refuse anything that is not one — including anything carrying code outside steps/.",
+  "scripts": {
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@stem-cell/cell": "*"
+  }
+}

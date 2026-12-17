@@ -1,0 +1,10 @@
+{
+  "_comment": "Thresholds live here and not in launch flags: a threshold that dies with the process is a threshold nobody can trust a verdict from (the v1 altitude fix). `null` switches a check OFF, which is different from absent — absent takes the shipped default.",
+  "enabled": true,
+  "stallAfterMinutes": 15,
+  "complexityMax": 3,
+  "codifiabilityMin": 0.8,
+  "_maturation": "How much shadow evidence earns the word `codable`. This moved out of the engine on 2026-08-02 (it was cell/src/maturation.ts): how many clean comparisons are enough is the nurse's opinion about an investment, not machinery. `promotionWindow: null` falls back to stability alone — the weaker signal, and the advisory says so.",
+  "promotionWindow": 10,
+  "paybackHorizonMonths": 3
+}

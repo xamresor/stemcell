@@ -1,0 +1,48 @@
+# revision-page — the owner's description of the programme, editable; the requirements it became; the
+# audit; the fate of every proposal. One page, zero LLM.
+#
+# THE ENTRY POINT of the revision loop. "Edit revision" is a textarea and a button; the button puts
+# `task.revision.submitted` on the wire through an `emit` route — the same door every other action uses, with
+# the same console token. The page does not write the text anywhere itself: revision-manifest keeps the
+# versions, and this page draws what it was later SENT (the manifest, the audit), plus the decisions the inbox
+# announces about the proposals. A storefront's memory (R8): lose it, and the next manifest redraws it.
+
+name = "revision-page"
+domain = "revision"
+workflow = "revision-page"
+cell_contract_version = 1
+cell_version = "0.1.0"
+consumes = ["task.revision.manifested", "task.revision.audited", "task.human.decided"]
+produces = ["task.revision.submitted"]
+
+concurrency = 1
+queue_limit = 100
+max_runs_per_hour = 600
+needs = ["delivery", "journal", "clock"]
+effects = []
+
+[ui]
+tab = "Ревизия"
+group = "core"
+icon = "📝"
+order = 4
+
+[serve]
+sse = true
+snapshot = true
+routes = [
+  { path = "/", kind = "render", file = "revision.html", max_age_ms = 3000 },
+  { path = "/state.json", kind = "artifact", file = "state.json" },
+  # the button: a person is putting a message on the wire, not entering this cell
+  { path = "/submit", kind = "emit", type = "task.revision.submitted" },
+]
+
+[[steps]]
+name = "remember"
+executor = "code"
+module = "steps/remember.mjs"
+
+[[steps]]
+name = "draw"
+executor = "code"
+module = "steps/draw.mjs"

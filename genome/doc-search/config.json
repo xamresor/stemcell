@@ -1,0 +1,9 @@
+{
+  "_comment": "kbRoot is the knowledge-index checkout qmd runs in (its .qmd holds the collection). It is a fact about THIS machine — a target that keeps its corpus elsewhere says so in out/config/cells/doc-search.json, and health refuses the release if it is not there. Cross-page links are relative (/cell/<name>/) — the organism has one door, so no page carries a host or a port.",
+  "enabled": true,
+  "collection": "kb",
+  "kbRoot": "/srv/knowledge-index",
+  "maxResults": 10,
+  "searchTimeoutMs": 60000,
+  "getTimeoutMs": 10000
+}

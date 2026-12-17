@@ -1,0 +1,13 @@
+{
+  "name": "@stem-cell/crm-view",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "The картотека as a read-only page: a table, a board by stage, follow-ups due, and a GDPR-retention panel. Never writes a card.",
+  "scripts": {
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@stem-cell/cell": "*"
+  }
+}

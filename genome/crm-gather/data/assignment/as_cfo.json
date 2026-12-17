@@ -1,0 +1,21 @@
+{
+  "id": "as_cfo",
+  "ref": "BCG-CFO-01",
+  "role_title": "Chief Financial Officer",
+  "client_company_id": "co_baltcap",
+  "client_contact_ids": [
+    "c_baltcap"
+  ],
+  "engagement_type": "retained",
+  "fee": 45000,
+  "fee_currency": "EUR",
+  "probability": 70,
+  "status": "open",
+  "spec": "PE-backed group CFO, IFRS, M&A",
+  "target_company_ids": [
+    "co_daugava",
+    "co_amber"
+  ],
+  "headcount": 1,
+  "opened": "2026-06-27"
+}

@@ -1,0 +1,61 @@
+# lead-log — the ledger of listings: every advert the rails judged, what was written for it, and what a
+# person decided. One read-only page. Zero LLM: it draws, it never spends.
+#
+# Asked for on 2026-09-09, the day after the first landing on a shared server: «не вижу страницы, которая
+# покажет список полученных объявлений для рассмотрения и decision по ним». The overview counts cells,
+# the inbox shows what is still open — nothing showed the listings themselves and the trail behind each one.
+#
+# Where the facts come from, and why from there (R5, R8):
+#   · verdicts and letters — the `leads` observation view, built from the ENGINE's step records
+#     (`record = "output"` on lead-triage/verify and lead-letter/verify). A projection, not a page reading
+#     another cell's files.
+#   · decisions — the WIRE. human-inbox announces `task.human.decided`; this storefront listens and keeps
+#     what it heard in its own store, the way crm-view keeps what crm-gather sends. It never opens the
+#     inbox's decisions.json: that file is the inbox's, and a page that reads it would break the day the
+#     inbox changes its mind about the format.
+#
+# Two inlets, one cell (R8: a storefront is entered by a person AND the wire). The wire run remembers a
+# decision and redraws; a person's request just redraws.
+
+name = "lead-log"
+domain = "leads"
+workflow = "lead-ledger"
+cell_contract_version = 1
+cell_version = "0.1.0"
+consumes = ["task.human.decided"]
+produces = []
+
+concurrency = 1
+queue_limit = 100
+max_runs_per_hour = 600
+needs = ["delivery", "journal", "clock"]
+effects = []
+
+[ui]
+tab = "Заявки"
+group = "core"
+icon = "📋"
+order = 3
+
+[serve]
+sse = true
+snapshot = true
+routes = [
+  { path = "/", kind = "render", file = "leads.html", max_age_ms = 3000 },
+  { path = "/state.json", kind = "artifact", file = "state.json" },
+]
+
+[[steps]]
+name = "remember"
+executor = "code"
+module = "steps/remember.mjs"
+
+[[steps]]
+name = "look"
+executor = "observe"
+view = "leads"
+
+[[steps]]
+name = "draw"
+executor = "code"
+module = "steps/draw.mjs"

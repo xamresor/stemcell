@@ -1,0 +1,174 @@
+// The comms organ against a MOCK Telegram server, so the REAL protocol is exercised with no token and no
+// account. Ported from v2, where the same mock lived beside a cell that owned its own drain loop.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { MemoryDelivery, MemoryJournal, Ledger, fixedClock } from "@stem-cell/medium";
+import { Cell, StaticRegistry, parseManifest } from "@stem-cell/cell";
+import { normalize } from "../steps/bridge.js";
+import type { TgUpdate } from "../steps/telegram.js";
+
+const CELL_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+const ORG_ROOT = join(CELL_ROOT, "..", "..");
+
+const REGISTRY = new StaticRegistry([
+  { name: "telegram-gateway", domain: "comms", workflow: "telegram-bridge", consumes: ["task.comms.poll_due", "task.comms.telegram_reply_requested"], produces: ["task.comms.telegram_message"], cell_contract_version: 1 },
+  { name: "task-intake", domain: "planning", workflow: "task-intake", consumes: ["task.comms.telegram_message"], produces: [], cell_contract_version: 1 },
+]);
+
+const UPDATE = (id: number, text?: string): TgUpdate => ({
+  update_id: id,
+  ...(text === undefined ? {} : { message: { message_id: id * 10, date: 1, text, chat: { id: 777, type: "private" }, from: { id: 1, username: "romans" } } }),
+});
+
+function mockTelegram(updates: TgUpdate[]) {
+  const sent: { chat_id: number; text: string }[] = [];
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (d) => (body += d));
+    req.on("end", () => {
+      res.writeHead(200, { "content-type": "application/json" });
+      if (req.url!.endsWith("/getUpdates")) return res.end(JSON.stringify({ ok: true, result: updates }));
+      if (req.url!.endsWith("/sendMessage")) {
+        sent.push(JSON.parse(body) as { chat_id: number; text: string });
+        return res.end(JSON.stringify({ ok: true, result: {} }));
+      }
+      res.end(JSON.stringify({ ok: false, description: `unknown ${req.url}` }));
+    });
+  });
+  return new Promise<{ sent: typeof sent; close: () => void }>((done) => {
+    server.listen(0, "127.0.0.1", () => {
+      process.env.TELEGRAM_API_BASE = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      server.unref();
+      done({ sent, close: () => server.close() });
+    });
+  });
+}
+
+function fixture() {
+  const root = mkdtempSync(join(tmpdir(), "sc3-tg-"));
+  // This cartridge ships switched OFF — there is no bot token on a dev box — so the target's own layer
+  // is where it gets switched on. A disabled cartridge skips every gate by design, which also means a
+  // test that forgets this line proves nothing at all.
+  mkdirSync(join(root, "out", "config", "cells"), { recursive: true });
+  writeFileSync(join(root, "out", "config", "cells", "telegram-gateway.json"), JSON.stringify({ enabled: true }));
+  const clock = fixedClock(Date.parse("2026-08-01T06:00:00.000Z"));
+  const medium = {
+    delivery: new MemoryDelivery({ clock }),
+    journal: new MemoryJournal(clock),
+    budget: new Ledger(join(root, "out", "budget.sqlite"), { limitUsd: 1, clock }),
+    clock,
+  };
+  return {
+    root,
+    medium,
+    // enabled here on purpose: this cartridge ships switched off (no token on the dev box), and the
+    // grant is what a deployment must add to run it at all
+    open: () => Cell.open({ cellRoot: CELL_ROOT, orgRoot: ORG_ROOT, instanceRoot: root, medium, registry: REGISTRY, grants: ["external.send"] }),
+    cleanup: () => { medium.budget.close(); rmSync(root, { recursive: true, force: true }); },
+  };
+}
+
+test("the manifest declares one effect, one secret by NAME, and ships switched off", () => {
+  const m = parseManifest(readFileSync(join(CELL_ROOT, "cell.toml"), "utf8"));
+  assert.deepEqual(m.effects, ["external.send"], "the only cell allowed to speak to the outside world here");
+  assert.deepEqual(m.health!.env, ["TELEGRAM_BOT_TOKEN"], "the name, never the value");
+  assert.ok(!m.needs.includes("model"), "born terminally differentiated");
+  const cfg = JSON.parse(readFileSync(join(CELL_ROOT, "config.json"), "utf8")) as { enabled: boolean };
+  assert.equal(cfg.enabled, false, "no token on a dev box — the target switches it on");
+});
+
+test("a tick becomes one envelope per actionable message, keyed by Telegram's own update_id", async () => {
+  const f = fixture();
+  const tg = await mockTelegram([UPDATE(101, "sdelaj speku po PROJ-1"), UPDATE(102), UPDATE(103, "  ")]);
+  process.env.TELEGRAM_BOT_TOKEN = "test-token";
+  const cell = await f.open();
+  const receipt = await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "tick:1" });
+
+  assert.equal(receipt.status, "ok", receipt.error ?? "");
+  assert.equal(receipt.emitted.length, 1, "one text message; a sticker and a blank are not messages");
+  assert.deepEqual(receipt.emitted[0]!.delivered, ["task-intake"]);
+  assert.equal(f.medium.delivery.isDuplicate("task-intake", "tg:101"), true);
+
+  // the cursor moved past everything the batch contained, including what was skipped: a sticker asked
+  // about twice is a sticker asked about forever
+  const cursor = JSON.parse(readFileSync(join(f.root, "out", "cells", "telegram-gateway", "cursor.json"), "utf8")) as { offset: number };
+  assert.equal(cursor.offset, 104);
+
+  tg.close();
+  f.cleanup();
+});
+
+test("two overlapping polls deliver one message — the wire refuses the second", async () => {
+  const f = fixture();
+  const tg = await mockTelegram([UPDATE(200, "hello")]);
+  process.env.TELEGRAM_BOT_TOKEN = "test-token";
+  const cell = await f.open();
+  await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "tick:a" });
+  const second = await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "tick:b" });
+
+  assert.equal(second.status, "ok");
+  assert.deepEqual(second.emitted[0]!.delivered, [], "the same update_id is the same message");
+  assert.deepEqual(second.emitted[0]!.deduped, ["task-intake"]);
+  tg.close();
+  f.cleanup();
+});
+
+test("a reply envelope becomes a sendMessage, and that is the cell's one effect", async () => {
+  const f = fixture();
+  const tg = await mockTelegram([]);
+  process.env.TELEGRAM_BOT_TOKEN = "test-token";
+  const cell = await f.open();
+  const receipt = await cell.invoke({ chat_id: 777, text: "Принято: PROJ-1 в очереди." }, { type: "task.comms.telegram_reply_requested", idempotencyKey: "reply:tg:500" });
+
+  assert.equal(receipt.status, "ok", receipt.error ?? "");
+  assert.deepEqual(tg.sent, [{ chat_id: 777, text: "Принято: PROJ-1 в очереди." }]);
+  assert.equal(receipt.emitted.length, 0, "the message left the organism — there is nothing downstream to tell");
+  tg.close();
+  f.cleanup();
+});
+
+test("a reply with nothing to say goes to a person instead of the API", async () => {
+  const f = fixture();
+  const tg = await mockTelegram([]);
+  process.env.TELEGRAM_BOT_TOKEN = "test-token";
+  const cell = await f.open();
+  const receipt = await cell.invoke({ chat_id: 777, text: "   " }, { type: "task.comms.telegram_reply_requested", idempotencyKey: "reply:empty" });
+  assert.equal(receipt.status, "needs_human");
+  assert.deepEqual(tg.sent, []);
+  tg.close();
+  f.cleanup();
+});
+
+test("without a grant this cartridge does not start at all", async () => {
+  const f = fixture();
+  process.env.TELEGRAM_BOT_TOKEN = "test-token";
+  await assert.rejects(
+    () => Cell.open({ cellRoot: CELL_ROOT, orgRoot: ORG_ROOT, instanceRoot: f.root, medium: f.medium, registry: REGISTRY, grants: [] }),
+    /does not grant external\.send/,
+  );
+  f.cleanup();
+});
+
+test("without a token it asks a person rather than calling the API with an empty one", async () => {
+  const f = fixture();
+  const tg = await mockTelegram([UPDATE(300, "hi")]);
+  delete process.env.TELEGRAM_BOT_TOKEN;
+  const cell = await f.open();
+  const receipt = await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "tick:no-token" });
+  assert.equal(receipt.status, "needs_human");
+  assert.match(receipt.error!, /TELEGRAM_BOT_TOKEN/);
+  tg.close();
+  f.cleanup();
+});
+
+test("normalize: a sticker, a join and a blank are not messages", () => {
+  assert.match((normalize(UPDATE(1)) as { skip: string }).skip, /no actionable text/);
+  assert.match((normalize(UPDATE(2, "   ")) as { skip: string }).skip, /no actionable text/);
+  assert.deepEqual(normalize(UPDATE(3, " hello ")), { update_id: 3, chat_id: 777, message_id: 30, text: "hello", from: "romans", ts: 1 });
+});

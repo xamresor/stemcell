@@ -1,0 +1,9 @@
+{
+  "name": "@stem-cell/cell-page",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "One cell on one page: its steps, scripts and prompt, its config with secrets redacted, its run records and journal — drawn from layer 2's cell observation, zero LLM.",
+  "scripts": { "test": "tsx --test test/*.test.mjs" },
+  "dependencies": { "@stem-cell/cell": "*" }
+}

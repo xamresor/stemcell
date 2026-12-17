@@ -1,0 +1,4 @@
+{
+  "_comment": "Switched OFF in the shipped cartridge since 2026-09-10 (the owner: «office пока что везде спрячь»): the office is a показ for a demo, not a tool for an owner, and a page nobody asked for is noise in an overview. A deployment that wants it sets enabled=true in out/config/cells/office.json. Where the page's own links point. The port is in the manifest, beside the ui tab that must agree with it. Cross-page links are relative (/cell/<name>/) — the organism has one door, so no page carries a host or a port.",
+  "enabled": false
+}

@@ -1,0 +1,12 @@
+{
+  "_comment": "What the whole instance shares. The one place effect grants may be written — a cell's own config.json cannot grant itself anything, because the thing being granted does not hold the pen (invariant 10).",
+  "effects_allow": [],
+  "budget_usd_per_day": 5,
+  "timezone": "Europe/Riga",
+  "policy": {
+    "_comment": "Thresholds layer 2 is TOLD rather than knows. Each of these was a hard-coded number inside an engine module until 2026-08-02, which made it a business decision the engine had taken on its own. The shipped defaults are DEFAULT_POLICY in cell/src/config.ts; this file is where the organism disagrees, and out/config/organism.json is where a target disagrees with this.",
+    "inboxWindowDays": 90,
+    "confirmAfter": 2,
+    "codability": { "window": 10, "minRuns": 3, "stableAt": 1 }
+  }
+}

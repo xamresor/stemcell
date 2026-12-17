@@ -1,0 +1,45 @@
+# cell-page — one cell, on one page: what it is made of, what it has done, what it is waiting for. Zero LLM.
+#
+# WHY. The overview counts; it does not explain. The owner's question (2026-09-10) was: «when I open a cell
+# I want to see its run log, its history, and what it consists of — its skills, its scripts, the agent's
+# prompt». All of that already exists on disk — the manifest, the four config layers, the run records the
+# engine writes, the journal — but nothing drew it in one place.
+#
+# A STOREFRONT (LAYERS R8). The `cell` observation (layer 2) reads the manifest, merges the config with
+# secrets redacted BY KEY before anything is shown, parses the run records and the journal; `draw` only
+# draws. The page holds no state of its own and never opens another cell's files — layer 2 does the reading,
+# the same way every projection reads the one journal.
+#
+# WHICH CELL is the query: `/cell/cell-page/?cell=<name>`. No [ui] tab, on purpose — a page that needs a
+# parameter is not a tab, it is a destination, and the overview links every row here.
+
+name = "cell-page"
+domain = "ops"
+workflow = "cell-anatomy"
+cell_contract_version = 1
+cell_version = "0.1.0"
+consumes = []
+produces = []
+
+concurrency = 1
+queue_limit = 20
+max_runs_per_hour = 600
+needs = ["delivery", "journal", "clock"]
+effects = []
+
+[serve]
+snapshot = false
+routes = [
+  # no max_age: a question with a parameter is a new question, and the door already treats it as one
+  { path = "/", kind = "render", file = "cell.html" },
+]
+
+[[steps]]
+name = "look"
+executor = "observe"
+view = "cell"
+
+[[steps]]
+name = "draw"
+executor = "code"
+module = "steps/draw.mjs"

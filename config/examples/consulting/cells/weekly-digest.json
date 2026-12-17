@@ -1,0 +1,8 @@
+{
+  "dataDir": "/srv/book",
+  "stages": ["Enquiry", "Call", "Proposal", "Agreed", "Delivered"],
+  "windowDays": 7,
+  "quietDays": 90,
+  "ownerChatId": 0,
+  "ownerEmail": "owner@example.org"
+}

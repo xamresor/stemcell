@@ -1,0 +1,6 @@
+{
+  "_comment": "Where the prebuilt graph lives on THIS machine, and how long a question may run. Same graphPath as code-graph: they read one file, they do not share a cell. A target that keeps it elsewhere says so in out/config/cells/code-graph-query.json, and health refuses the release if it is not there.",
+  "enabled": true,
+  "graphPath": "/srv/knowledge-index/graphify-out/graph.json",
+  "queryTimeoutMs": 15000
+}

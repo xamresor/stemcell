@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://stemcell.local/contracts/envelope.schema.json",
+  "title": "A2A+ envelope",
+  "description": "The organism's one message shape. It IS an A2A Task (spec v1.0, a2a-protocol.org) — not a projection of one — plus a namespaced extension carrying what A2A has no slot for: the routing type, the payload, the idempotency key, and the contract version that lets an old row survive a change to somebody else's spec. A2A's SHAPE is adopted; A2A's addressing is not (docs/LAYERS.md R3).",
+  "type": "object",
+  "required": ["id", "contextId", "status", "metadata"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "contextId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A2A's conversation id. Ours is the trace: every envelope descended from one cause shares it."
+    },
+    "status": {
+      "type": "object",
+      "required": ["state"],
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "enum": [
+            "TASK_STATE_SUBMITTED",
+            "TASK_STATE_WORKING",
+            "TASK_STATE_COMPLETED",
+            "TASK_STATE_FAILED",
+            "TASK_STATE_INPUT_REQUIRED",
+            "TASK_STATE_CANCELED",
+            "TASK_STATE_REJECTED",
+            "TASK_STATE_AUTH_REQUIRED"
+          ]
+        },
+        "timestamp": { "type": "string" }
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "description": "Evidence and the result. Evidence is what makes an outcome decidable: a reference to something on disk that either exists or does not.",
+      "items": {
+        "type": "object",
+        "required": ["artifactId", "parts"],
+        "additionalProperties": false,
+        "properties": {
+          "artifactId": { "type": "string", "minLength": 1 },
+          "name": { "type": "string" },
+          "parts": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "text": { "type": "string" },
+                "url": { "type": "string" },
+                "data": {},
+                "filename": { "type": "string" },
+                "mediaType": { "type": "string" },
+                "metadata": { "type": "object" }
+              }
+            }
+          },
+          "metadata": { "type": "object" }
+        }
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "required": [
+        "stemcell.contract_version",
+        "stemcell.type",
+        "stemcell.payload",
+        "stemcell.source",
+        "stemcell.idempotency_key"
+      ],
+      "properties": {
+        "stemcell.contract_version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "OUR version, not theirs. Pinned per envelope so a stored row still reads after A2A changes."
+        },
+        "stemcell.type": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_.-]*$",
+          "description": "The routing type. Delivery is decided by produces[] ∩ consumes[] over this, and by nothing else — no envelope ever names a recipient."
+        },
+        "stemcell.payload": { "type": "object" },
+        "stemcell.source": { "type": "string", "minLength": 1 },
+        "stemcell.idempotency_key": { "type": "string", "minLength": 1 },
+        "stemcell.result": { "type": "object" }
+      }
+    }
+  }
+}

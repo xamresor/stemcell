@@ -1,0 +1,8 @@
+{
+  "_comment": "model: '' = the deployment's default. dueHours: how long a proposal waits in the inbox before it is overdue. maxProposals: more than this from one audit is a sign the text or the model went wide; the rest is counted, not asked. runsPerCell: how many recent run records to count per cell.",
+  "enabled": true,
+  "model": "",
+  "dueHours": 168,
+  "maxProposals": 12,
+  "runsPerCell": 50
+}

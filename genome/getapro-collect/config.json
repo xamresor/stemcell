@@ -1,0 +1,13 @@
+{
+  "_comment": "categories: GetaPro listing slugs under /job/index/ — 13 is «Internets un IT pakalpojumi», 16 «Dizains, māksla, reklāma» (sites and design, measured 2026-10-28). A deployment may narrow or widen the list. origin: the site. readPages: read each new job's own page for the full text (the card is clipped); maxPagesPerRun caps it. minIntervalMs: politeness gap between two requests. fixtureDir: when set, pages are read from disk (`listing-<slug>.html`, `job-<id>.html`) — how this cell is tested. seenPath/seenKeep: the dedupe store, this cell's own.",
+  "enabled": true,
+  "origin": "https://getapro.lv",
+  "categories": ["13-internets-un-it-pakalpojumi", "16-dizains-maksla-reklama"],
+  "readPages": true,
+  "maxPagesPerRun": 25,
+  "minIntervalMs": 1500,
+  "fixtureDir": "",
+  "userAgent": "stem-cell/leads (+contact: the machine owner)",
+  "seenPath": "seen.json",
+  "seenKeep": 4000
+}

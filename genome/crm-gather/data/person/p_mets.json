@@ -1,0 +1,32 @@
+{
+  "id": "p_mets",
+  "first_name": "Priit",
+  "last_name": "Mets",
+  "emails": [
+    "priit.mets@example.com"
+  ],
+  "phones": [
+    "+371 2xxxxxxx"
+  ],
+  "linkedin_url": "linkedin.com/in/priitmets",
+  "location_city": "Riga",
+  "country": "LV",
+  "current_title": "Chief Operating Officer",
+  "current_company_id": "co_nordfin",
+  "seniority": "C-level",
+  "skills": [],
+  "status": "active",
+  "tags": [],
+  "gdpr": {
+    "legal_basis": "legitimate_interest",
+    "legal_basis_purpose": "active search",
+    "outcome_status": "active",
+    "last_contact_date": "2026-07-22",
+    "delete_after": "2028-07-01",
+    "source_of_data": "linkedin"
+  },
+  "created": "2026-06-02T19:43:02.832Z",
+  "updated": "2026-07-26T19:43:02.832Z",
+  "functional_area": "Operations",
+  "rating": 3
+}

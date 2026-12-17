@@ -1,0 +1,7 @@
+{
+  "_comment": "model: the medium's model name for atomise ('' = the deployment's default; Codex takes none). minRows: fewer valid rows than this from a non-trivial text is a failure worth a person. maxTextChars: a description longer than this is refused with the count.",
+  "enabled": true,
+  "model": "",
+  "minRows": 1,
+  "maxTextChars": 20000
+}

@@ -1,0 +1,92 @@
+{
+  "_comment": "When each occasion happens. A cell declares WHAT it wants to be told (an occasion type in its consumes[]); this file says how often, because a cadence is a fact about this machine and not about a cartridge. Run `stem-cell due` from cron or a systemd timer once a minute — every emission is keyed by its time bucket, so being called more often than necessary costs nothing and missing a turn is what actually hurts.",
+  "entries": [
+    {
+      "emit": "task.ops.sweep_due",
+      "every": "hour",
+      "why": "the nurse looks the organism over"
+    },
+    {
+      "emit": "task.ops.retention_due",
+      "every": "day",
+      "atHour": 3,
+      "why": "forget settled spool history — quiet hours, and it is never urgent"
+    },
+    {
+      "emit": "task.comms.poll_due",
+      "every": "minute",
+      "why": "a chat message should not wait an hour to be read"
+    },
+    {
+      "emit": "task.brief.due",
+      "every": "day",
+      "atHour": 6,
+      "why": "the morning brief, before the morning"
+    },
+    {
+      "emit": "task.crm.refresh_due",
+      "every": "hour",
+      "why": "re-read the картотека once, so nobody's page reload has to (the cut of 2026-08-02)"
+    },
+    {
+      "emit": "task.leads.scan_due",
+      "every": "hour",
+      "why": "the ss.lv IT feeds, once an hour — the feed's own ttl is 5 minutes, so this is a guest's pace, not a limit"
+    },
+    {
+      "emit": "task.crm.review_due",
+      "every": "day",
+      "atHour": 8,
+      "why": "the tracker's morning list — what is overdue, stalled or gone quiet — before the owner's day starts"
+    },
+    {
+      "emit": "task.crm.week_due",
+      "every": "week",
+      "atHour": 7,
+      "why": "the weekly digest of the contact book; one message, once, with the numbers computed by code"
+    },
+    {
+      "emit": "task.comms.mail_poll_due",
+      "every": "hour",
+      "why": "the owner's mailbox, once an hour — a note by e-mail is not a chat, and an hour is a consultant's pace"
+    },
+    {
+      "emit": "task.leads.getapro_scan_due",
+      "every": "five",
+      "fromHour": 8,
+      "toHour": 18,
+      "tz": "Europe/Riga",
+      "why": "GetaPro in working hours, every 5 minutes — bidders answer in the first hour, so the first to see it wins (the owner, 2026-11-03)"
+    },
+    {
+      "emit": "task.leads.getapro_scan_due",
+      "every": "quarter",
+      "fromHour": 18,
+      "toHour": 23,
+      "tz": "Europe/Riga",
+      "why": "GetaPro in the evening, every 15 minutes"
+    },
+    {
+      "emit": "task.leads.getapro_scan_due",
+      "every": "quarter",
+      "fromHour": 7,
+      "toHour": 8,
+      "tz": "Europe/Riga",
+      "why": "GetaPro in the early morning, every 15 minutes"
+    },
+    {
+      "emit": "task.leads.getapro_scan_due",
+      "every": "half",
+      "fromHour": 23,
+      "toHour": 7,
+      "tz": "Europe/Riga",
+      "why": "GetaPro at night, every 30 minutes — nobody bids at 3 a.m., but a night order is still seen before morning"
+    },
+    {
+      "emit": "task.sw.analyze_due",
+      "every": "day",
+      "atHour": 7,
+      "why": "the net under the event: the API announces new mail (task.sw.mail_arrived), and a notice lost on a quiet day is picked up before the service team starts"
+    }
+  ]
+}

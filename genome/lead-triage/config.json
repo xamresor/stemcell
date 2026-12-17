@@ -1,0 +1,8 @@
+{
+  "_comment": "No person, no market, no rule of thumb from anybody's life: `floorEurPerHour` is 0 here, which means 'this deployment has not said', and the prompt then judges fit without inventing a price bar. The machine's own out/config/cells/lead-triage.json is where a floor is stated by whoever it belongs to. alreadyAnswered: ids this machine has already written to by hand — the cartridge ships an empty list, because who was contacted is a fact about a person's week, not about a cartridge.",
+  "enabled": true,
+  "floorEurPerHour": 0,
+  "alreadyAnswered": [],
+  "maxListingsPerRun": 12,
+  "bodyChars": 900
+}

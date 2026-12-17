@@ -1,0 +1,122 @@
+// step "desk" — the owner's desk in Telegram: what is waiting goes out, what the owner presses comes back.
+//
+// Four inlets, one job. Which one this run is about is the envelope's type (given by layer 2, never guessed):
+//   task.human.decision_requested  → a GetaPro letter becomes an offer with /send and /drop; anything else is shown
+//   task.comms.telegram_message    → the owner's command; any other chat is ignored on the record
+//   task.leads.collected           → counted, so «статус» can say when new jobs last appeared
+//   task.leads.bid_sent            → the outcome of a send, told to the owner
+// The store is this cell's own file; nothing here reads another cell's out/.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { StepContext, StepResult } from "@stem-cell/cell";
+import { HELP, commandOf, costOf, dayOf, emptyStore, offerText, priceText, statusText, type Store } from "./desk.js";
+
+interface Config { ownerChatId?: number; timeZone?: string }
+
+type Emit = { type: string; payload: Record<string, unknown>; idempotency_key: string };
+
+export function storeFile(ctx: StepContext): string {
+  return join(ctx.paths.cellOut, "desk.json");
+}
+
+export function desk(ctx: StepContext, store: Store, nowIso: string): { emit: Emit[]; note: string } {
+  const cfg = ctx.config as Config;
+  const owner = Number(cfg.ownerChatId);
+  const tz = cfg.timeZone ?? "Europe/Riga";
+  const input = ctx.input;
+  const say = (text: string, key: string): Emit => ({ type: "task.comms.telegram_reply_requested", payload: { chat_id: owner, text }, idempotency_key: `desk:${key}` });
+
+  switch (ctx.type) {
+    case "task.leads.collected": {
+      const fresh = Array.isArray(input["fresh"]) ? (input["fresh"] as unknown[]).length : 0;
+      if (fresh > 0) {
+        const day = dayOf(nowIso, tz);
+        store.found.byDay = { [day]: (store.found.byDay[day] ?? 0) + fresh };
+        store.found.lastAt = nowIso;
+      }
+      return { emit: [], note: `counted ${fresh} new job(s) from ${String(input["source"] ?? "?")}` };
+    }
+
+    case "task.human.decision_requested": {
+      const subject = (input["subject"] ?? {}) as { listing?: string; url?: string };
+      const url = String(subject.url ?? "");
+      const isGetapro = input["askedBy"] === "lead-letter" && (input["source"] === "getapro" || url.includes("getapro.lv"));
+      if (!isGetapro || typeof input["letter"] !== "string" || !subject.listing) {
+        const text = `✋ ${String(input["title"] ?? "нужно решение")}\n${String(input["detail"] ?? "").slice(0, 3000)}\n\n(это решается в консоли, не здесь)`;
+        return { emit: [say(text, `ask:${String(input["id"] ?? nowIso)}`)], note: "shown, not actionable here" };
+      }
+      const id = String(subject.listing);
+      const detail = String(input["detail"] ?? "");
+      // The price comes from lead-letter's offer (market minus the undercut, 2026-11-03); a letter from an older
+      // release has none, and then the first sum in its text is the old fallback.
+      const offer = (input["offer"] ?? null) as { cost?: number; costTo?: number; basis?: string; marketFrom?: number; marketTo?: number; undercut?: number } | null;
+      const offered = offer && Number.isInteger(offer.cost) ? offer : null;
+      const p = {
+        id,
+        title: String(input["title"] ?? id).replace(/^Отклик на «(.*)»$/, "$1"),
+        url,
+        why: /почему подошло: (.*)/.exec(detail)?.[1] ?? "",
+        letter: String(input["letter"]),
+        cost: offered ? Number(offered.cost) : costOf(String(input["letter"])),
+        ...(offered && Number.isInteger(offered.costTo) && offered.costTo !== offered.cost ? { costTo: Number(offered.costTo) } : {}),
+        ...(offered?.basis ? { basis: `рынок ${offered.marketFrom}–${offered.marketTo} € минус ${Math.round((offered.undercut ?? 0.1) * 100)}% · ${offered.basis}` } : {}),
+        askedAt: nowIso,
+        state: "waiting" as const,
+      };
+      store.pending[id] = p;
+      return { emit: [say(offerText(p), `offer:${id}`)], note: `offered ${id}` };
+    }
+
+    case "task.leads.bid_sent": {
+      const id = String(input["jobId"] ?? "");
+      const p = store.pending[id];
+      const title = String(input["title"] || p?.title || id);
+      if (input["ok"] === true) {
+        delete store.pending[id];
+        const row = { id, title, cost: Number(input["cost"]), ...(input["costTo"] ? { costTo: Number(input["costTo"]) } : {}), at: nowIso, ...(input["position"] ? { position: Number(input["position"]), total: Number(input["total"]) } : {}) };
+        store.sent = [row, ...store.sent].slice(0, 200);
+        const where = row.position ? `, ${row.position}-й из ${row.total}` : "";
+        return { emit: [say(`✅ Отправила отклик на «${title}» — ${priceText(row.cost, row.costTo)}${where}\n${String(input["url"] ?? "")}`, `sent:${id}`)], note: `sent ${id}` };
+      }
+      if (p) p.state = "waiting";
+      return { emit: [say(`❌ Отклик на «${title}» не ушёл: ${String(input["why"] ?? "без причины")}`, `failed:${id}:${nowIso}`)], note: `failed ${id}` };
+    }
+
+    case "task.comms.telegram_message": {
+      if (Number(input["chat_id"]) !== owner) return { emit: [], note: `ignored a message from chat ${String(input["chat_id"])} — not the owner` };
+      const key = `msg:${String(input["update_id"] ?? nowIso)}`;
+      const cmd = commandOf(String(input["text"] ?? ""));
+      if (cmd.kind === "status") return { emit: [say(statusText(store, nowIso, tz), key)], note: "status" };
+      if (cmd.kind === "help") return { emit: [say(HELP, key)], note: "help" };
+      const p = store.pending[cmd.id];
+      if (!p) return { emit: [say(`Заказа ${cmd.id} среди ждущих нет — может, уже отправлен или пропущен. «статус» покажет, что ждёт.`, key)], note: `unknown ${cmd.id}` };
+      if (cmd.kind === "drop") {
+        delete store.pending[cmd.id];
+        store.dropped = [cmd.id, ...store.dropped].slice(0, 500);
+        return { emit: [say(`Пропустила «${p.title}».`, key)], note: `dropped ${cmd.id}` };
+      }
+      const cost = cmd.cost ?? p.cost;
+      // the owner's own number replaces the offer whole: «/send_1_900» is one price, not the low end of the old range
+      const costTo = cmd.cost !== undefined ? cmd.costTo : p.costTo;
+      if (cost === null) return { emit: [say(`В письме нет цены — пришли /send_${p.id}_<цена>, например /send_${p.id}_200.`, key)], note: `no price for ${p.id}` };
+      if (p.state === "sending") return { emit: [say(`«${p.title}» уже отправляется, жду ответа GetaPro.`, key)], note: `already sending ${p.id}` };
+      p.state = "sending";
+      return {
+        emit: [{ type: "task.leads.bid_send_requested", payload: { jobId: p.id, cost, ...(costTo !== undefined ? { costTo } : {}), message: p.letter, title: p.title, url: p.url }, idempotency_key: `send:${p.id}:${cost}:${costTo ?? ""}` }],
+        note: `send ${p.id} for ${priceText(cost, costTo)}`,
+      };
+    }
+  }
+  return { emit: [], note: `nothing to do with ${ctx.type}` };
+}
+
+export default async function deskStep(ctx: StepContext): Promise<StepResult> {
+  const owner = Number((ctx.config as Config).ownerChatId);
+  if (!Number.isFinite(owner) || owner === 0) return { needsHuman: "config.ownerChatId is not set — the desk does not know whose chat it is" };
+  const file = storeFile(ctx);
+  const store = existsSync(file) ? { ...emptyStore(), ...(JSON.parse(readFileSync(file, "utf8")) as Store) } : emptyStore();
+  const { emit, note } = desk(ctx, store, new Date().toISOString());
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify(store, null, 1));
+  return { output: { emit, note }, evidence: [file] };
+}

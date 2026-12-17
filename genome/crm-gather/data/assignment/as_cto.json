@@ -1,0 +1,21 @@
+{
+  "id": "as_cto",
+  "ref": "NF-CTO-02",
+  "role_title": "Chief Technology Officer",
+  "client_company_id": "co_nordfin",
+  "client_contact_ids": [
+    "c_nordfin"
+  ],
+  "engagement_type": "retained",
+  "fee": 52000,
+  "fee_currency": "EUR",
+  "probability": 55,
+  "status": "open",
+  "spec": "Core banking modernisation, cloud",
+  "target_company_ids": [
+    "co_amber",
+    "co_balticgrid"
+  ],
+  "headcount": 1,
+  "opened": "2026-07-10"
+}

@@ -1,0 +1,13 @@
+{
+  "name": "@stem-cell/doc-search",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "The librarian: a search console over the knowledge-index qmd collection. Zero LLM — the index does the retrieval.",
+  "scripts": {
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@stem-cell/cell": "*"
+  }
+}

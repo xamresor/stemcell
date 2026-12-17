@@ -1,0 +1,34 @@
+{
+  "id": "p_petrov",
+  "first_name": "Maksim",
+  "last_name": "Petrov",
+  "emails": [
+    "maksim.petrov@example.com"
+  ],
+  "phones": [
+    "+371 2xxxxxxx"
+  ],
+  "linkedin_url": "linkedin.com/in/maksimpetrov",
+  "location_city": "Riga",
+  "country": "LV",
+  "current_title": "VP Engineering",
+  "current_company_id": "co_greengrid",
+  "seniority": "C-level",
+  "skills": [],
+  "status": "active",
+  "tags": [
+    "cto-track"
+  ],
+  "gdpr": {
+    "legal_basis": "legitimate_interest",
+    "legal_basis_purpose": "active search",
+    "outcome_status": "active",
+    "last_contact_date": "2026-07-22",
+    "delete_after": "2028-07-01",
+    "source_of_data": "linkedin"
+  },
+  "created": "2026-06-02T19:43:02.832Z",
+  "updated": "2026-07-26T19:43:02.832Z",
+  "functional_area": "Technology",
+  "rating": 5
+}

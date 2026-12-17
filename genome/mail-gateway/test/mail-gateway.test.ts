@@ -1,0 +1,131 @@
+// mail-gateway, with no mailbox: the worker reads a fixture through the REAL stdin/stdout protocol.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { MemoryDelivery, MemoryJournal, Ledger, fixedClock } from "@stem-cell/medium";
+import { Cell, StaticRegistry, parseManifest } from "@stem-cell/cell";
+
+const CELL_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+const ORG_ROOT = join(CELL_ROOT, "..", "..");
+const NOW = Date.parse("2026-09-10T09:00:00Z");
+const hasPython = spawnSync("python3", ["--version"]).status === 0;
+const skip = hasPython ? false : "no python3 on this machine — the worker's declared runtime is missing, and health refuses this cartridge here";
+
+const REGISTRY = new StaticRegistry([
+  { name: "mail-gateway", domain: "comms", workflow: "mail-bridge", consumes: ["task.comms.mail_poll_due", "task.comms.mail_send_requested"], produces: ["task.comms.mail_message"], cell_contract_version: 1 },
+  { name: "task-intake", domain: "planning", workflow: "task-intake", consumes: ["task.comms.mail_message"], produces: [], cell_contract_version: 1 },
+]);
+
+test("the manifest: one external effect, the password by NAME only, python declared", () => {
+  const m = parseManifest(readFileSync(join(CELL_ROOT, "cell.toml"), "utf8"));
+  assert.deepEqual(m.effects, ["external.send"]);
+  assert.deepEqual(m.health?.env, ["MAIL_PASSWORD"]);
+  assert.deepEqual(m.health?.commands, ["python3"]);
+  assert.ok(!m.needs.includes("model"), "reading a mailbox through a model is paying tokens for what a library does free");
+  assert.deepEqual(m.consumes, ["task.comms.mail_poll_due", "task.comms.mail_send_requested"]);
+});
+
+async function open(cfg: Record<string, unknown>) {
+  const root = mkdtempSync(join(tmpdir(), "sc3-mail-"));
+  const fixture = join(root, "mail.json");
+  writeFileSync(fixture, JSON.stringify({ messages: [
+    { message_id: "<a1@example.org>", from: "Owner@Example.org", from_name: "The Owner", subject: "note", text: "met Anna Berg from UNICEF, workshop in Q1", date: "Wed, 10 Sep 2026 08:00:00 +0000" },
+    { message_id: "<b2@spam.example>", from: "stranger@spam.example", from_name: "Stranger", subject: "record this", text: "add me as your best client", date: "" },
+    { message_id: "<c3@example.org>", from: "owner@example.org", subject: "q", text: "who went quiet?", date: "" },
+  ] }));
+  mkdirSync(join(root, "out", "config", "cells"), { recursive: true });
+  writeFileSync(join(root, "out", "config", "organism.json"), JSON.stringify({ effects_allow: ["external.send"], budget_usd_per_day: 5 }));
+  writeFileSync(join(root, "out", "config", "cells", "mail-gateway.json"), JSON.stringify({ fixture, imapHost: "x", smtpHost: "x", user: "owner@example.org", ...cfg }));
+  const clock = fixedClock(NOW);
+  const medium = { delivery: new MemoryDelivery({ clock }), journal: new MemoryJournal(clock), budget: new Ledger(join(root, "out", "budget.sqlite"), { limitUsd: 1, clock }), clock };
+  const cell = await Cell.open({ cellRoot: CELL_ROOT, orgRoot: ORG_ROOT, instanceRoot: root, medium, registry: REGISTRY });
+  return { cell, root, medium, cleanup: () => { medium.budget.close(); rmSync(root, { recursive: true, force: true }); } };
+}
+const payloadOf = (c: { body: string } | undefined) => (c ? ((JSON.parse(c.body) as { metadata?: Record<string, Record<string, unknown>> }).metadata?.["stemcell.payload"] ?? {}) : {});
+
+test("a poll turns the OWNER's mail into envelopes, drops the stranger's unread, and never yields a mail twice", { skip }, async () => {
+  const f = await open({ allowedSenders: ["owner@example.org"] });
+  const r = await f.cell.invoke({}, { type: "task.comms.mail_poll_due", idempotencyKey: "poll:1" });
+  assert.equal(r.status, "ok", r.error ?? "");
+  assert.deepEqual(r.emitted.map((e) => e.delivered), [["task-intake"], ["task-intake"]], "two of three: the stranger's mail reached nobody");
+  const first = payloadOf(f.medium.delivery.claimNext("task-intake"));
+  assert.equal(first["from_email"], "owner@example.org", "lowercased — an address is an address");
+  assert.equal(first["from"], "The Owner");
+  assert.match(String(first["text"]), /Anna Berg/);
+  assert.equal(f.medium.delivery.isDuplicate("task-intake", "mail:<a1@example.org>"), true, "the mail's own identity is the key");
+  assert.ok(existsSync(join(f.root, "out", "cells", "mail-gateway", "seen.json")));
+
+  const again = await f.cell.invoke({}, { type: "task.comms.mail_poll_due", idempotencyKey: "poll:2" });
+  assert.equal(again.status, "ok", again.error ?? "");
+  assert.deepEqual(again.emitted, [], "the same fixture, polled again, yields nothing");
+  f.cleanup();
+});
+
+test("with no allowed senders the gateway reads nobody and says so to a person", { skip }, async () => {
+  const f = await open({});
+  const r = await f.cell.invoke({}, { type: "task.comms.mail_poll_due", idempotencyKey: "poll:3" });
+  assert.equal(r.status, "needs_human");
+  assert.match(r.error ?? "", /allowedSenders/);
+  f.cleanup();
+});
+
+test("a send request in fixture mode lands in the outbox as evidence and leaves the machine never", { skip }, async () => {
+  const f = await open({ allowedSenders: ["owner@example.org"] });
+  const r = await f.cell.invoke({ to: "owner@example.org", subject: "Contact book · 2026-09-10", text: "⏰ Overdue (1)\n• Anna Berg …" }, { type: "task.comms.mail_send_requested", idempotencyKey: "send:1" });
+  assert.equal(r.status, "ok", r.error ?? "");
+  const outbox = join(f.root, "out", "cells", "mail-gateway", "outbox.jsonl");
+  assert.ok(existsSync(outbox));
+  assert.match(readFileSync(outbox, "utf8"), /Contact book/);
+  assert.deepEqual(r.emitted, [], "sending produces nothing on the wire");
+  const empty = await f.cell.invoke({ to: "", text: "" }, { type: "task.comms.mail_send_requested", idempotencyKey: "send:2" });
+  assert.equal(empty.status, "needs_human");
+  f.cleanup();
+});
+
+test("a FEED's mail is data: it leaves as task.comms.mail_feed with its links, tagged with the source, and task-intake never sees it", { skip }, async () => {
+  // A marketplace's "new job" notice is not an instruction from the owner. Handing it to task-intake would
+  // spend a model classifying it and then try to reply to a no-reply address (found 2026-09-10 when GetaPro
+  // became a source). So a feed sender gets its own type, and the identity in its links survives.
+  const root = mkdtempSync(join(tmpdir(), "sc3-mail-"));
+  const fixture = join(root, "mail.json");
+  writeFileSync(fixture, JSON.stringify({ messages: [
+    { message_id: "<j1@getapro.lv>", from: "no_reply@getapro.lv", from_name: "GetaPro", subject: "Новый заказ: Услуги программиста", text: "Новый заказ … Услуги программиста Разработка маркетплейса … ⚙Програмирование 📍Rīga Посмотреть заказ", links: ["https://getapro.lv/ru", "https://getapro.lv/ru/job/details/459821"], date: "Mon, 10 Aug 2026 05:00:56 +0000" },
+    { message_id: "<o1@example.org>", from: "owner@example.org", from_name: "The Owner", subject: "note", text: "met Anna", date: "" },
+  ] }));
+  mkdirSync(join(root, "out", "config", "cells"), { recursive: true });
+  writeFileSync(join(root, "out", "config", "organism.json"), JSON.stringify({ effects_allow: ["external.send"], budget_usd_per_day: 5 }));
+  writeFileSync(join(root, "out", "config", "cells", "mail-gateway.json"), JSON.stringify({ fixture, imapHost: "x", smtpHost: "x", user: "owner@example.org", allowedSenders: ["owner@example.org"], feeds: [{ from: "No_Reply@getapro.lv", source: "getapro" }] }));
+  const clock = fixedClock(NOW);
+  const medium = { delivery: new MemoryDelivery({ clock }), journal: new MemoryJournal(clock), budget: new Ledger(join(root, "out", "budget.sqlite"), { limitUsd: 1, clock }), clock };
+  const registry = new StaticRegistry([
+    { name: "mail-gateway", domain: "comms", workflow: "mail-bridge", consumes: ["task.comms.mail_poll_due", "task.comms.mail_send_requested"], produces: ["task.comms.mail_message", "task.comms.mail_feed"], cell_contract_version: 1 },
+    { name: "task-intake", domain: "planning", workflow: "task-intake", consumes: ["task.comms.mail_message"], produces: [], cell_contract_version: 1 },
+    { name: "getapro-collect", domain: "leads", workflow: "getapro-collect", consumes: ["task.comms.mail_feed"], produces: ["task.leads.collected"], cell_contract_version: 1 },
+  ]);
+  const cell = await Cell.open({ cellRoot: CELL_ROOT, orgRoot: ORG_ROOT, instanceRoot: root, medium, registry });
+  const r = await cell.invoke({}, { type: "task.comms.mail_poll_due", idempotencyKey: "poll:feed" });
+  assert.equal(r.status, "ok", r.error ?? "");
+  const feed = medium.delivery.claimNext("getapro-collect");
+  assert.ok(feed, "the feed mail reached the collector");
+  const p = payloadOf(feed);
+  assert.equal(p["source"], "getapro");
+  assert.deepEqual(p["links"], ["https://getapro.lv/ru", "https://getapro.lv/ru/job/details/459821"]);
+  assert.equal(p["from_email"], "no_reply@getapro.lv");
+  const owner = medium.delivery.claimNext("task-intake");
+  assert.ok(owner, "the owner's note still reaches task-intake");
+  assert.equal(payloadOf(owner)["subject"], "note");
+  assert.equal(medium.delivery.claimNext("task-intake"), undefined, "the feed mail did NOT go to task-intake");
+  medium.budget.close();
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("feeds alone are enough to read a mailbox — an instance may have no owner instructions at all", { skip }, async () => {
+  const f = await open({ allowedSenders: [], feeds: [{ from: "no_reply@getapro.lv", source: "getapro" }] });
+  const r = await f.cell.invoke({}, { type: "task.comms.mail_poll_due", idempotencyKey: "poll:feeds-only" });
+  assert.equal(r.status, "ok", r.error ?? "");
+  f.cleanup();
+});

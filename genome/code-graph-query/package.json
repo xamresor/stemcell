@@ -1,0 +1,13 @@
+{
+  "name": "@stem-cell/code-graph-query",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Ask the code map a question: explain / path / affected / query over a prebuilt graphify graph. Zero LLM, and it never parses the graph itself.",
+  "scripts": {
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@stem-cell/cell": "*"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "id": "c_nordfin",
+  "first_name": "Henrik",
+  "last_name": "Tamm",
+  "emails": [
+    "henrik.tamm@example.com"
+  ],
+  "phones": [
+    "+371 2xxxxxxx"
+  ],
+  "linkedin_url": "linkedin.com/in/henriktamm",
+  "location_city": "Tallinn",
+  "country": "EE",
+  "current_title": "CEO",
+  "current_company_id": "co_nordfin",
+  "seniority": "C-level",
+  "skills": [],
+  "status": "active",
+  "tags": [],
+  "gdpr": {
+    "legal_basis": "contract",
+    "legal_basis_purpose": "active search",
+    "outcome_status": "active",
+    "last_contact_date": "2026-07-22",
+    "delete_after": "2028-07-01",
+    "source_of_data": "client"
+  },
+  "created": "2026-06-02T19:43:02.832Z",
+  "updated": "2026-07-26T19:43:02.832Z"
+}

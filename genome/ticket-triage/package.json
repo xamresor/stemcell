@@ -1,0 +1,13 @@
+{
+  "name": "@stem-cell/ticket-triage",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "A written spec from a one-line complaint, plus a structural flag: a ticket the draft step could not understand is unclear on disk, not merely claimed to be.",
+  "scripts": {
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@stem-cell/cell": "*"
+  }
+}

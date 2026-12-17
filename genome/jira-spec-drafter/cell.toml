@@ -1,0 +1,76 @@
+# jira-spec-drafter — the revenue cell, and the one whose whole workflow was already data in v2: two
+# declared steps, one generative and one deterministic. Layer 2 runs them.
+#
+# `draft` stays ai because it is genuinely generative. `verify` is code and always was — which is the
+# shape the cheapening loop is aiming for everywhere else: the expensive step produces, and something
+# free and deterministic decides whether to believe it. The model's own final line is advisory; the four
+# files on disk are the verdict (invariant 4).
+#
+# What the port changed: the outDir and the code territory used to arrive inside the envelope, because
+# the cell had code that assembled the payload. The prompt now names layer 2's own paths and this
+# deployment's config, so the same cartridge on a client's machine writes into their instance and reads
+# their repository without an edit.
+
+name = "jira-spec-drafter"
+domain = "uat"
+workflow = "spec-draft"
+cell_contract_version = 1
+cell_version = "0.3.0"
+consumes = ["task.uat.spec_requested"]
+produces = ["task.uat.spec_drafted"]
+
+# invariant 9 — layer 2 refuses to load this manifest without these:
+concurrency = 1
+queue_limit = 50
+max_runs_per_hour = 20
+
+needs = ["delivery", "journal", "budget", "clock", "model"]
+
+# The model reads a Jira issue, a knowledge base and a code territory, and fragments of all three are
+# sent to it. Nothing is written anywhere but this cell's own out/ — the prompt says so, and the verify
+# step checks the four files that were supposed to appear.
+effects = ["corpus.egress"]
+
+[health]
+config = ["territory"]
+paths = ["{{config.territory}}"]
+
+[budget]
+max_usd_per_run = 3.0
+
+[[steps]]
+name = "draft"
+executor = "ai"
+prompt = """
+You are a self-contained task-cell — ONE cell for ONE task. Draft planning docs for Jira issue
+{{input.key}} ("{{input.summary}}"). Follow the capsule CLAUDE.md (Jira READ-ONLY; ground
+everything; never invent).
+
+GROUND IN REAL CONTEXT:
+1. atlassian MCP getJiraIssue for {{input.key}}: description, type, priority, status, labels,
+   last 3-5 comments. If the latest comment carries instructions, prioritise it (sm-jira-guidance).
+2. kb MCP: search the company knowledge base.
+3. CODE TERRITORY {{config.territory}} (read-only): Read/Grep/Glob + `git -C {{config.territory}} log`.
+   If the code isn't there (FE/BO/Maps in other repos), say so.
+Use triage-issue / spec-to-backlog skills as structure only — no Jira writes.
+
+WRITE these four files into {{paths.cellOut}}/{{input.key}} (nothing outside it; do NOT modify Jira or the territory):
+- description.md — what/why, acceptance criteria, open questions (quote Jira faithfully; separate
+  quotes from interpretation).
+- plan.md — milestones/subtasks, sequencing, dependencies, risks, QA, effort.
+- technical-plan.md — engineering plan grounded in the territory code: concrete files/classes/
+  packages/migrations/endpoints (cite real paths), data-model & API changes, edge cases, verification.
+- reasoning.md — your reasoning log: fields/comments, KB hits, code paths inspected; conclusions and
+  why; what was uncertain; what a human must double-check.
+
+Every file opens with YAML frontmatter: task: {{input.key}}, summary, generated_by: jira-spec-drafter,
+generated_at.
+
+Finish with ONE final line of compact JSON: {"status":"done"|"needs_human","files":[...],"notes":"..."}.
+(Your claim is advisory only — the chassis verifies the files on disk; evidence wins.)
+"""
+
+[[steps]]
+name = "verify"
+executor = "code"
+module = "steps/verify.ts"

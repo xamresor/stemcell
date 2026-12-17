@@ -1,0 +1,18 @@
+{
+  "id": "as_coo",
+  "ref": "GG-COO-03",
+  "role_title": "Chief Operating Officer",
+  "client_company_id": "co_greengrid",
+  "client_contact_ids": [],
+  "engagement_type": "contingent",
+  "fee": 38000,
+  "fee_currency": "EUR",
+  "probability": 30,
+  "status": "on_hold",
+  "spec": "Scale-up renewables ops",
+  "target_company_ids": [
+    "co_balticgrid"
+  ],
+  "headcount": 1,
+  "opened": "2026-07-20"
+}

@@ -1,0 +1,107 @@
+# human-inbox — the escalation organ: everything the organism is waiting for a person to decide, on one
+# page, with a box to answer in. Zero LLM.
+#
+# Three things the v2 version carried are gone, and each one is worth naming:
+#
+#   · It read the event log itself, so it knew where that file lives and what shape it has. Reading is
+#     now a declaration (`executor = "observe"`, view = "inbox") and layer 2 computes the projection —
+#     which is what invariant 7 says out loud: one journal, and every projection reads it.
+#
+#   · It kept out/replies.jsonl, "the central record" of what people wrote. It does not need one. A
+#     reply is an envelope, and the wire already keeps every envelope in its output feed — a private
+#     store beside it was a second copy that could disagree, and something no other cell may read.
+#
+# IT GREW A STORE ANYWAY, on 2026-08-02, and the difference from that mistake is worth stating rather
+# than assuming. `out/cells/human-inbox/decisions.json` holds DECISIONS, which are not replies:
+#
+#   needs_human  a cell got stuck. Nobody is named, there is no deadline, and it closes BY ITSELF when a
+#                later ok run of the same task succeeds. Nothing to answer — something to fix.
+#   decision     somebody must CHOOSE, from named options, by a date, and it is one person's job. It
+#                closes when that person chooses, or turns overdue when they do not.
+#
+# The request that asked for a decision is consumed and settled the moment it arrives. Whether anybody
+# has answered it, who owns it, and whether its deadline has passed exist nowhere else — deleting this
+# file loses information, where deleting replies.jsonl lost nothing. That is the test for whether a
+# store is a second copy or a first one.
+#
+# And a deadline passing is NOT consent. An overdue decision is announced, loudly, and stays unanswered:
+# "nobody objected" becoming an approval nobody gave is the failure this shape exists to prevent.
+#
+#   · It served a status window for ANY cell at /cell/<name>. Deliberately not ported here: one page,
+#     one renderer. The organism-wide view belongs to the dashboard, and a cell that draws two unrelated
+#     pages is two cells sharing a port.
+#
+# The reply box is an `emit` route, not an `invoke` one, and the difference is the point: a person is not
+# entering this cell, they are putting a message on the wire. The contact rule delivers it to whoever
+# declares task.human.reply — today task-intake, tomorrow whoever says so in a manifest. Nothing here
+# names a recipient.
+
+name = "human-inbox"
+domain = "escalation"
+workflow = "human-inbox"
+cell_contract_version = 1
+cell_version = "0.2.0"
+# One type, and only one: somebody asking for a decision. This is still not a page woken by a generic
+# tick — the six pages that listened to `task.ops.tick` are the reason that is a rule — it is a cell
+# being handed a specific question that a specific person must answer.
+consumes = ["task.human.decision_requested", "task.ops.wiring_broken"]
+produces = [
+  "task.human.reply",
+  "task.human.decided",
+  "task.human.decision_overdue",
+  # The self-healing loop closes here, and this is the only `_requested` type in the organism. It is
+  # an IMPERATIVE — somebody is being told to build something — and it can be put on the wire from
+  # exactly one place: this cell, after a person chose the option that authorises it. The visa is
+  # structural, not procedural: there is no path from the nurse's finding to cell-smith's forge that
+  # does not pass through somebody signing for it.
+  "task.cell.build_requested",
+]
+
+concurrency = 1
+queue_limit = 100
+# A render route runs the workflow per request, and this workflow is free — no model, no network. The
+# ceiling is here anyway: it is what stands between a held-down reload key and a busy loop.
+max_runs_per_hour = 600
+needs = ["delivery", "journal", "clock"]
+
+# Drawing a page and handing a reply to the wire are both internal. What a person's reply eventually
+# causes is somebody else's effect, declared by whoever does it.
+effects = []
+
+[ui]
+tab = "Входящие"
+group = "core"
+icon = "✋"
+order = 2
+
+[serve]
+sse = true
+snapshot = true
+routes = [
+  # fresh per request: what a person is looking at must not be a page from an hour ago
+  { path = "/", kind = "render", file = "inbox.html", max_age_ms = 3000 },
+  { path = "/inbox.json", kind = "artifact", file = "inbox.json" },
+  # the reply box. The body is validated by whoever consumes it — an empty answer is a domain question,
+  # and this route's job is only to put what was written on the wire.
+  { path = "/reply", kind = "emit", type = "task.human.reply" },
+  # Answering a decision is an INVOKE, not an emit, and the difference is not a detail: the answer has
+  # to be RECORDED in the store before it is announced, or a redelivery re-announces a decision the
+  # store still shows as open. Invoke builds an envelope and works the queue like anything else, so
+  # there is still no private door into this cell (LAYERS R1).
+  { path = "/decide", kind = "invoke", type = "task.human.decision_requested" },
+]
+
+[[steps]]
+name = "watch"
+executor = "observe"
+view = "inbox"
+
+[[steps]]
+name = "pending"
+executor = "code"
+module = "steps/pending.mjs"
+
+[[steps]]
+name = "draw"
+executor = "code"
+module = "steps/draw.mjs"

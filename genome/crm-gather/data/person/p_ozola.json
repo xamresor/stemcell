@@ -1,0 +1,35 @@
+{
+  "id": "p_ozola",
+  "first_name": "Līga",
+  "last_name": "Ozola",
+  "emails": [
+    "līga.ozola@example.com"
+  ],
+  "phones": [
+    "+371 2xxxxxxx"
+  ],
+  "linkedin_url": "linkedin.com/in/līgaozola",
+  "location_city": "Riga",
+  "country": "LV",
+  "current_title": "Group CFO",
+  "current_company_id": "co_daugava",
+  "seniority": "C-level",
+  "skills": [],
+  "status": "active",
+  "tags": [],
+  "gdpr": {
+    "legal_basis": "consent",
+    "legal_basis_purpose": "active search",
+    "outcome_status": "active",
+    "last_contact_date": "2026-07-22",
+    "delete_after": "2028-07-01",
+    "source_of_data": "referral",
+    "consent_given": true,
+    "consent_date": "2026-06-22",
+    "consent_expiry": "2027-06-17"
+  },
+  "created": "2026-06-02T19:43:02.832Z",
+  "updated": "2026-07-26T19:43:02.832Z",
+  "functional_area": "Finance",
+  "rating": 4
+}

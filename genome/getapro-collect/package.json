@@ -1,0 +1,14 @@
+{
+  "name": "@stem-cell/getapro-collect",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The GetaPro rail: a marketplace's new-job notice mail becomes a listing the lead rails already judge — one public page read per job, no model, no effects.",
+  "scripts": {
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@stem-cell/cell": "*"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "_comment": "A CARTRIDGE CARRIES NO CLIENT. `dataDir` is empty on purpose: it is where THIS deployment keeps its cards (the same directory crm-gather reads), and it lives in the target's out/config/cells/contact-intake.json. The cell refuses to write until it is set. The vocabulary lists are the deployment's words — empty means the recruiter defaults (Sourced…Placed, retained|contingent). `retentionDays` is the default distance of a new card's delete_after from today; a deployment that keeps everything sets it high and turns the retention panel off elsewhere. `knownLimit` caps how many existing names travel to the model for matching.",
+  "enabled": true,
+  "model": "haiku",
+  "dataDir": "",
+  "stages": [],
+  "engagementTypes": [],
+  "relationshipLevels": [],
+  "retentionDays": 1095,
+  "knownLimit": 200,
+  "defaultLegalBasis": "legitimate_interest",
+  "defaultSource": "owner_note"
+}

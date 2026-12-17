@@ -1,0 +1,16 @@
+# Every minute, like the schedule. A copy that hung a minute ago is a copy nobody has noticed yet; a
+# copy that hung an hour ago is an outage somebody will describe as "it was just quiet".
+#
+# Reading a handful of small JSON files and signalling a few pids costs nothing, so the interval is set
+# by how long an unnoticed hang is acceptable rather than by what the check costs.
+[Unit]
+Description=Stem Cell — ask which copies are still beating
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+AccuracySec=15s
+Unit=stem-cell-supervise.service
+
+[Install]
+WantedBy=timers.target

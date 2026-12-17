@@ -1,0 +1,65 @@
+# code-graph-query — ask the map a question. The other half of the cartographer, cut off on 2026-08-02.
+#
+# WHY IT IS ITS OWN CELL. The map and the question live at different speeds, and while they shared a
+# cell the slow one taxed the fast one on every single request:
+#
+#   the map      derived from a 6 MB graph.json that changes when somebody rebuilds it — daily at most.
+#                Parsing it costs ~36 ms, and it is 36 ms of the same answer over and over.
+#   the question graphify runs against the graph file directly, in milliseconds, and the answer is
+#                different every time because the question is.
+#
+# One cell meant every `/query` request re-parsed the whole graph to rebuild an overview the answer did
+# not use, and every question re-rendered a map nobody had asked to see. That is LAYERS R8: a cell doing
+# two things at two speeds is a cut waiting to be made, not a design.
+#
+# It is a STOREFRONT: what it holds between requests is the last answer it drew, which is owed to nobody
+# — reload and it is computed again.
+#
+# Read-only and no declared effect. graphify has no write path and reaches no network; the untrusted
+# half of a question is passed as ARGV, never as a shell string, so nothing in it is a command.
+
+name = "code-graph-query"
+domain = "knowledge"
+workflow = "code-graph-query"
+cell_contract_version = 1
+cell_version = "0.1.0"
+# Nothing on the wire: a page is not woken by a message. See the same note on code-graph.
+consumes = []
+produces = []
+
+concurrency = 1
+queue_limit = 20
+max_runs_per_hour = 600
+needs = ["delivery", "journal", "clock"]
+effects = []
+
+[health]
+config = ["graphPath"]
+commands = ["graphify"]
+paths = ["{{config.graphPath}}"]
+
+[ui]
+tab = "Вопрос к графу"
+group = "tools"
+icon = "❓"
+order = 3
+
+[serve]
+# No boot snapshot: there is no question to answer when the door opens, and drawing "(пусто)" at boot
+# is a run that produced nothing anybody asked for.
+snapshot = false
+routes = [
+  { path = "/", kind = "render", file = "answer.html" },
+  # the raw answer, for the panel on the map page and for anything that would rather not parse HTML
+  { path = "/answer.txt", kind = "render", file = "answer.txt", content_type = "text/plain; charset=utf-8" },
+]
+
+[[steps]]
+name = "ask"
+executor = "code"
+module = "steps/ask.ts"
+
+[[steps]]
+name = "draw"
+executor = "code"
+module = "steps/draw.ts"

@@ -1,0 +1,43 @@
+# The clean room: a machine that has never seen this organism, and a mail server it can talk to.
+#
+# What is deliberately NOT here: the repository. The box gets a built package (read-only) and an empty
+# volume to land it into — if a landing needs anything from the developer's checkout, it fails here,
+# which is the entire point of the room.
+name: stem-cell-v3-cleanroom
+
+services:
+  # The target machine. Bare node, nothing of ours preinstalled.
+  box:
+    image: node:22-bookworm-slim
+    command: ["sleep", "infinity"]
+    working_dir: /organism
+    environment:
+      # the mail rail a future gateway cell will speak — names and ports only, never a secret
+      SMTP_HOST: mail
+      SMTP_PORT: "3025"
+      IMAP_HOST: mail
+      IMAP_PORT: "3143"
+    volumes:
+      - ../../dist:/pkg:ro # the artifact under test, read-only: a landing may not edit its own source
+      - organism:/organism # the target: an empty volume, wiped between attempts
+      - npm-cache:/root/.npm # the MACHINE's package cache, not the organism's state (see --cold)
+    depends_on:
+      - mail
+
+  # Local mail. GreenMail, not Mailpit: a gateway cell speaks IMAP and Mailpit serves POP3 only — a
+  # room whose mail server cannot do the protocol under test proves nothing. Checked, not assumed:
+  # accept.sh probes both greetings rather than trusting this file.
+  # SMTP 3025 · IMAP 3143 · POP3 3110 · REST API 8080 (test control: read and purge the store).
+  mail:
+    image: greenmail/standalone:latest
+    environment:
+      GREENMAIL_OPTS: "-Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.auth.disabled -Dgreenmail.verbose"
+    ports:
+      # Inspection API, loopback only, and on a port nothing else is likely to hold: 8080 on a
+      # developer's machine is already somebody's dev server, and the room failed to start because of
+      # it. The acceptance checks reach mail over the compose network — this mapping is for a human.
+      - "127.0.0.1:${CLEANROOM_MAIL_API_PORT:-18080}:8080"
+
+volumes:
+  organism:
+  npm-cache:

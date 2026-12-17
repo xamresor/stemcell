@@ -1,0 +1,14 @@
+# Once a minute, and that is not wasteful: every emission is keyed by its time bucket, so a daily
+# occasion asked for 1440 times a day is accepted once. Being called too often is free; missing a turn
+# is what actually hurts.
+[Unit]
+Description=Stem Cell — ask the schedule what is due
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=15s
+Unit=stem-cell-due.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,122 @@
+// The desk, argued with as pure functions over its store: what goes out for each inlet, and what the owner's
+// presses turn into. No wire, no Telegram.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseManifest, type StepContext } from "@stem-cell/cell";
+import { commandOf, costOf, emptyStore, statusText } from "../steps/desk.js";
+import { desk } from "../steps/desk-step.js";
+
+const CELL_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+const OWNER = 1001;
+const NOW = "2026-10-28T09:00:00.000Z";
+const ctxOf = (type: string, input: Record<string, unknown>) =>
+  ({ type, input, state: {}, config: { ownerChatId: OWNER, timeZone: "Europe/Riga" }, paths: { cellRoot: CELL_ROOT, cellOut: "", cellRuns: "", instanceRoot: "" } }) as unknown as StepContext;
+
+const LETTER = "Pēc būtības tas ir audits.\n1. Fiksēti 150 EUR: pirmais solis.\nJūsu klientu projektiem — 50 EUR/h.";
+const DECISION = {
+  id: "letter-486562",
+  title: "Отклик на «Tehnisko un SEO nepilnību novēršana»",
+  detail: "getapro · https://getapro.lv/job/details/486562\nпочему подошло: WordPress labojumi pēc audita.\nоплата по объявлению: unknown",
+  askedBy: "lead-letter",
+  source: "getapro",
+  letter: LETTER,
+  subject: { listing: "486562", url: "https://getapro.lv/job/details/486562" },
+};
+
+test("the manifest: four inlets, two outlets, no effect of its own, needs its owner", () => {
+  const m = parseManifest(readFileSync(join(CELL_ROOT, "cell.toml"), "utf8"));
+  assert.deepEqual(m.produces, ["task.comms.telegram_reply_requested", "task.leads.bid_send_requested"]);
+  assert.deepEqual(m.effects, [], "the wire is the gateway's effect; the marketplace is the sender's");
+  assert.ok(m.consumes.includes("task.comms.telegram_message"));
+});
+
+test("the price is the letter's first stage price, never its hourly rate", () => {
+  assert.equal(costOf(LETTER), 150);
+  assert.equal(costOf("Likme 50 EUR/h, citādi vienojamies."), null);
+  assert.equal(costOf("Pirmais solis 200 € apmērā"), 200);
+});
+
+test("commands: send with and without a price, drop, status in any spelling, everything else is help", () => {
+  assert.deepEqual(commandOf("/send_486562"), { kind: "send", id: "486562" });
+  assert.deepEqual(commandOf("/send_486562_250"), { kind: "send", id: "486562", cost: 250 });
+  assert.deepEqual(commandOf("/send_486562@GetAProWatcherBot"), { kind: "send", id: "486562" });
+  assert.deepEqual(commandOf("/drop_486562"), { kind: "drop", id: "486562" });
+  for (const s of ["статус", "Kakoj status?", "/status", "какой статус"]) assert.equal(commandOf(s).kind, "status", s);
+  assert.equal(commandOf("/start").kind, "help");
+});
+
+test("a GetaPro letter becomes an offer with /send and /drop, and the owner's /send becomes the imperative", () => {
+  const store = emptyStore();
+  const offered = desk(ctxOf("task.human.decision_requested", DECISION), store, NOW);
+  assert.equal(offered.emit.length, 1);
+  const text = String(offered.emit[0]!.payload["text"]);
+  assert.equal(offered.emit[0]!.payload["chat_id"], OWNER);
+  assert.match(text, /Tehnisko un SEO/);
+  assert.match(text, /\/send_486562 — отправить за 150 €/);
+  assert.match(text, /\/drop_486562/);
+  assert.equal(store.pending["486562"]!.why, "WordPress labojumi pēc audita.");
+
+  const pressed = desk(ctxOf("task.comms.telegram_message", { chat_id: OWNER, text: "/send_486562", update_id: 7 }), store, NOW);
+  assert.equal(pressed.emit[0]!.type, "task.leads.bid_send_requested");
+  assert.deepEqual(pressed.emit[0]!.payload, { jobId: "486562", cost: 150, message: LETTER, title: "Tehnisko un SEO nepilnību novēršana", url: "https://getapro.lv/job/details/486562" });
+
+  // pressed again while sending: no second imperative
+  const twice = desk(ctxOf("task.comms.telegram_message", { chat_id: OWNER, text: "/send_486562", update_id: 8 }), store, NOW);
+  assert.equal(twice.emit[0]!.type, "task.comms.telegram_reply_requested");
+
+  const done = desk(ctxOf("task.leads.bid_sent", { jobId: "486562", ok: true, cost: 150, title: "Tehnisko", position: 13, total: 13, url: "u" }), store, NOW);
+  assert.match(String(done.emit[0]!.payload["text"]), /✅ Отправила отклик на «Tehnisko» — 150 €, 13-й из 13/);
+  assert.equal(store.pending["486562"], undefined);
+  assert.equal(store.sent.length, 1);
+});
+
+test("a stranger's chat is ignored; a failed send is told and can be pressed again; drop forgets", () => {
+  const store = emptyStore();
+  desk(ctxOf("task.human.decision_requested", DECISION), store, NOW);
+  assert.deepEqual(desk(ctxOf("task.comms.telegram_message", { chat_id: 999, text: "/send_486562" }), store, NOW).emit, []);
+  desk(ctxOf("task.comms.telegram_message", { chat_id: OWNER, text: "/send_486562", update_id: 1 }), store, NOW);
+  const failed = desk(ctxOf("task.leads.bid_sent", { jobId: "486562", ok: false, why: "the GetaPro session cookie is dead" }), store, NOW);
+  assert.match(String(failed.emit[0]!.payload["text"]), /не ушёл: the GetaPro session cookie is dead/);
+  assert.equal(store.pending["486562"]!.state, "waiting");
+  const dropped = desk(ctxOf("task.comms.telegram_message", { chat_id: OWNER, text: "/drop_486562", update_id: 2 }), store, NOW);
+  assert.match(String(dropped.emit[0]!.payload["text"]), /Пропустила/);
+  assert.equal(store.pending["486562"], undefined);
+});
+
+test("status counts today's jobs on Riga's clock and lists what waits", () => {
+  const store = emptyStore();
+  desk(ctxOf("task.leads.collected", { source: "getapro", fresh: [{}, {}, {}] }), store, NOW);
+  desk(ctxOf("task.human.decision_requested", DECISION), store, NOW);
+  const s = statusText(store, NOW, "Europe/Riga");
+  assert.match(s, /сегодня найдено: 3/);
+  assert.match(s, /11:00/, "09:00 UTC is 11:00 in Riga in late October (EET)");
+  assert.match(s, /Ждут решения: 1/);
+  const r = desk(ctxOf("task.comms.telegram_message", { chat_id: OWNER, text: "статус", update_id: 3 }), store, NOW);
+  assert.match(String(r.emit[0]!.payload["text"]), /Статус GetaPro-бота/);
+});
+
+test("an offer with a range: shown with how it was reached, /send sends the range, the owner's numbers replace it (2026-11-03)", async () => {
+  const { priceText } = await import("../steps/desk.js");
+  assert.equal(priceText(25000, 54000), "25 000–54 000 €");
+  assert.equal(priceText(360), "360 €");
+  assert.deepEqual(commandOf("/send_488674_20000_45000"), { kind: "send", id: "488674", cost: 20000, costTo: 45000 });
+
+  const store = emptyStore();
+  const offer = { kind: "range", cost: 25000, costTo: 54000, marketFrom: 28000, marketTo: 60000, undercut: 0.1, basis: "MVP и полная версия" };
+  const shown = desk(ctxOf("task.human.decision_requested", { ...DECISION, subject: { listing: "488674", url: "https://getapro.lv/job/details/488674" }, letter: "Pēc būtības tā ir kluba sistēma.", offer }), store, NOW);
+  const text = String((shown.emit[0]!.payload as { text: string }).text);
+  assert.match(text, /25 000–54 000 €/);
+  assert.match(text, /рынок 28000–60000 € минус 10%/);
+  assert.match(text, /\/send_488674_25000_54000/);
+
+  const press = (t: string, u: number) => desk(ctxOf("task.comms.telegram_message", { chat_id: OWNER, text: t, update_id: u }), store, NOW);
+  const sent = press("/send_488674", 1).emit[0]!.payload as { cost: number; costTo?: number };
+  assert.deepEqual([sent.cost, sent.costTo], [25000, 54000]);
+
+  store.pending["488674"]!.state = "waiting";
+  const one = press("/send_488674_30000", 2).emit[0]!.payload as { cost: number; costTo?: number };
+  assert.deepEqual([one.cost, one.costTo], [30000, undefined], "one number from the owner is one price, not a new low end");
+});

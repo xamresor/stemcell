@@ -123,7 +123,11 @@ call; `STEM_CELL_CODEX_JAIL=off` switches it off on purpose.
 mail: every route but `/_health` then asks for it (the browser's own dialog, or `Authorization: Bearer`).
 Without it the pages are open to everything that reaches loopback on the box.
 
-What it does not do yet: every cell process still gets the whole `.env` of the instance, so a secret one
-cell needs is in the environment of all of them. And it does not cut the network by what a cell declares. The collectors read web pages and do not
+**A cell keeps only its own secrets.** One `.env` feeds every unit, but a cell's process drops, at start,
+every name that only other cells declare in `[health] env`, and the engine's signing key. A secret that no
+manifest declares is not dropped, so declare what a cell needs. `pump` and `run` hold several cells in one
+process and cannot do this.
+
+What it does not do yet: cut the network by what a cell declares. The collectors read web pages and do not
 say so in their manifests, so a guess would break them. Until reading the network is a declared effect,
 `offline` is the deployment's explicit list.

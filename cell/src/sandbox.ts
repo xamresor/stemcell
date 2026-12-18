@@ -114,3 +114,21 @@ export function bwrapArgs(s: JailSpec): string[] {
   if (s.offline) a.push("--unshare-net");
   return a;
 }
+
+/** Secrets of the engine itself that no cell process has a use for. */
+const ENGINE_ONLY = ["STEM_CELL_SIGNING_KEY"];
+
+/**
+ * One `.env` feeds every unit of an instance, so a cell's process starts with the secrets of all of them.
+ * A manifest already names the ones its cell needs (`[health] env`). This removes from `env` every name
+ * that only OTHER manifests declare, and the engine's own. A name no manifest declares stays: it may be
+ * what the model tool or the system needs, and guessing would break a working machine.
+ * Returns the names removed. It cannot help where several cells share one process (`pump`, `run`).
+ */
+export function dropForeignSecrets(env: Record<string, string | undefined>, mine: readonly string[], all: readonly (readonly string[])[]): string[] {
+  const keep = new Set(mine);
+  const foreign = new Set([...all.flat(), ...ENGINE_ONLY].filter((k) => !keep.has(k)));
+  const dropped: string[] = [];
+  for (const k of foreign) if (env[k] !== undefined) { delete env[k]; dropped.push(k); }
+  return dropped;
+}

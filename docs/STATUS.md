@@ -1,4 +1,4 @@
-# What works, what does not, and what comes next — 2026-12-17 · 3.25.0
+# What works, what does not, and what comes next — 2026-12-18 · 3.25.1
 
 This file answers three questions and nothing else: what already works, what is still missing, and in what
 order it gets done. The whole design is in `docs/PLAIN.md`; why it is that way is in `docs/LAYERS.md`; what
@@ -10,7 +10,7 @@ as `docs/STATUS.ru.md`.
 | | |
 |---|---|
 | workers | 35 |
-| tests | 529, green |
+| tests | 530, green |
 | check suites | five: broken parcels, a clean machine, four other businesses, load, first install |
 | type check | all three levels plus the tools |
 | real work | since autumn 2026 one install reads job-board listings, judges them and drafts replies for the owner |

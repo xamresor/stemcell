@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { bwrapArgs, loadSandboxPolicy } from "../src/sandbox.js";
+import { bwrapArgs, loadSandboxPolicy, dropForeignSecrets } from "../src/sandbox.js";
 
 const base = { cell: "lead-triage", root: "/srv/sc/current", instance: "/srv/sc/state", home: "/home/owner", exists: () => true };
 
@@ -112,4 +112,15 @@ test("home is empty: only the release, the running node and the instance are put
   // a release that IS the home folder cannot have home emptied under it
   const same = bwrapArgs({ cell: "c", root: "/home/owner", instance: "/home/owner", home: "/home/owner", needsModel: false, offline: false, extraWritable: [] });
   assert.ok(!same.some((x, k) => x === "--tmpfs" && same[k + 1] === "/home/owner"));
+});
+
+test("a cell's process keeps the secrets it declared and loses the ones only other cells declared", () => {
+  const env: Record<string, string | undefined> = { PATH: "/usr/bin", MAIL_PASSWORD: "m", TELEGRAM_BOT_TOKEN: "t", GETAPRO_COOKIE: "c", STEM_CELL_SIGNING_KEY: "k", ANTHROPIC_API_KEY: "a" };
+  const dropped = dropForeignSecrets(env, ["MAIL_PASSWORD"], [["MAIL_PASSWORD"], ["TELEGRAM_BOT_TOKEN"], ["GETAPRO_COOKIE", "MAIL_PASSWORD"], []]);
+  assert.deepEqual(dropped.sort(), ["GETAPRO_COOKIE", "STEM_CELL_SIGNING_KEY", "TELEGRAM_BOT_TOKEN"]);
+  assert.equal(env.MAIL_PASSWORD, "m", "its own secret stays");
+  assert.equal(env.TELEGRAM_BOT_TOKEN, undefined);
+  assert.equal(env.STEM_CELL_SIGNING_KEY, undefined, "no cell signs packages");
+  assert.equal(env.PATH, "/usr/bin");
+  assert.equal(env.ANTHROPIC_API_KEY, "a", "a name no manifest declares is not ours to judge: the model tool may need it");
 });

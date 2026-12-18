@@ -47,7 +47,7 @@ import { CodexCliModel } from "../medium/src/model-codex.js";
 import { serveCellSocket, serveConsole, serveDoor, socketPathFor } from "../cell/src/serve.js";
 import { Liveness, judgeCopies, readHeartbeats } from "../cell/src/liveness.js";
 import { handleMcp } from "../cell/src/mcp.js";
-import { bwrapArgs, loadSandboxPolicy } from "../cell/src/sandbox.js";
+import { bwrapArgs, dropForeignSecrets, loadSandboxPolicy } from "../cell/src/sandbox.js";
 import { loadLayeredConfig } from "../cell/src/config.js";
 import { createInterface } from "node:readline";
 
@@ -437,6 +437,9 @@ async function main(): Promise<number> {
         if (!name || !cellNames.includes(name) || !Number.isInteger(copy) || copy < 1) {
           throw new Error(`stem-cell cell <${cellNames.join("|")}>[:copy]  — e.g. cell task-intake:2`);
         }
+        // Before anything of the cell runs: this process forgets the secrets only other cells declared.
+        const declared = (n: string) => loadManifest(join(ROOT, "genome", n, "cell.toml")).health?.env ?? [];
+        dropForeignSecrets(process.env, declared(name), cellNames.map(declared));
         const cell = await open(name, m);
         if (!cell.enabled) throw new Error(`${name} is switched off in this deployment — nothing to run`);
 

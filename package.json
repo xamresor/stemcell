@@ -9,6 +9,7 @@
     "cell",
     "genome/*"
   ],
+  "engines": { "node": ">=22" },
   "scripts": {
     "test": "npm test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present && npm run typecheck:genome && npm run typecheck:scripts",

@@ -54,6 +54,27 @@ import { createInterface } from "node:readline";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
 const command = argv[0] ?? "health";
+
+/** One screen for a person or an agent who has not read the source. Keep it in step with the cases below. */
+const HELP = `stem-cell <command> [args]   (instance: --instance <dir> or STEM_CELL_INSTANCE, default: this checkout)
+
+First look (no model, no keys):   npm run try
+Agents: skills/stem-cell/SKILL.md
+
+  health [cell...]          is every worker (or only these) ready to work here; exit 1 if not
+  run <cell> [--json '{}']  run one worker now with this input; its result goes on the queue
+  pump [cell] [--max N]     let workers take the messages waiting for them
+  tick <type> [--period P]  put a scheduled reason to work on the queue
+  due                       which scheduled reasons to work have come
+  cell <cell>[:copy]        keep one worker running as its own process (systemd starts this)
+  console [--port N]        the workers' pages and HTTP routes on one door
+  door | serve | supervise  serving and process supervision for a landed install
+  inbox                     what waits for a human decision
+  codes                     trouble codes the workers raised
+  cost | time | trust       which model steps could become code; timings; trust per step
+  mcp                       read-only MCP server on stdio: workers, runs, waiting
+
+A model is off until STEM_CELL_MODEL_CMD=claude or =codex names a logged-in CLI.`;
 // Under MCP, stdout IS the protocol: one stray "journal carried over" line and the client drops the
 // connection. Everything this process says for a human goes to stderr from here on.
 if (command === "mcp") console.log = (...a: unknown[]) => console.error(...a);
@@ -143,6 +164,13 @@ async function main(): Promise<number> {
   const m = medium();
   try {
     switch (command) {
+      case "help":
+      case "--help":
+      case "-h": {
+        console.log(HELP);
+        return 0;
+      }
+
       case "health": {
         let worst = 0;
         // The pin, first. The manifest's hashes were checked once, at landing; what happens afterwards
@@ -199,7 +227,12 @@ async function main(): Promise<number> {
           );
         }
 
-        for (const name of cellNames) {
+        // `health <cell>...` checks only those workers: a fresh clone ships 35, and the ones that need a
+        // grant, a path or an account stay red until this machine gives them one. That is not a broken install.
+        const only = argv.slice(1).filter((a) => !a.startsWith("--") && a !== flag("instance"));
+        const unknown = only.filter((n) => !cellNames.includes(n));
+        if (unknown.length) throw new Error(`no such worker: ${unknown.join(", ")} — the workers are in genome/`);
+        for (const name of only.length ? only : cellNames) {
           const manifest = loadManifest(join(ROOT, "genome", name, "cell.toml"));
           // open() applies the boot gate, so a cell whose effects are not granted fails here rather
           // than reporting healthy and dying on its first envelope
@@ -222,7 +255,12 @@ async function main(): Promise<number> {
           console.log(renderHealth(report));
           if (!report.ok) worst = 1;
         }
-        console.log(worst === 0 ? "\n✅ healthy" : "\n❌ not healthy — nothing was switched over");
+        if (worst === 0) console.log("\n✅ healthy");
+        else if (!pin.pinned) {
+          // Not landed: this is a checkout, and nothing was about to be switched. Say what a red line means here.
+          console.log("\n❌ not healthy — on a fresh checkout the workers that need a grant, a path or an account stay red;");
+          console.log("   check the ones you use: stem-cell health <cell>, or see it work: npm run try");
+        } else console.log("\n❌ not healthy — nothing was switched over");
         return worst;
       }
 
@@ -295,7 +333,17 @@ async function main(): Promise<number> {
         const max = Number(flag("max") ?? 10);
         let handled = 0;
         for (const name of names) {
-          const cell = await open(name, m);
+          // `pump` with no name walks every worker. One that this machine has not granted its effects
+          // must not stop the others: on a fresh clone that turned the plain `pump` into exit 1
+          // (found by a clean-room agent, 2026-12-19). Named, it still fails loudly.
+          let cell;
+          try {
+            cell = await open(name, m);
+          } catch (e) {
+            if (names.length === 1) throw e;
+            console.log(`  · ${name}: not opened here — ${(e instanceof Error ? e.message : String(e)).split(" — ")[0]!.replace(`${name}: `, "")}`);
+            continue;
+          }
           const receipts = await cell.pump(max);
           for (const r of receipts) console.log(`  ${name}: ${r.status}${r.error ? ` — ${r.error}` : ""}`);
           handled += receipts.length;
@@ -664,7 +712,7 @@ async function main(): Promise<number> {
       }
 
       default:
-        console.error(`unknown command "${command}" — try health, tick, due, run, pump, console, cell, door, serve, supervise, inbox, codes, cost, time, trust, mcp`);
+        console.error(`unknown command "${command}"\n\n${HELP}`);
         return 2;
     }
   } finally {

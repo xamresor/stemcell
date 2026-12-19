@@ -24,7 +24,8 @@ Needs Node 22 or newer. `npm run try` uses a throwaway instance in a temp folder
 
 **Do not start with `stem-cell health` on a fresh clone.** It checks all 35 bundled workers, and about 12
 are red until the machine grants them effects or paths (mail, model, a code index). That is expected, not a
-broken install. To check one worker: `npx tsx scripts/stem-cell.ts run <name>`.
+broken install. Check only the workers you use: `npx tsx scripts/stem-cell.ts health crm-gather crm-view`.
+All commands: `npx tsx scripts/stem-cell.ts --help`.
 
 ## 2. How a chain works
 
@@ -32,19 +33,24 @@ broken install. To check one worker: `npx tsx scripts/stem-cell.ts run <name>`.
 export STEM_CELL_INSTANCE=$PWD/inst        # where queue, journal and outputs live; any folder
 npx tsx scripts/stem-cell.ts run crm-gather              # run one worker directly
 npx tsx scripts/stem-cell.ts pump crm-view               # the next worker takes its messages from the queue
-npx tsx scripts/stem-cell.ts pump                        # or: every worker takes what waits for it
+npx tsx scripts/stem-cell.ts pump                        # or: every worker takes what waits for it, once
+npx tsx scripts/stem-cell.ts cell crm-view               # or: keep one worker running; it takes messages as they come
 ```
 
 - `run <name> --json '{...}'` starts a worker with that payload as its input.
 - When the run succeeds and the worker `produces` exactly one type, the **last step's output** becomes the
-  payload of that message. With several types, the last step returns `{ emit: [{ type, payload }] }`.
-- `pump` lets each worker take messages of the types it `consumes`. On a server, systemd units in
-  `scripts/systemd/` keep workers running instead of a manual `pump`.
+  payload of that message. With several types, the last step returns
+  `{ output: { emit: [{ type, payload }] } }` (`emit: []` means "nothing to announce").
+- `pump` lets each worker take messages of the types it `consumes`, then exits. Workers this machine has not
+  granted are skipped with a `· not opened here` line. `cell <name>` stays running; on a server the unit
+  `scripts/systemd/stem-cell-cell@.service` runs it (replace `@TARGET@` and `@BUDGET@`).
 - Each run writes a record to `$STEM_CELL_INSTANCE/runs/<name>/`; `stem-cell console` shows them all.
 
 ## 3. Write a new worker
 
-A worker is `genome/<name>/` with four things. Copy this and change names and the step.
+A worker is `genome/<name>/`: `cell.toml`, `config.json`, `package.json`, `steps/`, `test/`. Copy this and change
+names and the step. (`cell-smith`, the worker that drafts workers, also wants `tsconfig.json` and a `typecheck`
+script; `npm run check` does not.)
 
 `genome/hello-ping/cell.toml`:
 ```toml
@@ -83,7 +89,18 @@ export default async function work(ctx: StepContext): Promise<StepResult> {
   "scripts": { "test": "tsx --test test/*.test.ts" }, "dependencies": { "@stem-cell/cell": "*" } }
 ```
 
-Plus `test/hello-ping.test.ts` (node:test). Then:
+`genome/hello-ping/test/hello-ping.test.ts`:
+```ts
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import work from "../steps/work.js";
+test("work returns an output", async () => {
+  const r = await work({ input: { text: "hi" } } as never);
+  assert.deepEqual(r.output, { text: "hi", upper: "HI" });
+});
+```
+
+Then:
 
 ```bash
 npm install                    # links the new workspace
@@ -92,7 +109,27 @@ npx tsx scripts/stem-cell.ts run hello-ping --json '{"text":"hi"}'
 npm run check                  # types, tests, layer rules, catalogue: must be green
 ```
 
-A second worker with `consumes = ["task.hello.pong"]` picks the message up on `pump`.
+The second worker, `genome/hello-log/`: the same files, with `consumes = ["task.hello.pong"]`, `produces = []`
+and this step:
+
+```ts
+import { appendFileSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+import type { StepContext, StepResult } from "@stem-cell/cell";
+export default async function work(ctx: StepContext): Promise<StepResult> {
+  mkdirSync(ctx.paths.cellOut, { recursive: true });
+  const file = join(ctx.paths.cellOut, "log.txt");
+  appendFileSync(file, `${ctx.input.upper}\n`);
+  return { output: { file }, evidence: [file] };
+}
+```
+
+```bash
+npm install && npm run catalog
+npx tsx scripts/stem-cell.ts run hello-ping --json '{"text":"hi"}'
+npx tsx scripts/stem-cell.ts pump hello-log        # → 1 message(s) handled
+cat $STEM_CELL_INSTANCE/out/cells/hello-log/log.txt   # → HI
+```
 
 What a step gets (`StepContext`): `input` (the message payload), `state` (outputs of earlier steps by name),
 `config` (merged settings), `paths.cellOut` (where it may write), `type` (the message type that started the
@@ -100,11 +137,31 @@ run). What it returns: `{ output }`, or `{ needsHuman: "<reason>" }` to hand the
 claims go in `evidence: [path]`; the engine checks they exist.
 
 A step that calls a model: `executor = "ai"` with a `prompt` in `cell.toml` (`{{input.field}}` fills it). It
-must be followed by a code step that checks the result, and the worker needs `[budget] max_usd_per_run`.
-Turn the model on with `STEM_CELL_MODEL_CMD=claude` or `=codex` (the CLI's own login is used; no API key in
-Stem Cell). Example: `genome/triage-lite/`.
+must be followed by a code step that checks the result, and the worker needs `"model"` and `"budget"` in
+`needs`, `effects = ["corpus.egress"]` and `[budget] max_usd_per_run`. Example: `genome/triage-lite/`.
 
-## 4. Events from outside (webhooks)
+## 4. Turn a model on (Claude or Codex)
+
+Stem Cell holds no API key: it calls a CLI that is already logged in. Run on 2026-12-19 with Codex:
+
+```bash
+mkdir -p $STEM_CELL_INSTANCE/out/config/cells
+echo '{"effects_allow":["corpus.egress"]}' > $STEM_CELL_INSTANCE/out/config/organism.json   # this machine may send text to a model
+echo '{"enabled":true}' > $STEM_CELL_INSTANCE/out/config/cells/triage-lite.json            # switch the demo worker on here
+STEM_CELL_MODEL_CMD=codex npx tsx scripts/stem-cell.ts run triage-lite \
+  --json '{"text":"The login page is blank after the last deploy, Safari only."}'
+# → ✅ triage-lite — ok · draft (ai) ok ~15 s · verify (code) ok
+```
+
+- `STEM_CELL_MODEL_CMD=claude` or `=codex`; `STEM_CELL_MODEL=<id>` picks the model.
+- Codex runs inside bubblewrap (`bwrap` must be installed); with no bwrap there is no call. `STEM_CELL_CODEX_JAIL=off`
+  switches that off, explicitly.
+- A Codex subscription records `costUsd` 0 and keeps the token counts; the daily budget is
+  `STEM_CELL_BUDGET` (dollars, default 5).
+- The model step gets no tools and no services of the owner's account. Read access is asked per step
+  (`tools = ["Read","Glob","Grep"]`, `read_dirs = [...]`).
+
+## 5. Events from outside (webhooks)
 
 A worker can open an HTTP route. `kind = "invoke"` runs the worker with the POST body as its input (the type
 must be in its `consumes`); its result then goes on the queue as usual. Add to `hello-ping/cell.toml`:
@@ -118,11 +175,12 @@ routes = [{ path = "/in", kind = "invoke", type = "task.hello.ping" }]
 ```bash
 STEM_CELL_CONSOLE_TOKEN=<secret> npx tsx scripts/stem-cell.ts console --port 8777
 curl -X POST -H "Authorization: Bearer <secret>" -H 'content-type: application/json' \
-     -d '{"text":"from http"}' http://127.0.0.1:8777/cell/hello-ping/in
+     -H 'Idempotency-Key: <delivery id>' -d '{"text":"from http"}' http://127.0.0.1:8777/cell/hello-ping/in
 # → {"status":"ok","emitted":[{"consumers":["hello-log"],"delivered":["hello-log"]}]}
 ```
 
-Without the token the route answers 401. On a single-owner machine `STEM_CELL_CONSOLE_OPEN=1` opens it
+`invoke` answers after the run. With the same `Idempotency-Key` a repeated request is recognised and not run
+twice (for GitHub, use its `X-GitHub-Delivery` id). Without the token the route answers 401. On a single-owner machine `STEM_CELL_CONSOLE_OPEN=1` opens it
 instead. (`kind = "emit"` puts a message on the queue without running the worker; its type must be in
 `produces`.)
 
@@ -130,7 +188,7 @@ instead. (`kind = "emit"` puts a message on the queue without running the worker
 A GitHub webhook needs a small relay in front that checks the signature and forwards the body with the
 token. There is no bundled GitHub worker.
 
-## 5. Rules the checks enforce
+## 6. Rules the checks enforce
 
 - Worker code lives only in `steps/`; a worker never imports the engine (`npm run lint:layers`).
 - Files decide, not the model's words: the result is judged by what is on disk.

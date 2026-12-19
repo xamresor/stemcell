@@ -167,6 +167,7 @@ h2{font-weight:500;font-size:clamp(30px,3.6vw,46px);line-height:1.08;letter-spac
 .big{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 48px;margin:34px 0 10px}
 .big .n{font-family:var(--pixel);font-size:clamp(110px,17vw,220px);line-height:.82;letter-spacing:-.02em}
 .big .unit{font-family:var(--pixel);font-size:clamp(40px,5vw,64px);margin-left:6px}
+.install .after-cmd{margin-top:18px}
 .big .vs{max-width:19em;padding-bottom:10px;color:#3D3A35}
 .big .vs b{font-weight:600;color:var(--ink)}
 .cmd{margin-top:48px;background:var(--ink);color:#E9E5DC;border-radius:10px;padding:20px 90px 20px 22px;white-space:pre;overflow-x:auto;font:14.5px/1.9 var(--mono);position:relative;max-width:640px}
@@ -216,7 +217,7 @@ footer a{color:var(--ink)}
     </div>
   </div>
   <div class="nav-facts" aria-label="Project facts">
-    <span><b>34</b> workers</span>
+    <span><b>35</b> workers</span>
     <span class="opt"><b>530</b> tests</span>
     <span>AGPL-3.0</span>
   </div>
@@ -350,10 +351,12 @@ footer a{color:var(--ink)}
       <div><span class="n" id="secs">4</span><span class="unit">s</span></div>
       <p class="vs">of machine time on the first install. The same install took <b>2 h 35 min</b> of a person's time. On a familiar machine that was <b>34 min</b>, and that is the number we work to cut.</p>
     </div>
-    <div class="cmd" id="cmds"><button class="copy" type="button" id="copy" data-umami-event="copy-commands">Copy</button><span class="p">$ </span>npm install
-<span class="p">$ </span>npm run check
-<span class="p">$ </span>npx tsx scripts/stem-cell.ts health
+    <div class="cmd" id="cmds"><button class="copy" type="button" id="copy" data-umami-event="copy-commands">Copy</button><span class="p">$ </span>git clone https://github.com/xamresor/stemcell.git
+<span class="p">$ </span>cd stemcell
+<span class="p">$ </span>npm install
+<span class="p">$ </span>npm run try
 <span class="p">$ </span>npx tsx scripts/stem-cell.ts console</div>
+    <p class="sub after-cmd">Node 22 or newer, Linux. <code>npm run try</code> passes a message between two workers in about a second, with no model and no keys. Using an AI agent? Point it to <a href="/llms.txt" data-umami-event="llms-txt" data-umami-event-from="install">/llms.txt</a> instead of this page.</p>
   </div>
 </section>
 

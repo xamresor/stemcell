@@ -1,0 +1,35 @@
+# Stem Cell
+
+> Small workers on your own server. Each worker is one folder that takes messages of the types it declared, does one job (plain code or a model call) and puts its result on a shared queue for whoever declared that type. No orchestrator, a journal of every run, permissions and budget in config. Node/TypeScript, AGPL-3.0.
+
+Read this file instead of the web page; the page is made for people. Everything an agent needs to install Stem Cell and write a first worker is in the skill below.
+
+Quick check that it runs (about a minute, no model, no keys, no network after `npm install`):
+
+```
+git clone https://github.com/xamresor/stemcell.git && cd stemcell
+npm install
+npm run try    # prints "ok: crm-gather -> queue -> crm-view"
+```
+
+On a fresh clone `stem-cell health` shows about 12 of 35 bundled workers red until the machine grants them mail, a model or paths. That is expected; check one worker with `npx tsx scripts/stem-cell.ts run <name>`.
+
+Good fit: chains of small jobs triggered by a schedule, a message or an HTTP call (sort leads, draft a reply, collect a morning brief), where you want each step logged, priced and checked against files on disk. Not there yet: several machines, roles and access control, ready adapters (a GitHub webhook needs a small relay that checks the HMAC signature).
+
+## For agents
+
+- [Agent skill: install, chain workers, write a worker, HTTP events](https://raw.githubusercontent.com/xamresor/stemcell/main/skills/stem-cell/SKILL.md): the one file to read first
+- [Ten rules every change must keep](https://raw.githubusercontent.com/xamresor/stemcell/main/CLAUDE.md)
+
+## Docs
+
+- [README](https://raw.githubusercontent.com/xamresor/stemcell/main/README.md): what is in the box and the commands
+- [The design in plain words, with a glossary](https://raw.githubusercontent.com/xamresor/stemcell/main/docs/PLAIN.md)
+- [What works and what does not](https://raw.githubusercontent.com/xamresor/stemcell/main/docs/STATUS.md)
+
+## Optional
+
+- [Engineering design with reasons (Russian)](https://raw.githubusercontent.com/xamresor/stemcell/main/docs/LAYERS.md)
+- [Who reached these ideas first (Russian)](https://raw.githubusercontent.com/xamresor/stemcell/main/docs/PRIOR_ART.md)
+- [Changelog (Russian, long)](https://raw.githubusercontent.com/xamresor/stemcell/main/CHANGELOG.md)
+- [Knowledge Index, code search for agents over MCP](https://knowledge-index.sereda.lv)

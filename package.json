@@ -15,6 +15,7 @@
     "lint:layers": "tsx scripts/lint-layers.ts",
     "check": "npm run typecheck && npm test && npm run lint:layers && tsx scripts/gen-catalog.ts --check",
     "cell": "tsx scripts/stem-cell.ts",
+    "try": "bash scripts/try.sh",
     "vendor": "tsx scripts/vendor.ts",
     "mutations": "tsx harness/mutations/run.ts",
     "playgrounds": "tsx harness/playgrounds/run.ts",

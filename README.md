@@ -57,8 +57,12 @@ Everything else is written once and shared by all workers, in three layers:
 
 ## Run it
 
+**Coding agents:** read [`skills/stem-cell/SKILL.md`](skills/stem-cell/SKILL.md) first. It installs, chains two
+workers and writes a new one in a few commands, without the long docs.
+
 ```bash
 npm install
+npm run try                           # one minute: two workers pass a message through the queue
 npm run check                         # types, tests, layer boundaries, catalogue freshness
 npm run mutations                     # does the installer notice a broken package?
 harness/cleanroom/cleanroom.sh run    # does it install on a wiped machine? (needs docker)

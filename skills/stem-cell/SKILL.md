@@ -184,9 +184,34 @@ twice (for GitHub, use its `X-GitHub-Delivery` id). Without the token the route 
 instead. (`kind = "emit"` puts a message on the queue without running the worker; its type must be in
 `produces`.)
 
-**Not there yet:** GitHub signs webhooks with HMAC (`X-Hub-Signature-256`) and cannot send a bearer token.
-A GitHub webhook needs a small relay in front that checks the signature and forwards the body with the
-token. There is no bundled GitHub worker.
+### GitHub webhooks: `scripts/github-relay.ts`
+
+GitHub signs each webhook with HMAC (`X-Hub-Signature-256`) and cannot send the console's token. The relay
+stands in front: it checks the signature, passes only the events you name, and forwards the body to one worker
+route with the token and `Idempotency-Key: github:<X-GitHub-Delivery>`. A redelivery is answered 200
+`duplicate`; `ping` is answered `pong`; other events 202 `ignored`.
+
+```bash
+# the worker: consumes "task.github.push", with a route { path = "/push", kind = "invoke", type = "task.github.push" }
+STEM_CELL_CONSOLE_TOKEN=<token> npx tsx scripts/stem-cell.ts console &
+GITHUB_WEBHOOK_SECRET=<secret> STEM_CELL_CONSOLE_TOKEN=<token> \
+  npx tsx scripts/github-relay.ts --to /cell/<worker>/push --events push --port 8790
+# test without GitHub: sign a body, then post it like GitHub would
+SIG=$(GITHUB_WEBHOOK_SECRET=<secret> npx tsx scripts/github-relay.ts sign push.json)
+curl -X POST -H "X-Hub-Signature-256: $SIG" -H "X-GitHub-Event: push" -H "X-GitHub-Delivery: test-1" \
+     -H 'content-type: application/json' --data-binary @push.json http://127.0.0.1:8790/github
+```
+
+The worker gets GitHub's JSON as `ctx.input` (`repository.full_name`, `ref`, `commits[].message`), plus
+`ctx.input.github = { event, delivery }`. On GitHub: Payload URL `https://<host>/github`, content type
+`application/json`, the same secret. The relay listens on 127.0.0.1 by default: put a TLS proxy in front, or
+pass `--host 0.0.0.0` on purpose. Run on 2026-12-19 on a bare Debian box: push with 1 commit → 1 CHANGELOG
+line; the same delivery again → `duplicate`; a wrong signature → 401.
+
+Two things to know. A failed run stays in the queue and is retried, so its delivery id is "seen": GitHub's
+Redeliver gets `duplicate`, and the retry happens on the worker's side. And the HTTP answer of an `invoke`
+route is the run of the oldest message waiting for that worker, which after a failure can be an earlier
+delivery; the new one waits for the next `pump`, or run the worker with `cell <name>` as well.
 
 ## 6. Rules the checks enforce
 

@@ -14,7 +14,7 @@ npm run try    # prints "ok: crm-gather -> queue -> crm-view"
 
 On a fresh clone `stem-cell health` shows about 12 of 35 bundled workers red until the machine grants them mail, a model or paths. That is expected; check only the workers you use with `npx tsx scripts/stem-cell.ts health <name>`. All commands: `--help`.
 
-Good fit: chains of small jobs triggered by a schedule, a message or an HTTP call (sort leads, draft a reply, collect a morning brief), where you want each step logged, priced and checked against files on disk. Not there yet: several machines, roles and access control, ready adapters to outside systems (a GitHub webhook needs a small relay that checks the HMAC signature).
+Good fit: chains of small jobs triggered by a schedule, a message or an HTTP call (sort leads, draft a reply, collect a morning brief), where you want each step logged, priced and checked against files on disk. Not there yet: several machines, roles and access control, ready adapters to most outside systems. GitHub webhooks come in through `scripts/github-relay.ts` (checks the HMAC signature, drops redeliveries), described in the skill.
 
 ## For agents
 

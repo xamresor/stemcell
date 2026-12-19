@@ -73,6 +73,7 @@ npx tsx scripts/stem-cell.ts pump     # work through the message queue
 npx tsx scripts/stem-cell.ts console  # open the workers' pages (one entry point)
 npx tsx scripts/stem-cell.ts cost     # which steps have earned the right to become code
 npx tsx scripts/stem-cell.ts mcp      # read-only MCP server on stdio: workers, runs, what waits for you
+npx tsx scripts/github-relay.ts --help   # GitHub webhooks into one worker: signature, redeliveries
 npm run playgrounds                   # one organism, several different businesses
 npx tsx scripts/graph.ts              # map: who passes what to whom
 ```

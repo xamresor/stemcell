@@ -11,6 +11,7 @@ import { makeEnvelope } from "../src/envelope.js";
 import { StaticRegistry } from "../src/registry.js";
 import { parseManifest } from "../src/manifest.js";
 import { echoModel, interpolate } from "../src/executors.js";
+import { makeTick } from "../src/pulse.js";
 import { humanInbox } from "../src/projections.js";
 
 interface Fixture {
@@ -623,5 +624,22 @@ test("a message that waits for money does not hold up the one behind it that nee
   cell.offer(asked(f, "free"));
   const receipts = await cell.pump(1);
   assert.deepEqual(receipts.map((r) => [r.runId, r.status]), [["costly", "refused"], ["free", "ok"]]);
+  f.cleanup();
+});
+
+test("a worker that is switched off does not collect a day of ticks, and real work still waits for it", async () => {
+  const f = fixture();
+  f.write("greeter", CODE_ONLY, { "steps/greet.mjs": GREET_MJS }, { enabled: false });
+  const cell = await Cell.open({ cellRoot: f.cellDir("greeter"), medium: f.medium });
+  cell.offer(asked(f, "a real question"));
+  for (let minute = 0; minute < 120; minute++) {
+    cell.offer(makeTick({ type: "task.demo.asked", period: "minute", nowMs: f.medium.clock.now() }));
+    cell.offer(makeTick({ type: "task.demo.asked", period: "day", nowMs: f.medium.clock.now() }));
+    await cell.pump(10);
+    f.medium.clock.advance(60_000);
+  }
+  assert.ok(f.medium.delivery.depth("greeter") <= 4, `depth ${f.medium.delivery.depth("greeter")}: the question, today's tick, the last minute or two`);
+  assert.ok(f.medium.delivery.depth("greeter") >= 2, "the question and the daily tick are still there");
+  assert.equal(f.medium.delivery.deadCount("greeter"), 0);
   f.cleanup();
 });

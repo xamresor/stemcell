@@ -89,7 +89,7 @@ test("a cap of zero is refused before anything is spawned", async () => {
 
 test("the model id goes through as -m and into the port name", async () => {
   const seen = { args: [] as string[][] };
-  const m = new CodexCliModel({ model: "gpt-5-mini", spawnFn: fakeSpawn({ stdout: OK, last: "ping pong" }, seen) });
+  const m = new CodexCliModel({ model: "gpt-5-mini", spawnFn: fakeSpawn({ stdout: OK, last: "ping pong" }, seen), hasBwrap: () => true, resolveExe: () => "/opt/codex" });
   assert.equal(m.name, "cli:codex:gpt-5-mini");
   await m.call({ prompt: "x", capUsd: 0.05 });
   const a = seen.args[0]!;

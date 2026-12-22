@@ -10,7 +10,7 @@
 // So a tick's idempotency key is its UTC time bucket: two ticks inside the same minute, hour, day or
 // week are the same tick, and the wire dedupes the second one without anybody checking.
 import { HIGH } from "./trust.js";
-import { makeEnvelope, type Envelope } from "./envelope.js";
+import { makeEnvelope, payloadOf, sourceOf, type Envelope } from "./envelope.js";
 
 export const PERIODS = ["minute", "five", "quarter", "half", "hour", "day", "week", "none"] as const;
 export type Period = (typeof PERIODS)[number];
@@ -51,6 +51,24 @@ export function bucketKey(period: Period, nowMs: number): string {
     case "none":
       return String(nowMs); // every call is its own bucket — for a deliberately repeatable trigger
   }
+}
+
+const MINUTE_MS = 60_000;
+const LENGTH_MS: Partial<Record<string, number>> = {
+  minute: MINUTE_MS, five: 5 * MINUTE_MS, quarter: 15 * MINUTE_MS, half: 30 * MINUTE_MS,
+  hour: 60 * MINUTE_MS, day: 24 * 60 * MINUTE_MS, week: 7 * 24 * 60 * MINUTE_MS,
+};
+
+/**
+ * Is this an occasion whose turn has passed, because the next one of its kind has come? A worker that was
+ * switched off or over its limit all day owes nobody the 1440 minute ticks it slept through.
+ */
+export function isPastTick(env: Envelope, nowMs: number): boolean {
+  if (!["pulse", "schedule"].includes(sourceOf(env))) return false;
+  const { bucket, period } = payloadOf(env);
+  const length = LENGTH_MS[String(period)];
+  const sentAt = Date.parse(env.status.timestamp ?? "");
+  return typeof bucket === "string" && length !== undefined && nowMs - sentAt >= length;
 }
 
 export interface MakeTick {

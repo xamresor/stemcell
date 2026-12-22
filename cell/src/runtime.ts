@@ -28,6 +28,7 @@ import { makeEnvelope, payloadOf, idemOf, traceOf, trustOf, typeOf, type Envelop
 import { MONEY_STEP, runsInLastHour } from "./projections.js";
 import { makeObserveExecutor } from "./observe.js";
 import type { Quarantine } from "./canary.js";
+import { isPastTick } from "./pulse.js";
 import { BUSY_LIMIT_MS } from "./liveness.js";
 import { loadScheduledTypes } from "./schedule.js";
 
@@ -70,6 +71,9 @@ export const SELF_TYPE = "serve.self";
 
 /** How long a message that met a limit waits before it is offered again. */
 const DEFER_MS = 60_000;
+
+/** How many messages one pass of the queue may put back; the next pass goes on from there. */
+const MAX_PUT_BACK = 100;
 
 /** The longest one run may keep renewing its lease. Past this it counts as hung and another copy may take over. */
 export const MAX_HOLD_MS = BUSY_LIMIT_MS;
@@ -307,16 +311,15 @@ export class Cell {
   async pump(max = 1, o: { onClaim?: () => void } = {}): Promise<Receipt[]> {
     const out: Receipt[] = [];
     let done = 0;
-    while (done < max) {
+    // What cannot run now is put back and the next one is looked at: it may need no money, or be an old tick
+    // that only has to be settled. Put back means out of reach for a minute, so this ends.
+    while (done < max && out.length - done < MAX_PUT_BACK) {
       const claimed = this.medium.delivery.claimNext(this.manifest.name);
       if (!claimed) break;
       o.onClaim?.();
       const receipt = await this.work(claimed);
       out.push(receipt);
       if (!receipt.deferred) done++;
-      // Switched off or over the hourly limit stops every message, so leave the rest where they are. No money
-      // stops only this one: the next may not need the model, and it must not wait behind the one that does.
-      else if (this.notNow()) break;
     }
     return out;
   }
@@ -388,11 +391,13 @@ export class Cell {
    * attempt. It used to be left claimed, so every expired lease counted as an attempt and five of them —
    * ten minutes — buried work that only had to wait (found 2026-12-22).
    *
-   * A redraw is the exception: nobody waits for a page that was asked for a minute ago.
+   * Two exceptions, settled instead of kept: a redraw, because nobody waits for a page that was asked for a
+   * minute ago, and a tick whose next one has already come. Without the second, a worker that is switched off
+   * collects a tick a minute for ever, and works through all of them on the day it is switched on.
    */
   private postpone(env: Envelope, runId: string, reason: string, claim?: Claim): Receipt {
     if (!claim) return this.refusal(runId, reason);
-    if (typeOf(env) === SELF_TYPE) {
+    if (typeOf(env) === SELF_TYPE || isPastTick(env, this.medium.clock.now())) {
       this.medium.delivery.complete(claim.seq, claim.attempts);
       return this.refusal(runId, reason);
     }

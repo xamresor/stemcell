@@ -70,6 +70,11 @@ function room(t: { after(fn: () => void): void }) {
   };
 }
 
+test("a refusal names the worker that is red, however many green ones are listed after it", (t) => {
+  const health = `echo "❌ mailer"; echo "    ✗ config host"; for i in $(seq 200); do echo "✅ worker-$i is fine and says so"; done; exit 1`;
+  room(t).refused({ health }, /❌ mailer\n {4}✗ config host/);
+});
+
 test("a healthy package becomes live, keeps its state outside, and is pinned", (t) => {
   const r = room(t);
   const dir = r.land({ signed: true });

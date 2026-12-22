@@ -254,6 +254,12 @@ function prepare(l: Landing): void {
   l.mark("install", true);
 }
 
+/** What a red check said: its red lines first. The answer names every worker, and the last 2000 characters may all be green. */
+function whyRed(out: string): string {
+  const red = out.split("\n").filter((line) => /^\s*[❌✗]/u.test(line)).slice(0, 40);
+  return red.length ? red.join("\n") : out.slice(-2000);
+}
+
 function healthBefore(l: Landing): void {
   step(`health (before the switch): ${l.manifest.commands.health}`);
   const res = sh(l.state, l.manifest.commands.health, l.release);
@@ -261,7 +267,7 @@ function healthBefore(l: Landing): void {
     // Asking opened the live stores, and opening them migrates them. The answer is no, so undo that while
     // the only code that can is still on disk.
     giveBack(l);
-    refuse(l, "health-before", `health red — nothing was switched:\n${res.out.slice(-2000)}`);
+    refuse(l, "health-before", `health red — nothing was switched:\n${whyRed(res.out)}`);
   }
   l.mark("health-before", true);
 }
@@ -273,7 +279,7 @@ function switchAndAskAgain(l: Landing): void {
   const res = sh(l.state, l.manifest.commands.health, l.current);
   l.mark("health-after", res.ok);
   if (res.ok) return;
-  console.error(res.out.slice(-2000));
+  console.error(whyRed(res.out));
   rollback(l);
 }
 

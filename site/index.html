@@ -8,6 +8,11 @@
 <script defer src="https://stats.sereda.lv/script.js" data-website-id="d5c5ba4d-6ff3-4c02-92eb-a69d2c0f7622"></script>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="canonical" href="https://stemcell.sereda.lv/">
+<link rel="alternate" hreflang="en" href="https://stemcell.sereda.lv/">
+<link rel="alternate" hreflang="lv" href="https://stemcell.sereda.lv/lv/">
+<link rel="alternate" hreflang="ru" href="https://stemcell.sereda.lv/ru/">
+<link rel="alternate" hreflang="de" href="https://stemcell.sereda.lv/de/">
+<link rel="alternate" hreflang="x-default" href="https://stemcell.sereda.lv/">
 <link rel="alternate" type="text/plain" href="/llms.txt" title="For AI agents: plain text instead of this page">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://stemcell.sereda.lv/">
@@ -61,6 +66,10 @@ code,pre,.mono{font-family:var(--mono)}
 .nav-facts span{padding:8px 10px;border-right:1px solid #3A3631}
 .nav-facts span:last-child{border-right:0;margin-left:auto}
 .nav-facts b{color:var(--on-dark);font-weight:500}
+.nav-facts .langs{padding:0;display:flex}
+.langs a{color:var(--on-dark-muted);text-decoration:none;padding:8px 9px;min-width:36px;text-align:center}
+.langs a:hover,.langs a[aria-current]{color:var(--on-dark)}
+.langs a[aria-current]{text-decoration:underline;text-underline-offset:4px}
 @media (max-width:620px){.nav-links a.opt{display:none}.nav-facts span.opt{display:none}}
 
 /* hero */
@@ -231,6 +240,7 @@ footer a{color:var(--ink)}
     <span><b>35</b> workers</span>
     <span class="opt"><b>557</b> tests</span>
     <span>AGPL-3.0</span>
+    <span class="langs" role="group" aria-label="Language"><a href="/" aria-current="page" hreflang="en" lang="en" aria-label="English">EN</a><a href="/lv/" hreflang="lv" lang="lv" aria-label="Latviešu">LV</a><a href="/ru/" hreflang="ru" lang="ru" aria-label="Русский">RU</a><a href="/de/" hreflang="de" lang="de" aria-label="Deutsch">DE</a></span>
   </div>
 </nav>
 

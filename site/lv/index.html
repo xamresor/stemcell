@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="lv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stem Cell: MI darbinieki, kas nodod uzdevumu tālāk</title>
+<meta name="description" content="Mazi MI darbinieki tavā serverī. Katrs ņem uzdevumus, kuriem pieteicies, izdara savu daļu un pārējo nodod tālāk. Atvērtais kods, AGPL-3.0.">
+<script defer src="https://stats.sereda.lv/script.js" data-website-id="d5c5ba4d-6ff3-4c02-92eb-a69d2c0f7622"></script>
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://stemcell.sereda.lv/lv/">
+<link rel="alternate" hreflang="en" href="https://stemcell.sereda.lv/">
+<link rel="alternate" hreflang="lv" href="https://stemcell.sereda.lv/lv/">
+<link rel="alternate" hreflang="ru" href="https://stemcell.sereda.lv/ru/">
+<link rel="alternate" hreflang="de" href="https://stemcell.sereda.lv/de/">
+<link rel="alternate" hreflang="x-default" href="https://stemcell.sereda.lv/">
+<link rel="alternate" type="text/plain" href="/llms.txt" title="MI aģentiem: vienkāršs teksts šīs lapas vietā">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://stemcell.sereda.lv/lv/">
+<meta property="og:title" content="Stem Cell: MI darbinieki, kas nodod uzdevumu tālāk">
+<meta property="og:description" content="Mazi MI darbinieki tavā serverī. Katrs ņem uzdevumus, kuriem pieteicies, izdara savu daļu un nodod rezultātu tālāk.">
+<meta property="og:image" content="https://stemcell.sereda.lv/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+@font-face{font-family:Geist;src:url(../fonts/Geist-Variable.woff2) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Geist Mono';src:url(../fonts/GeistMono-Variable.woff2) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Geist Pixel';src:url(../fonts/GeistPixel-Square.woff2) format('woff2');font-display:swap}
+
+:root{
+  --paper:#EEEBE3;
+  --paper-2:#E5E1D7;
+  --ink:#1C1B19;
+  --graphite:#262421;
+  --graphite-2:#312E2A;
+  --rule:#CFCAC0;
+  --muted:#625E56;
+  --on-dark:#E9E5DC;
+  --on-dark-muted:#A29C91;
+  --lead:#D98A1E;
+  --client:#23917F;
+  --brief:#5E68D8;
+  --sans:Geist,ui-sans-serif,system-ui,sans-serif;
+  --mono:'Geist Mono',ui-monospace,monospace;
+  --pixel:'Geist Pixel','Geist Mono',ui-monospace,monospace;
+  --wrap:1180px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:90px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.6 var(--sans);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--brief);outline-offset:3px;border-radius:4px}
+.wrap{max-width:var(--wrap);margin:0 auto;padding:0 clamp(20px,4vw,48px)}
+code,pre,.mono{font-family:var(--mono)}
+
+/* nav: one dark pill, the only chrome */
+.nav{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:20;background:var(--graphite);color:var(--on-dark);border-radius:12px;padding:6px 6px 0;box-shadow:0 10px 30px -12px rgba(28,27,25,.45);width:min(640px,calc(100% - 24px));transition:transform .25s ease}
+.nav.away{transform:translate(-50%,-150%)}
+@media (prefers-reduced-motion:reduce){.nav{transition:none}}
+.nav-row{display:flex;align-items:center;gap:4px}
+.brand{display:flex;align-items:center;gap:9px;padding:6px 10px;text-decoration:none;font-weight:600;font-size:15px;letter-spacing:-.01em}
+.brand svg{flex:none}
+.nav-links{display:flex;gap:2px;margin-left:auto}
+.nav-links a{font:500 13px/1 var(--mono);text-decoration:none;color:var(--on-dark-muted);padding:9px 10px;border-radius:7px}
+.nav-links a:hover{color:var(--on-dark);background:var(--graphite-2)}
+.nav-facts{display:flex;border-top:1px solid #3A3631;margin-top:6px;font:12px/1 var(--mono);color:var(--on-dark-muted)}
+.nav-facts span{padding:8px 10px;border-right:1px solid #3A3631}
+.nav-facts span:last-child{border-right:0;margin-left:auto}
+.nav-facts b{color:var(--on-dark);font-weight:500}
+.nav-facts .langs{padding:0;display:flex}
+.langs a{color:var(--on-dark-muted);text-decoration:none;padding:8px 9px;min-width:36px;text-align:center}
+.langs a:hover,.langs a[aria-current]{color:var(--on-dark)}
+.langs a[aria-current]{text-decoration:underline;text-underline-offset:4px}
+@media (max-width:620px){.nav-links a.opt{display:none}.nav-facts span.opt{display:none}}
+
+/* hero */
+.hero{position:relative;min-height:100svh;overflow:hidden;border-bottom:1px solid var(--rule)}
+#arena{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hero-copy{position:relative;z-index:2;padding-top:clamp(150px,22vh,220px);padding-bottom:120px;pointer-events:none}
+.hero-copy > *{pointer-events:auto}
+h1{font-weight:500;font-size:clamp(40px,5.4vw,76px);line-height:1.02;letter-spacing:-.035em;margin:0;max-width:8.2em}
+.lede{max-width:27em;margin:26px 0 0;font-size:clamp(17px,1.5vw,19px);color:#3D3A35}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:30px}
+.btn{display:inline-flex;align-items:center;height:46px;padding:0 20px;border-radius:9px;font:500 15px/1 var(--sans);text-decoration:none;border:1px solid var(--ink)}
+.btn-dark{background:var(--ink);color:var(--paper)}
+.btn-dark:hover{background:#000}
+.btn-line{background:rgba(238,235,227,.7)}
+.btn-line:hover{background:var(--paper)}
+.legend{position:absolute;z-index:2;left:0;right:0;bottom:26px}
+.legend .wrap{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;font:13px/1.4 var(--mono);color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:-1px}
+.legend .now{margin-left:auto;color:var(--ink);font-size:14.5px;background:rgba(247,245,240,.85);border:1px solid var(--rule);border-radius:20px;padding:5px 12px}
+.legend .now em{font-style:normal;color:var(--muted)}
+.card{position:absolute;z-index:5;width:min(300px,calc(100% - 24px));background:var(--graphite);color:var(--on-dark);border-radius:10px;padding:16px 18px 14px;font:13px/1.5 var(--mono);box-shadow:0 18px 40px -16px rgba(28,27,25,.55)}
+.card[hidden]{display:none}
+.card h3{font:600 17px/1.2 var(--sans);margin:0 0 4px;letter-spacing:-.01em}
+.card .what{color:var(--on-dark-muted);font-family:var(--sans);font-size:14px;margin:0 0 12px}
+.card dl{margin:0;display:grid;grid-template-columns:4.6em 1fr;gap:6px 10px}
+.card dt{color:var(--on-dark-muted)}
+.card dd{margin:0;overflow-wrap:anywhere}
+.card dd span + span{margin-top:2px}
+.card button{position:absolute;top:8px;right:8px;background:none;border:0;color:var(--on-dark-muted);font:16px var(--mono);cursor:pointer;padding:4px 8px;border-radius:6px}
+.card button:hover{color:var(--on-dark)}
+@media (max-width:860px){.card{position:relative;left:auto !important;top:auto !important;order:2;width:auto;margin:0 12px 10px}}
+.picks{display:flex;flex-wrap:wrap;gap:6px;width:100%}
+.picks button{font:12.5px/1 var(--mono);color:var(--muted);background:transparent;border:1px solid var(--rule);border-radius:20px;padding:6px 10px;cursor:pointer}
+.picks button:hover,.picks button[aria-pressed=true]{color:var(--ink);border-color:var(--ink)}
+@media (max-width:860px){
+  .hero{min-height:0;display:flex;flex-direction:column}
+  #arena{position:relative;inset:auto;height:430px;order:2}
+  .hero-copy{padding-top:150px;padding-bottom:10px}
+  .legend{position:relative;bottom:auto;order:3;padding:6px 0 24px}
+  .legend .now{margin-left:0;width:100%}
+}
+
+/* sections */
+section{padding:clamp(80px,11vw,140px) 0}
+.why{padding-bottom:0}
+.why-q{color:#C02E1A;font-weight:800;font-size:clamp(26px,3.3vw,44px);line-height:1.14;letter-spacing:-.025em;margin:0 0 .5em}
+.why-a{font-weight:500;font-size:clamp(26px,3.3vw,44px);line-height:1.14;letter-spacing:-.025em;margin:0;max-width:22em}
+.why-a + .why-a{margin-top:.7em}
+.why-a b{font-weight:800;color:#C02E1A}
+.why-more{color:var(--muted);max-width:38em;margin:28px 0 0}
+h2{font-weight:500;font-size:clamp(30px,3.6vw,46px);line-height:1.08;letter-spacing:-.025em;margin:0 0 20px;max-width:15em}
+.sub{color:var(--muted);max-width:34em;margin:0}
+.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(32px,6vw,90px);align-items:start}
+@media (max-width:860px){.two{grid-template-columns:1fr}}
+
+/* the receipt */
+.receipt{background:#F7F5F0;border:1px solid var(--rule);border-radius:4px;padding:26px 26px 20px;font:14px/1.5 var(--mono);position:relative;box-shadow:0 1px 0 var(--rule)}
+.receipt:before,.receipt:after{content:"";position:absolute;left:0;right:0;height:10px;background:radial-gradient(circle at 5px 0,var(--paper) 4px,transparent 4.5px) 0 0/14px 10px repeat-x}
+.receipt:before{top:-1px}
+.receipt:after{bottom:-1px;transform:scaleY(-1)}
+.r-head{display:flex;justify-content:space-between;color:var(--muted);padding-bottom:14px;border-bottom:1px dashed var(--rule)}
+.r-line{display:grid;grid-template-columns:2.2em 1fr auto;gap:10px;padding:11px 0;border-bottom:1px dashed var(--rule)}
+.r-line:last-of-type{border-bottom:0}
+.r-n{color:var(--muted)}
+.r-what small{display:block;color:var(--muted);font-size:12.5px}
+.tag{font-size:12px;padding:2px 8px;border-radius:20px;border:1px solid currentColor;white-space:nowrap;height:fit-content}
+.tag.code{color:#4C4943}
+.tag.model{color:#4650C4}
+.tag.person{color:#8A5505}
+.r-foot{margin-top:14px;padding-top:14px;border-top:1px solid var(--ink);color:#3D3A35;font-size:13px}
+.ball{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--lead);vertical-align:-1px;margin-right:6px}
+.note{margin-top:28px;padding-left:16px;border-left:2px solid var(--lead);color:#3D3A35;max-width:32em}
+.note b{font-weight:600}
+
+/* dark: checks */
+.dark{background:var(--graphite);color:var(--on-dark)}
+.dark .sub{color:var(--on-dark-muted)}
+.rules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 56px;margin-top:56px}
+.rule{padding:24px 0;border-top:1px solid #3F3B35}
+.rule h3{font-weight:500;font-size:21px;letter-spacing:-.01em;margin:0 0 8px}
+.rule p{margin:0;color:var(--on-dark-muted);max-width:30em}
+@media (max-width:760px){.rules{grid-template-columns:1fr}}
+
+/* ide */
+.ide{background:var(--graphite);color:var(--on-dark);border-radius:10px;overflow:hidden;font:13.5px/1.65 var(--mono);box-shadow:0 30px 60px -30px rgba(28,27,25,.5)}
+.ide-bar{display:flex;gap:16px;padding:10px 14px;border-bottom:1px solid #3A3631;color:var(--on-dark-muted);font-size:12.5px}
+.ide-bar b{color:var(--on-dark);font-weight:500}
+.ide-body{display:grid;grid-template-columns:200px 1fr}
+.tree{padding:14px 10px;border-right:1px solid #3A3631;color:var(--on-dark-muted);white-space:pre}
+.tree .on{color:var(--on-dark);background:var(--graphite-2);border-radius:4px}
+.src{padding:14px 18px;white-space:pre;overflow-x:auto;color:#CFC9BE}
+.src .c{color:#A19B90}
+.src .k{color:#E7B867}
+.src .s{color:#8FD0C4}
+@media (max-width:760px){.ide-body{grid-template-columns:1fr}.tree{border-right:0;border-bottom:1px solid #3A3631}}
+.layers{margin-top:34px;display:grid;gap:0}
+.layer{display:grid;grid-template-columns:9em 1fr;gap:16px;padding:16px 0;border-top:1px solid var(--rule)}
+.layer b{font-weight:600}
+.layer span{color:#3D3A35}
+@media (max-width:560px){.layer{grid-template-columns:1fr;gap:4px}}
+
+/* your own worker */
+.yours{padding-top:0}
+.yours .cmd{margin-top:0;max-width:none;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
+.yours h3{font-weight:500;font-size:21px;letter-spacing:-.01em;margin:0 0 14px}
+.yours .cmd + h3{margin-top:36px}
+.yours .tree{border:1px solid var(--rule);border-radius:10px;background:#F7F5F0;color:var(--muted);padding:16px 18px;font:14px/1.7 var(--mono);overflow-x:auto}
+.yours .tree b{color:var(--ink);font-weight:500}
+.yours .fair{margin-top:28px}
+.yours .two > *{min-width:0}
+@media (max-width:560px){.yours .tree{font-size:11px;padding:14px 12px}}
+
+/* install */
+.install{background:var(--paper-2);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.big{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 48px;margin:34px 0 10px}
+.big .n{font-family:var(--pixel);font-size:clamp(110px,17vw,220px);line-height:.82;letter-spacing:-.02em}
+.big .unit{font-family:var(--pixel);font-size:clamp(40px,5vw,64px);margin-left:6px}
+.install .after-cmd{margin-top:18px}
+.big .vs{max-width:19em;padding-bottom:10px;color:#3D3A35}
+.big .vs b{font-weight:600;color:var(--ink)}
+.cmd{margin-top:48px;background:var(--ink);color:#E9E5DC;border-radius:10px;padding:20px 90px 20px 22px;white-space:pre;overflow-x:auto;font:14.5px/1.9 var(--mono);position:relative;max-width:640px}
+.cmd .p{color:#A19B90;user-select:none}
+.copy{position:absolute;top:12px;right:12px;background:transparent;color:#CFC9BE;border:1px solid #4A463F;border-radius:7px;font:12.5px var(--mono);padding:6px 10px;cursor:pointer}
+.copy:hover{color:#fff;border-color:#8C867B}
+@media (max-width:560px){.cmd{font-size:12px;padding:52px 16px 16px}}
+.term{margin-top:56px;background:#1C1B19;border-radius:10px;overflow:hidden;font:13.5px/1.7 var(--mono);max-width:860px}
+.term-bar{display:flex;flex-wrap:wrap;gap:4px 16px;padding:10px 16px;border-bottom:1px solid #3A3631;color:var(--on-dark-muted);font-size:12.5px}
+.term-bar b{color:var(--on-dark);font-weight:500}
+.term pre{margin:0;padding:16px 18px;white-space:pre-wrap;overflow-wrap:anywhere;color:#CFC9BE}
+.term .bad{color:#F0B45B}
+.term-note{margin:16px 0 0;color:var(--on-dark-muted);max-width:40em}
+.ask{background:var(--graphite);color:var(--on-dark)}
+.ask h2{max-width:13em}
+.ask p{color:var(--on-dark-muted);max-width:34em;margin:0 0 30px}
+.ask .btn{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+.ask .btn:hover{background:#fff}
+.pair{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(24px,6vw,90px);align-items:start}
+.pair h3{font-weight:500;font-size:clamp(24px,2.6vw,32px);letter-spacing:-.02em;margin:0;line-height:1.15}
+.pair p{margin:0 0 14px;color:#3D3A35;max-width:32em}
+@media (max-width:760px){.pair{grid-template-columns:1fr}}
+.soon{font:13px/1.5 var(--mono);color:var(--muted);margin:14px 0 0}
+
+/* works with + footer */
+.with{display:flex;flex-wrap:wrap;gap:24px 60px;align-items:baseline;justify-content:space-between}
+.with a{font-size:clamp(26px,3vw,36px);letter-spacing:-.02em;font-weight:500;text-decoration-thickness:1px;text-underline-offset:6px}
+footer{border-top:1px solid var(--rule);padding:28px 0 40px;font:13px/1.6 var(--mono);color:var(--muted)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:10px 28px;justify-content:space-between}
+footer a{color:var(--ink)}
+</style>
+</head>
+<body>
+
+<nav class="nav" aria-label="Galvenā izvēlne">
+  <div class="nav-row">
+    <a class="brand" href="#top" aria-label="Stem Cell, uz augšu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="6.5" cy="7.5" r="1.6" fill="#D98A1E"/><circle cx="11.5" cy="10.5" r="1.6" fill="#23917F"/></svg>
+      Stem Cell
+    </a>
+    <div class="nav-links">
+      <a href="#run" class="opt">Piemērs</a>
+      <a href="#inside">Uzbūve</a>
+      <a href="#install">Uzstādīt</a>
+      <a href="#ask" class="opt" data-umami-event="contact-nav">Saziņa</a>
+      <a href="https://github.com/xamresor/stemcell" data-umami-event="source" data-umami-event-from="nav">Kods</a>
+    </div>
+  </div>
+  <div class="nav-facts" aria-label="Projekta fakti">
+    <span><b>35</b> darbinieki</span>
+    <span class="opt"><b>557</b> testi</span>
+    <span>AGPL-3.0</span>
+    <span class="langs" role="group" aria-label="Valoda"><a href="/" hreflang="en" lang="en" aria-label="English">EN</a><a href="/lv/" aria-current="page" hreflang="lv" lang="lv" aria-label="Latviešu">LV</a><a href="/ru/" hreflang="ru" lang="ru" aria-label="Русский">RU</a><a href="/de/" hreflang="de" lang="de" aria-label="Deutsch">DE</a></span>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <canvas id="arena" aria-label="Animācija: mazas teksta figūriņas padod cita citai krāsainas bumbas. Katra bumba ir uzdevums ar savu ceļu." role="img"></canvas>
+  <div class="wrap hero-copy">
+    <h1>MI darbinieki, kas nodod uzdevumu tālāk.</h1>
+    <p class="lede">Stem Cell darbina mazus MI darbiniekus tavā serverī. Katrs ņem tikai tos uzdevumus, kuriem pieteicies, izdara savu daļu un nodod rezultātu tālāk. Maziem uzņēmumiem un izstrādātājiem, kas savus datus tur pie sevis.</p>
+    <div class="actions">
+      <a class="btn btn-dark" href="https://github.com/xamresor/stemcell" data-umami-event="source" data-umami-event-from="hero">Skatīt kodu</a>
+      <a class="btn btn-line" href="#run" data-umami-event="see-run">Skatīt piemēru</a>
+    </div>
+    <p class="soon">Atvērtais kods ar AGPL-3.0 licenci. Strādā ar Claude vai Codex.</p>
+  </div>
+  <div class="legend" aria-label="Ko nozīmē bumbu krāsas">
+    <div class="wrap">
+      <span><i style="background:var(--lead)"></i>pieteikums no darbu portāla</span>
+      <span><i style="background:var(--client)"></i>klienta ziņa Telegram</span>
+      <span><i style="background:var(--brief)"></i>rīta kopsavilkums</span>
+      <span class="now" aria-live="off"><em>piemērs:</em> <span id="now">gaida pirmo uzdevumu</span></span>
+      <div class="picks" id="picks" role="group" aria-label="Atvērt darbinieka kartīti"></div>
+    </div>
+  </div>
+  <div class="card" id="card" hidden role="dialog" aria-labelledby="card-h"><button type="button" id="card-x" aria-label="Aizvērt">×</button><h3 id="card-h"></h3><p class="what" id="card-w"></p><dl><dt>saņem</dt><dd id="card-t"></dd><dt>nodod</dt><dd id="card-p"></dd></dl></div>
+</header>
+
+<section class="why" id="why">
+  <div class="wrap">
+    <p class="why-q">Kāpēc Stem Cell?</p>
+    <p class="why-a">Tāpēc, ka tas radīts <b>uzdevumu kristalizācijai</b>: solis, ko modelis vienmēr dara vienādi, sacietē par parastu kodu.</p>
+    <p class="why-a">Un tā pamatā ir <b>tā pati ideja, kas Kubernetes</b>: tu pasaki, ko darbinieks saņem un nodod, pārējo izdara platforma.</p>
+    <p class="why-more">Kristalizēts solis neko nemaksā un nekad neatstāj tavu datoru. Vispirms kods strādā modeļa ēnā; ja tā atbildes sāk atšķirties, solis atgriežas pie modeļa.</p>
+  </div>
+</section>
+
+<section id="run">
+  <div class="wrap two">
+    <div>
+      <h2>Katrs darbs atstāj čeku.</h2>
+      <p class="sub">Viens pieteikums no darbu portāla, no sākuma līdz beigām. Katra rinda ir darbinieks, kas dara savu daļu. Redzams, kurš to izdarīja: parasts kods, modelis vai tu.</p>
+      <p class="note"><b>Izmērīts atlases darbiniekā:</b> viens modeļa izsaukums maksā ap 0,034 $, tātad divdesmit sludinājumi pa vienam maksātu ap 0,70 $. Stem Cell tos saliek vienā izsaukumā, un koda solis sadala atbildi un pārbauda katru spriedumu.</p>
+    </div>
+    <div class="receipt" role="table" aria-label="Viena pieteikuma soļi">
+      <div class="r-head"><span><span class="ball" aria-hidden="true"></span>pieteikums #482</span><span>piemērs</span></div>
+      <div class="r-line" role="row"><span class="r-n">1</span><span class="r-what">vākšana<small>lasa darbu portālu, atrod jaunu sludinājumu</small></span><span class="tag code">kods</span></div>
+      <div class="r-line" role="row"><span class="r-n">2</span><span class="r-what">atlase<small>vērtē pēc taviem rakstītajiem noteikumiem</small></span><span class="tag model">modelis</span></div>
+      <div class="r-line" role="row"><span class="r-n">3</span><span class="r-what">pārbaude<small>katrs spriedums attiecas uz nosūtītu sludinājumu</small></span><span class="tag code">kods</span></div>
+      <div class="r-line" role="row"><span class="r-n">4</span><span class="r-what">vēstule<small>uzraksta atbildi un cenu</small></span><span class="tag model">modelis</span></div>
+      <div class="r-line" role="row"><span class="r-n">5</span><span class="r-what">tavs galds<small>tu izlasi to Telegram un izvēlies: sūtīt vai nē</small></span><span class="tag person">tu</span></div>
+      <div class="r-line" role="row"><span class="r-n">6</span><span class="r-what">sūtīšana<small>nosūta atbildi vienu reizi un pieraksta</small></span><span class="tag code">kods</span></div>
+      <div class="r-foot">Nekas netiek nosūtīts, kamēr 5. solis to neatļauj. Klusēšana nav piekrišana.</div>
+    </div>
+  </div>
+</section>
+
+<section class="dark" id="checks">
+  <div class="wrap">
+    <h2>Modeļa vārds nav pierādījums.</h2>
+    <p class="sub">Noteikumi ir ārpus modeļa, kodā, kas kopīgs visiem darbiniekiem.</p>
+    <div class="rules">
+      <div class="rule"><h3>Izšķir faili</h3><p>Pēc modeļa soļa kods atver failus un tos pārbauda. Ja modelis saka „gatavs”, bet diskā nekā nav, darbs nav izdarīts.</p></div>
+      <div class="rule"><h3>Neskaidro izlemj cilvēks</h3><p>Neskaidrs uzdevums kļūst par jautājumu ar vārdu un termiņu. Nokavēts termiņš neko neatļauj.</p></div>
+      <div class="rule"><h3>Piekļuvi dod dators</h3><p>Pasta sūtīšana, rakstīšana ārpus savas mapes vai teksta došana modelim jāpiesaka iepriekš. Ja šeit tas nav atļauts, darbinieks nesāk strādāt.</p></div>
+      <div class="rule"><h3>Nauda tiek atlikta iepriekš</h3><p>Pirms katra modeļa izsaukuma summa tiek rezervēta, pēc tā norakstīta īstā. Ja nekas nav palicis, darbinieks guļ.</p></div>
+    </div>
+    <div class="term" aria-label="Īsta komandas health izvade">
+      <div class="term-bar"><b>$ npx tsx scripts/stem-cell.ts health</b><span>īsta izvade svaigā kopijā, saīsināta</span></div>
+<pre>· registry matches 35 manifest(s)
+✅ crm-gather
+    · step gather: module
+    · backlog 0/20
+<span class="bad">❌ contact-intake
+    ✗ boot gate — contact-intake: this deployment does not grant corpus.egress, territory.write — the cell declares the effects it needs and the deployment allowlist decides (invariant 10)</span>
+✅ crm-view
+    · step keep: module
+    · step draw: module
+    · backlog 0/20</pre>
+    </div>
+    <p class="term-note">Sarkanā rinda nozīmē, ka sistēma strādā. Neviens šajā datorā nav atļāvis šim darbiniekam rakstīt failus vai sūtīt tekstu modelim, tāpēc tas nesāka.</p>
+  </div>
+</section>
+
+<section id="inside">
+  <div class="wrap two">
+    <div>
+      <h2>Darbinieks ir viena mape.</h2>
+      <p class="sub">Ko tas saņem, ko nodod, tā iestatījumi, soļi un testi. Kopīga koda iekšā nav. Viss pārējais uzrakstīts vienreiz visiem darbiniekiem.</p>
+      <div class="layers">
+        <div class="layer"><b>Vide</b><span>Rinda, žurnāls, maks, pulkstenis un modelis. Nomaini jebkuru, darbinieki nemainās.</span></div>
+        <div class="layer"><b>Šūna</b><span>Saņem ziņu, pārbauda atļaujas, rezervē naudu, izpilda soļus, pārbauda rezultātu, pieraksta un paziņo.</span></div>
+        <div class="layer"><b>Genoms</b><span>Paša darbinieka soļi. Vienīgā daļa, kas darbiniekiem atšķiras.</span></div>
+      </div>
+    </div>
+    <div class="ide" aria-label="Īsta atlases darbinieka mape">
+      <div class="ide-bar"><b>genome/lead-triage</b><span>no repozitorija</span></div>
+      <div class="ide-body">
+<div class="tree">lead-triage/
+  <span class="on">cell.toml</span>
+  config.json
+  package.json
+  steps/
+    brief-step.ts
+    verdicts.ts
+    verify-step.ts
+  test/
+    lead-triage.test.ts</div>
+<div class="src"><span class="c"># The verifier is the point. A model that
+# judges twelve listings can quietly answer
+# about eleven, invent a thirteenth, or
+# return prose instead of a verdict.</span>
+
+<span class="k">name</span> = <span class="s">"lead-triage"</span>
+<span class="k">domain</span> = <span class="s">"leads"</span>
+<span class="k">consumes</span> = [<span class="s">"task.leads.collected"</span>]
+<span class="k">produces</span> = [<span class="s">"task.leads.judged"</span>]
+
+<span class="k">concurrency</span> = 1
+<span class="k">queue_limit</span> = 20</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="yours" id="yours">
+  <div class="wrap two">
+    <div>
+      <h2>Kāpēc vienkārši nepajautāt aģentam?</h2>
+      <p class="sub">Vienreizējam jautājumam tā arī dari. Tā ir vienkāršāk. Darbinieks atmaksājas, kad darbs atkārtojas un jādara bez tevis.</p>
+      <div class="layers">
+        <div class="layer"><b>Sāk pats</b><span>To pamodina grafiks, ziņa vai webhook. Tas pats webhook divreiz to divreiz nepalaidīs.</span></div>
+        <div class="layer"><b>Savās robežās</b><span>Pēc noklusējuma modelim nav rīku. Mape, ko tas drīkst lasīt, vai serviss, ko drīkst izsaukt, jānosauc iepriekš.</span></div>
+        <div class="layer"><b>Pierāda</b><span>Kods skatās failus diskā. Modeļa „gatavs” neko neizšķir.</span></div>
+        <div class="layer"><b>Atstāj žurnālu</b><span>Katra darba soļi, laiks, tokeni un rezultāts.</span></div>
+        <div class="layer"><b>Aug</b><span>Nākamais darbinieks gaida pirmā rezultātu. Pirmais nemainās.</span></div>
+      </div>
+    </div>
+    <div>
+      <h3>Iedod šo savam koda aģentam</h3>
+      <div class="cmd"><button class="copy" type="button" id="copy-prompt" data-umami-event="copy-prompt">Kopēt</button><span id="prompt">Izlasi https://stemcell.sereda.lv/llms.txt un prasmi (skill), uz kuru tas norāda.
+Man vajag darbinieku, kas [tavs ikdienas darbs].
+Iesaki, kurš notikums to palaiž, ko tas lasa un kur liek rezultātu.
+Pasaki godīgi, ko tas man dod salīdzinājumā ar parastu skriptu.
+Kodu pagaidām neraksti.</span></div>
+      <h3>Tavi darbinieki paliek tavi</h3>
+      <div class="tree">stemcell/            <span>mūsu kods, tu to tikai atjaunini</span>
+stem-cell-data/      <span>tava datora mape</span>
+  <b>genome/</b>            <b>tavi darbinieki, savs git</b>
+  out/  runs/        <span>rinda, rezultāti, žurnāls</span></div>
+      <p class="note fair">Stem Cell atjaunināšana neskar tavus darbiniekus, un mūsu repozitorijā tie nekad nenonāk.</p>
+    </div>
+  </div>
+</section>
+
+<section class="install" id="install">
+  <div class="wrap">
+    <h2>Uzstādi blakus vecajai versijai. Pārslēdzies tikai tad, kad jaunā ir gatava.</h2>
+    <p class="sub">Parakstīts laidiens tiek izpakots blakus strādājošajam. Tiek pārbaudīts katrs fails un paraksts, tad katram darbiniekam pajautā, vai tas ir gatavs. Ja kāda pārbaude ir sarkana, nekas netiek pārslēgts.</p>
+    <div class="big" aria-label="Pirmā uzstādīšana: 4 sekundes datora laika, 2 stundas 35 minūtes cilvēka laika">
+      <div><span class="n" id="secs">4</span><span class="unit">s</span></div>
+      <p class="vs">datora laika pirmajā uzstādīšanā. Tā pati uzstādīšana cilvēkam prasīja <b>2 h 35 min</b>. Pazīstamā datorā tās bija <b>34 min</b>, un šo skaitli mēs cenšamies samazināt.</p>
+    </div>
+    <div class="cmd" id="cmds"><button class="copy" type="button" id="copy" data-umami-event="copy-commands">Kopēt</button><span class="p">$ </span>git clone https://github.com/xamresor/stemcell.git
+<span class="p">$ </span>cd stemcell
+<span class="p">$ </span>npm install
+<span class="p">$ </span>npm run try
+<span class="p">$ </span>npx tsx scripts/stem-cell.ts console</div>
+    <p class="sub after-cmd">Node 22 vai jaunāks, Linux. <code>npm run try</code> apmēram sekundē nodod ziņu starp diviem darbiniekiem, bez modeļa un bez atslēgām. Izmanto MI aģentu? Šīs lapas vietā iedod tam <a href="/llms.txt" data-umami-event="llms-txt" data-umami-event-from="install">/llms.txt</a>.</p>
+  </div>
+</section>
+
+<section class="ask" id="ask">
+  <div class="wrap">
+    <h2>Gribi, lai tas strādā tavā serverī?</h2>
+    <p>Es uzstādu Stem Cell tavā datorā un izveidoju pirmo darbinieku vienam tavam ikdienas darbam: pieteikumu šķirošanai, atbildēm klientiem vai rīta kopsavilkumam. Tu redzi katru darbu un apstiprini to, kas iziet ārā.</p>
+    <a class="btn" href="https://www.linkedin.com/in/romans-sereda/" data-umami-event="write-to-me">Raksti man LinkedIn</a>
+  </div>
+</section>
+
+<section>
+  <div class="wrap pair">
+    <h3>Strādā kopā ar Knowledge Index</h3>
+    <div>
+      <p>Knowledge Index veido koda karti: kas ko izsauc un kas salūzīs, ja mainīs rindu. Darbinieks, kas raksta specifikāciju vai maina kodu, vispirms pajautā tam.</p>
+      <p>Tas ir mūsu otrs atvērtā koda projekts, arī ar AGPL-3.0 licenci.</p>
+      <a href="https://knowledge-index.sereda.lv/?ref=stemcell" data-umami-event="ki">knowledge-index.sereda.lv</a>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>Stem Cell. Atvērtais kods ar AGPL-3.0 licenci. Romans Sereda, Rīga.</span>
+    <span><a href="https://github.com/xamresor/stemcell" data-umami-event="source" data-umami-event-from="footer">Kods</a>&nbsp;&nbsp;&nbsp;<a href="/llms.txt" data-umami-event="llms-txt" data-umami-event-from="footer">MI aģentiem</a>&nbsp;&nbsp;&nbsp;<a href="https://www.linkedin.com/in/romans-sereda/" data-umami-event="write-to-me" data-umami-event-from="footer">Sazināties</a></span>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const canvas = document.getElementById('arena');
+  const ctx = canvas.getContext('2d');
+  const nowEl = document.getElementById('now');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const css = getComputedStyle(document.documentElement);
+  const C = {
+    ink: '#1C1B19', muted: '#625E56', dot: '#CBC6BB',
+    lead: css.getPropertyValue('--lead').trim(),
+    client: css.getPropertyValue('--client').trim(),
+    brief: css.getPropertyValue('--brief').trim(),
+    paper: css.getPropertyValue('--paper').trim()
+  };
+
+  // Ten real workers. x,y are positions inside the arena box (0..1).
+  const A = [
+    {k:'vākšana',      x:.08, y:.52, cell:'getapro-collect', w:'Pēc grafika pārbauda darbu portālu un patur tikai jaunos sludinājumus.', t:['scan_due'], p:['leads.collected']},
+    {k:'atlase',       x:.27, y:.40, cell:'lead-triage', w:'Vienā modeļa izsaukumā vērtē jaunos sludinājumus pēc taviem noteikumiem.', t:['leads.collected'], p:['leads.judged']},
+    {k:'vēstule', x:.47, y:.55, cell:'lead-letter', w:'Labam pieteikumam uzraksta atbildi un cenu, tad pajautā tev.', t:['leads.judged'], p:['human.decision_requested']},
+    {k:"tavs galds", x:.66, y:.40, cell:'tg-desk', w:'Parāda tev melnrakstu Telegram. Tu izvēlies: sūtīt vai nē.', t:['human.decision_requested','telegram_message','leads.collected'], p:['bid_send_requested','telegram_reply_requested']},
+    {k:'sūtīšana',         x:.86, y:.52, cell:'getapro-bid-send', w:'Vienu reizi nosūta tevis apstiprināto atbildi un pieraksta to.', t:['bid_send_requested'], p:['bid_sent']},
+    {k:'telegram',     x:.30, y:.10, cell:'telegram-gateway', w:'Saņem Telegram ziņas un nosūta atbildes.', t:['poll_due','telegram_reply_requested'], p:['telegram_message']},
+    {k:'uzņemšana',       x:.52, y:.06, cell:'task-intake', w:'Izlasa ziņu un izlemj, kuram darbiniekam tā domāta.', t:['telegram_message','human.reply','mail_message'], p:['crm.record_requested','crm.query_requested','uat.spec_requested','telegram_reply_requested','mail_send_requested']},
+    {k:'crm',          x:.74, y:.13, cell:'contact-intake', w:'Ieraksta kontaktu klientu kartītē un atbild.', t:['crm.record_requested'], p:['crm.recorded','crm.refresh_due','telegram_reply_requested','mail_send_requested']},
+    {k:'dienas dati',  x:.22, y:.86, cell:'day-collect', w:'Savāc dienas pastu un kalendāru.', t:['brief.due'], p:['brief.collected']},
+    {k:'dienas plāns',    x:.52, y:.90, cell:'day-brief', w:'No savāktā uzraksta rīta kopsavilkumu.', t:['brief.collected'], p:['brief.ready']}
+  ];
+  // Routes follow the real wiring of the catalogue.
+  const R = [
+    {name:'pieteikums', color:'lead', path:[0,1,2,3,4], hold:3, verb:['savākts','novērtēts','vēstule uzrakstīta',"gaida tevi",'nosūtīts']},
+    {name:'klienta ziņa', color:'client', path:[5,6,7,5], verb:['ziņa saņemta','uzdevums sadalīts','ierakstīts CRM','atbilde nosūtīta Telegram']},
+    {name:'rīta kopsavilkums', color:'brief', path:[8,9], verb:['pasts un kalendārs savākti','kopsavilkums uzrakstīts']}
+  ];
+  const SPRITE = {
+    idle:  [' .-. ', '(o o)', '/| |\\', ' / \\ '],
+    ready: ['\\.-./', '(o o)', ' | | ', ' / \\ '],
+    bump:  [' .-. ', '(^ ^)', '-|_|-', ' / \\ ']
+  };
+
+  let sel = null, hov = null;
+  let W = 0, H = 0, dpr = 1, box = {x:0,y:0,w:0,h:0}, cell = 9, line = 15, font = 14;
+  const agents = A.map((a, i) => ({...a, i, pose:'idle', until:0, bob:Math.random()*6.28}));
+  let balls = [], spawnAt = 0, last = 0, running = false, visible = true, seq = 480;
+
+  function layout(){
+    const r = canvas.getBoundingClientRect();
+    W = r.width; H = r.height; dpr = Math.min(devicePixelRatio || 1, 2);
+    canvas.width = Math.round(W*dpr); canvas.height = Math.round(H*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    const narrow = W < 860;
+    font = narrow ? 12 : 17; line = Math.round(font*1.08);
+    ctx.font = `${font}px 'Geist Mono', ui-monospace, monospace`;
+    cell = ctx.measureText('M').width;
+    if (narrow) box = {x:W*.06, y:H*.12, w:W*.82, h:H*.70};
+    else box = {x:W*.53, y:H*.26, w:W*.40, h:H*.52};
+  }
+  const pos = a => ({x: box.x + a.x*box.w, y: box.y + a.y*box.h + Math.sin(a.bob)*3});
+  const hand = a => { const p = pos(a); return {x:p.x + cell*2.5, y:p.y - line*.6}; };
+
+  function spawn(t){
+    const r = R[Math.floor(Math.random()*R.length)];
+    const first = hand(agents[r.path[0]]);
+    seq += 1 + Math.floor(Math.random()*3);
+    balls.push({r, id:seq, hop:-1, from:{x:-30, y:first.y - 40 - Math.random()*60}, t0:t, dur:1300 + Math.random()*400, arc:60 + Math.random()*70, trail:[], hold:0, done:false, ok:false});
+  }
+  function target(b){
+    if (b.hop + 1 < b.r.path.length) return hand(agents[b.r.path[b.hop+1]]);
+    return {x: W + 40, y: b.from.y - 30};
+  }
+  function step(b, t){
+    if (b.hold){ if (t < b.hold) return; b.hold = 0; b.ok = true; b.from = hand(agents[b.r.path[b.hop]]); b.t0 = t; }
+    const to = target(b); const k = Math.min(1, (t - b.t0)/b.dur);
+    const e = k<.5 ? 2*k*k : 1 - Math.pow(-2*k+2,2)/2;
+    b.x = b.from.x + (to.x - b.from.x)*e;
+    b.y = b.from.y + (to.y - b.from.y)*e - Math.sin(Math.PI*k)*b.arc;
+    const nxt = b.r.path[b.hop+1];
+    if (nxt !== undefined && k > .72){ const a = agents[nxt]; if (a.pose !== 'bump'){ a.pose='ready'; a.until=t+400; } }
+    b.trail.push({x:b.x, y:b.y}); if (b.trail.length > 26) b.trail.shift();
+    if (k >= 1){
+      b.hop++;
+      if (b.hop >= b.r.path.length){ b.done = true; return; }
+      const a = agents[b.r.path[b.hop]]; a.pose = 'bump'; a.until = t + 320;
+      const verb = b.r.verb[b.hop]; if (verb && nowEl) nowEl.textContent = `${b.r.name} #${b.id} ${verb}`;
+      b.from = hand(a); b.t0 = t; b.dur = 1100 + Math.random()*500; b.arc = 50 + Math.random()*90;
+      if (b.r.hold === b.hop){ b.hold = t + 1100; }
+    }
+  }
+
+  function drawField(){
+    ctx.fillStyle = C.dot;
+    const gx = cell*2.2, gy = line*1.5;
+    for (let y = gy*.5; y < H; y += gy){
+      for (let x = gx*.5; x < W; x += gx){
+        let ch = '.', near = null, nd = 1e9;
+        for (const b of balls){ if (b.x === undefined) continue; const d = (b.x-x)**2 + (b.y-y)**2; if (d < nd){ nd = d; near = b; } }
+        if (near && nd < 70*70){ ch = nd < 30*30 ? '+' : ':'; ctx.fillStyle = C[near.r.color]; ctx.globalAlpha = .55; ctx.fillText(ch, x, y); ctx.globalAlpha = 1; ctx.fillStyle = C.dot; }
+        else ctx.fillText(ch, x, y);
+      }
+    }
+  }
+  function drawNet(){
+    const x = box.x + .385*box.w, top = box.y - line*1.5, bot = box.y + box.h + line*2.5;
+    ctx.fillStyle = '#B4AEA2';
+    // the net steps aside where it would cross a worker or its label
+    const busy = agents.map(a => { const p = pos(a), w = ctx.measureText(a.k).width/2 + cell; const cx = p.x + cell*2.5; return {l: Math.min(p.x - cell, cx - w), r: Math.max(p.x + cell*6, cx + w), t: p.y - line*2.2, b: p.y + line*4.1}; });
+    for (let y = top; y < bot; y += line) if (!busy.some(q => x > q.l && x < q.r && y > q.t && y < q.b)) ctx.fillText('|', x, y);
+    ctx.fillText('_|_', x - cell, bot);
+  }
+  function drawAgent(a, t){
+    const p = pos(a); const lines = SPRITE[a.pose];
+    if (a === sel || a === hov){ ctx.strokeStyle = a === sel ? C.ink : C.muted; ctx.lineWidth = 1; ctx.setLineDash([3,4]); ctx.beginPath(); ctx.ellipse(p.x + cell*2.5, p.y + line*.5, cell*5, line*3.6, 0, 0, 6.283); ctx.stroke(); ctx.setLineDash([]); }
+    ctx.fillStyle = C.ink;
+    lines.forEach((s, j) => ctx.fillText(s, p.x, p.y + j*line - line*1.5));
+    ctx.fillStyle = C.muted;
+    const lbl = a.k; const w = ctx.measureText(lbl).width;
+    ctx.fillText(lbl, p.x + cell*2.5 - w/2, p.y + line*3.4);
+  }
+  function drawBall(b){
+    if (b.x === undefined) return;
+    const col = C[b.r.color];
+    b.trail.forEach((q, j) => { ctx.globalAlpha = j/b.trail.length*.35; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(q.x, q.y, 2, 0, 6.283); ctx.fill(); });
+    ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(b.x, b.y, W<860?6:8, 0, 6.283); ctx.fill();
+    if (b.hold || b.ok){ ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(b.x, b.y, W<860?11:14, 0, 6.283); ctx.stroke(); }
+    if (b.hold){ ctx.fillStyle = C.ink; ctx.fillText('?', b.x + 18, b.y - 10); }
+  }
+  function draw(t){
+    ctx.clearRect(0,0,W,H);
+    ctx.font = `${font}px 'Geist Mono', ui-monospace, monospace`;
+    ctx.textBaseline = 'middle';
+    drawField();
+    drawNet();
+    for (const a of agents){ if (a.until && t > a.until){ a.pose = 'idle'; a.until = 0; } drawAgent(a, t); }
+    for (const b of balls) drawBall(b);
+    if (W >= 860){ // let the headline breathe: fade the arena under the copy
+      const g = ctx.createLinearGradient(0,0,W*.52,0); g.addColorStop(0, C.paper); g.addColorStop(.75, C.paper + 'E6'); g.addColorStop(1, C.paper + '00');
+      ctx.fillStyle = g; ctx.fillRect(0,0,W*.52,H);
+    }
+  }
+  function frame(t){
+    if (!running) return;
+    const dt = last ? t - last : 16; last = t;
+    for (const a of agents) a.bob += dt*.0016;
+    if (t > spawnAt && balls.length < 5){ spawn(t); spawnAt = t + 1900 + Math.random()*1300; }
+    balls.forEach(b => step(b, t)); balls = balls.filter(b => !b.done);
+    draw(t);
+    requestAnimationFrame(frame);
+  }
+  function still(){
+    layout();
+    const t = 0;
+    balls = [
+      {r:R[0], id:482, hop:1, x:0, y:0, trail:[], hold:0},
+      {r:R[1], id:483, hop:0, x:0, y:0, trail:[], hold:0},
+      {r:R[2], id:484, hop:0, x:0, y:0, trail:[], hold:0}
+    ];
+    balls.forEach((b,j) => { const a = hand(agents[b.r.path[b.hop]]), c = hand(agents[b.r.path[b.hop+1]]); b.x = (a.x+c.x)/2; b.y = (a.y+c.y)/2 - 50; });
+    draw(t);
+    if (nowEl) nowEl.textContent = 'pieteikums #482 novērtēts';
+  }
+  function start(){ if (running || reduce.matches) return; running = true; last = 0; requestAnimationFrame(frame); }
+  function stop(){ running = false; }
+
+  const card = document.getElementById('card'), picks = document.getElementById('picks'), hero = canvas.parentElement;
+  const fill = (id, l) => { const el = document.getElementById(id); el.replaceChildren(...l.map(v => { const s = document.createElement('span'); s.textContent = v; s.style.display = 'block'; return s; })); };
+  function openCard(a, from){
+    sel = a;
+    if (window.umami) window.umami.track('worker-card', {worker: a.k});
+    document.getElementById('card-h').textContent = a.k;
+    document.getElementById('card-w').textContent = a.w;
+    fill('card-t', a.t);
+    fill('card-p', a.p);
+    card.hidden = false;
+    if (W < 860 || innerWidth < 860){ card.style.left = card.style.top = ''; card.scrollIntoView({block:'nearest'}); }
+    const hr = hero.getBoundingClientRect(), cr = canvas.getBoundingClientRect(), p = pos(a);
+    let x = cr.left - hr.left + p.x + cell*7, y = cr.top - hr.top + p.y - line*2;
+    if (x + card.offsetWidth > hr.width - 12) x = cr.left - hr.left + p.x - card.offsetWidth - cell*2;
+    x = Math.max(12, Math.min(x, hr.width - card.offsetWidth - 12));
+    y = Math.max(12, Math.min(y, hr.height - card.offsetHeight - 12));
+    card.style.left = x + 'px'; card.style.top = y + 'px';
+    [...picks.children].forEach(b => b.setAttribute('aria-pressed', b.dataset.i == a.i));
+    if (from === 'key') document.getElementById('card-x').focus();
+    if (!running) draw(0);
+  }
+  function closeCard(){ const was = sel; sel = null; card.hidden = true; [...picks.children].forEach(b => b.setAttribute('aria-pressed', false)); if (!running) draw(0); if (was) picks.children[was.i]?.focus({preventScroll:true}); }
+  agents.forEach(a => { const b = document.createElement('button'); b.type = 'button'; b.textContent = a.k; b.dataset.i = a.i; b.setAttribute('aria-pressed', false); b.addEventListener('click', () => sel === a ? closeCard() : openCard(a, 'key')); picks.appendChild(b); });
+  document.getElementById('card-x').addEventListener('click', closeCard);
+  addEventListener('keydown', e => { if (e.key === 'Escape' && sel) closeCard(); });
+  function hit(e){ const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; let best = null, bd = 1e9; for (const a of agents){ const p = pos(a), dx = x - (p.x + cell*2.5), dy = y - (p.y + line*.6), d = dx*dx/(cell*5)**2 + dy*dy/(line*3.4)**2; if (d < 1 && d < bd){ bd = d; best = a; } } return best; }
+  canvas.addEventListener('pointermove', e => { hov = hit(e); canvas.style.cursor = hov ? 'pointer' : ''; });
+  canvas.addEventListener('pointerleave', () => { hov = null; });
+  canvas.addEventListener('click', e => { const a = hit(e); a ? openCard(a) : (sel && closeCard()); });
+
+  const io = new IntersectionObserver(es => { visible = es[0].isIntersecting; visible && !document.hidden ? start() : stop(); }, {threshold:.05});
+  document.addEventListener('visibilitychange', () => document.hidden ? stop() : (visible && start()));
+  reduce.addEventListener('change', () => { stop(); reduce.matches ? still() : start(); });
+  addEventListener('resize', () => { layout(); if (!running) still(); });
+
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => {
+    layout();
+    if (reduce.matches) still(); else { io.observe(canvas); start(); }
+  });
+
+  // nav: step aside while reading down, come back on the way up
+  const nav = document.querySelector('.nav'); let ly = scrollY;
+  addEventListener('scroll', () => { const y = scrollY; nav.classList.toggle('away', y > ly && y > 240 && !nav.contains(document.activeElement)); ly = y; }, {passive:true});
+
+  // copy the prompt for a coding agent
+  const pbtn = document.getElementById('copy-prompt');
+  pbtn.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(document.getElementById('prompt').textContent); pbtn.textContent = 'Nokopēts'; }
+    catch { pbtn.textContent = 'Iezīmē un kopē'; }
+    setTimeout(() => pbtn.textContent = 'Kopēt', 1800);
+  });
+
+  // copy commands
+  const btn = document.getElementById('copy');
+  btn.addEventListener('click', async () => {
+    const text = [...document.getElementById('cmds').childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).filter(Boolean).join('\n');
+    try { await navigator.clipboard.writeText(text); btn.textContent = 'Nokopēts'; }
+    catch { btn.textContent = 'Iezīmē un kopē'; }
+    setTimeout(() => btn.textContent = 'Kopēt', 1800);
+  });
+})();
+</script>
+</body>
+</html>

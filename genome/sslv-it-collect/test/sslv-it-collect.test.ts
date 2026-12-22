@@ -83,6 +83,12 @@ test("an empty category is legitimate and quiet", () => {
   assert.deepEqual(items, [], "a category with no vacancies is not a defect");
 });
 
+test("ss.lv writes an empty category as one blank item, and that is quiet too", () => {
+  const xml = "<rss version=\"2.0\"><channel><title>Web dizaineris</title><ttl>5</ttl>\n\t<item></item>\n</channel></rss>";
+  assert.deepEqual(parseFeed("web-designer", xml), []);
+  assert.throws(() => parseFeed("web-designer", "<rss><channel><item><title>x</title></item></channel></rss>"), FeedUnreadable, "an item with content and no link is still a fault");
+});
+
 test("dedupe drops what was announced before and what repeats inside one run", () => {
   const a = { id: "kbimg", source: "ss.lv" as const, feed: "programmer", url: "u", title: "t", body: "b", company: "", schedule: "", bodyKind: "text" as const, publishedIso: "", fullText: "" };
   const fresh = onlyNew([a, { ...a }, { ...a, id: "other" }], new Set(["seen-one"]));

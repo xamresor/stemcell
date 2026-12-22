@@ -1,6 +1,6 @@
 {
   "name": "stem-cell",
-  "version": "3.28.2",
+  "version": "3.28.3",
   "private": true,
   "type": "module",
   "description": "A self-deploying organism in three layers: a medium that can be anything, a cell that speaks one language, and a genome that is the code the cell runs.",

@@ -115,6 +115,9 @@ export function parseFeed(feed: string, xml: string, opts: { max?: number } = {}
     return [];
   }
 
+  // Since 2026-11-25 ss.lv writes an empty category as one blank <item></item>.
+  if (blocks.every((block) => /^<item>\s*<\/item>$/i.test(block))) return [];
+
   const out: Listing[] = [];
   for (const block of blocks.slice(0, opts.max ?? 40)) {
     const url = tag(block, "link");

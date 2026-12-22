@@ -103,6 +103,7 @@ export {
 export { Quarantine, canaryVerdict, shouldSample, type CanaryVerdict, type QuarantineEntry } from "./canary.js";
 export { writeRunRecord, type RunRecord } from "./records.js";
 export { Registry, StaticRegistry, registryDrift, type AnyRegistry, type CellEntry, type RegistryDrift } from "./registry.js";
+export { OrganismRegistry, cellRootOf, findCells, linkEngine, ownGenomeDir, type BrokenCell, type FoundCell } from "./genomes.js";
 export { fanOut, type FanOut, type FanOutOptions } from "./routing.js";
 export { VIEW_STEP, humanInbox, measuredStability, runsInLastHour, stability, type InboxItem } from "./projections.js";
 export {

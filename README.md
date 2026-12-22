@@ -92,6 +92,21 @@ The **Runs** tab in the console shows every run of every worker, newest first: i
   "cwd": "/path/to/stemcell", "env": { "STEM_CELL_INSTANCE": "/path/to/instance" } } } }
 ```
 
+## Your own workers stay yours
+
+Workers you write live in `$STEM_CELL_INSTANCE/genome/<name>/`, next to your data and outside this repository. Make
+that folder a private git repository of its own. The engine reads both folders: `git pull` or a new release does not
+touch yours.
+
+```bash
+export STEM_CELL_INSTANCE=$HOME/stem-cell-data
+npx tsx scripts/stem-cell.ts check     # types, tests and the layer rule for your workers only
+npx tsx scripts/stem-cell.ts health    # theirs and yours
+```
+
+A name that Stem Cell already ships is refused and shown in red, so an update cannot quietly swap one worker for
+another. How to write one: [`skills/stem-cell/SKILL.md`](skills/stem-cell/SKILL.md), section 3.
+
 ## Install on a server
 
 ```bash
@@ -113,7 +128,7 @@ machine the human part was 34 minutes.
 
 ## What is in the box
 
-35 workers in `genome/`, 548 tests. Some of them: lead collectors for two Latvian marketplaces
+35 workers in `genome/`, 557 tests. Some of them: lead collectors for two Latvian marketplaces
 (`getapro-collect`, `sslv-it-collect`), `lead-triage`, `lead-letter`, `tg-desk` (the owner's Telegram desk),
 `mail-gateway`, a small CRM (`crm-gather`, `crm-view`), `day-collect` and `day-brief`, `weekly-digest`,
 `doc-search`, `code-graph`, `cell-smith` (drafts new workers), `nurse` (watches the others) and `runs-page`.

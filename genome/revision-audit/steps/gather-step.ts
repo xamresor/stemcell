@@ -5,7 +5,7 @@
 // never a card: the model is given shapes and counts, which is all "does a cell for this exist and run" needs.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { loadLayeredConfig, loadManifest, type CellManifest, type StepContext, type StepResult } from "@stem-cell/cell";
+import { cellRootOf, loadLayeredConfig, loadManifest, type CellManifest, type StepContext, type StepResult } from "@stem-cell/cell";
 
 export interface CellFacts {
   name: string;
@@ -58,7 +58,7 @@ export function countRuns(runsDir: string, limit: number): CellFacts["runs"] {
 
 export function isEnabled(orgRoot: string, instanceRoot: string, name: string): boolean {
   try {
-    const cfg = loadLayeredConfig<Record<string, unknown>>(orgRoot, join(orgRoot, "genome", name), {}, { cellName: name, instanceRoot, refuseSecrets: false });
+    const cfg = loadLayeredConfig<Record<string, unknown>>(orgRoot, cellRootOf(orgRoot, instanceRoot, name), {}, { cellName: name, instanceRoot, refuseSecrets: false });
     return cfg["enabled"] !== false;
   } catch { return false; }
 }
@@ -88,11 +88,13 @@ export default async function gatherStep(ctx: StepContext): Promise<StepResult> 
   const perCell = Number(ctx.config["runsPerCell"] ?? 50);
 
   const manifests = readCatalog(join(orgRoot, "genome"));
+  // the workers of this machine count too; a name that ships is already in the list
+  for (const m of readCatalog(join(instanceRoot, "genome"))) if (!manifests.some((x) => x.name === m.name)) manifests.push(m);
   const catalog = manifests.map((m) => ({ name: m.name, consumes: m.consumes, produces: m.produces, enabled: isEnabled(orgRoot, instanceRoot, m.name) }));
   const cells: CellFacts[] = manifests
     .filter((m) => catalog.find((c) => c.name === m.name)?.enabled)
     .map((m) => ({
-      name: m.name, domain: m.domain, workflow: m.workflow, enabled: true, description: readDescription(join(orgRoot, "genome", m.name)),
+      name: m.name, domain: m.domain, workflow: m.workflow, enabled: true, description: readDescription(cellRootOf(orgRoot, instanceRoot, m.name)),
       consumes: m.consumes, produces: m.produces, effects: [...m.effects],
       steps: m.steps.map((s) => ({ name: s.name, executor: s.executor, ...(s.when ? { when: s.when } : {}) })),
       health: [...(m.health?.env ?? []).map((e) => `env ${e}`), ...(m.health?.config ?? []).map((c) => `config ${c}`), ...(m.health?.commands ?? []).map((c) => `command ${c}`)],

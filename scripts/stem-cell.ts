@@ -3,6 +3,7 @@
 // and handing it to layer 2, exactly like a sibling cell would.
 //
 //   stem-cell health                          would every cell work here?
+//   stem-cell check [<cell>...]               types, tests, layer rule for the workers in <instance>/genome/
 //   stem-cell tick <type> [--period day]      put one occasion on the wire (idempotent by time bucket)
 //   stem-cell due                             every occasion whose time has come — cron calls this
 //   stem-cell run <cell> [--json '{...}']     enter one cell by parameters
@@ -21,13 +22,13 @@
 // enqueues and then works the queue, so the record, the budget and the idempotency check are the
 // same as for a message that arrived on its own.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FileJournal, Ledger, Spool, SqliteJournal, loadJson, realClock, type Medium, type ModelPort } from "@stem-cell/medium";
 import { Cell } from "../cell/src/runtime.js";
-import { Registry, registryDrift } from "../cell/src/registry.js";
+import { registryDrift } from "../cell/src/registry.js";
 import { loadDeploymentGrants } from "../cell/src/config.js";
 import { checkCell, renderHealth } from "../cell/src/health.js";
 import { checkPin } from "../cell/src/landing.js";
@@ -49,6 +50,8 @@ import { Liveness, judgeCopies, readHeartbeats } from "../cell/src/liveness.js";
 import { handleMcp } from "../cell/src/mcp.js";
 import { bwrapArgs, dropForeignSecrets, loadSandboxPolicy } from "../cell/src/sandbox.js";
 import { loadLayeredConfig } from "../cell/src/config.js";
+import { OrganismRegistry, cellRootOf, findCells, linkEngine, ownGenomeDir } from "../cell/src/genomes.js";
+import { checkOwn } from "./check-own.js";
 import { createInterface } from "node:readline";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -62,6 +65,7 @@ First look (no model, no keys):   npm run try
 Agents: skills/stem-cell/SKILL.md
 
   health [cell...]          is every worker (or only these) ready to work here; exit 1 if not
+  check [cell...]           types, tests and layer rule for this machine's own workers (<instance>/genome/)
   run <cell> [--json '{}']  run one worker now with this input; its result goes on the queue
   pump [cell] [--max N]     let workers take the messages waiting for them
   tick <type> [--period P]  put a scheduled reason to work on the queue
@@ -101,10 +105,14 @@ const consoleGuard = (): { actionToken?: string; allowUnlockedActions?: boolean;
   ...(process.env.STEM_CELL_CONSOLE_TOKEN ? { actionToken: process.env.STEM_CELL_CONSOLE_TOKEN } : {}),
   ...(process.env.STEM_CELL_CONSOLE_OPEN === "1" ? { allowUnlockedActions: true } : {}),
 });
-const cellNames = readdirSync(join(ROOT, "genome"), { withFileTypes: true })
-  .filter((d) => d.isDirectory() && existsSync(join(ROOT, "genome", d.name, "cell.toml")))
-  .map((d) => d.name)
-  .sort();
+
+/** The workers that ship here plus this machine's own, `<instance>/genome/` (cell/src/genomes.ts). */
+const found = findCells(ROOT, INSTANCE);
+const cellNames = found.cells.map((c) => c.name);
+const rootOf = (name: string): string => cellRootOf(ROOT, INSTANCE, name);
+if (found.cells.some((c) => c.own)) linkEngine(ROOT, INSTANCE);
+// `health` and `check` print these as red lines of their own; everywhere else silence would look like "it runs"
+if (command !== "health" && command !== "check") for (const b of found.broken) console.error(`⚠️  ${b.name} (${b.root}) is not used: ${b.problem}`);
 
 /**
  * The journal, indexed — and the handover, so an instance that has been running does not forget what it
@@ -154,11 +162,11 @@ function cliModelFor(command: string): ModelPort {
 }
 
 const grants = loadDeploymentGrants(ROOT, INSTANCE) as EffectClass[];
-const registry = existsSync(join(ROOT, "registry", "cells.toml")) ? new Registry(join(ROOT, "registry", "cells.toml")) : undefined;
+const registry = existsSync(join(ROOT, "registry", "cells.toml")) ? new OrganismRegistry(join(ROOT, "registry", "cells.toml"), ROOT, INSTANCE) : undefined;
 const quarantine = new Quarantine(join(INSTANCE, "out", "quarantine.json"));
 
 const open = (name: string, m: Medium) =>
-  Cell.open({ cellRoot: join(ROOT, "genome", name), orgRoot: ROOT, instanceRoot: INSTANCE, medium: m, grants, quarantine, ...(registry ? { registry } : {}) });
+  Cell.open({ cellRoot: rootOf(name), orgRoot: ROOT, instanceRoot: INSTANCE, medium: m, grants, quarantine, ...(registry ? { registry } : {}) });
 
 async function main(): Promise<number> {
   const m = medium();
@@ -202,7 +210,7 @@ async function main(): Promise<number> {
 
         // The routing table, second. A stale registry is the one failure that keeps every green light
         // green: manifests parse, cells boot, probes pass, and envelopes quietly stop arriving.
-        const manifests = cellNames.map((n) => loadManifest(join(ROOT, "genome", n, "cell.toml")));
+        const manifests = cellNames.map((n) => loadManifest(join(rootOf(n), "cell.toml")));
         if (!registry) console.log("· no registry — run: npx tsx scripts/gen-catalog.ts");
         else {
           const drift = registryDrift(registry.all(), manifests);
@@ -230,10 +238,16 @@ async function main(): Promise<number> {
         // `health <cell>...` checks only those workers: a fresh clone ships 35, and the ones that need a
         // grant, a path or an account stay red until this machine gives them one. That is not a broken install.
         const only = argv.slice(1).filter((a) => !a.startsWith("--") && a !== flag("instance"));
-        const unknown = only.filter((n) => !cellNames.includes(n));
-        if (unknown.length) throw new Error(`no such worker: ${unknown.join(", ")} — the workers are in genome/`);
-        for (const name of only.length ? only : cellNames) {
-          const manifest = loadManifest(join(ROOT, "genome", name, "cell.toml"));
+        const unknown = only.filter((n) => !cellNames.includes(n) && !found.broken.some((b) => b.name === n));
+        if (unknown.length) throw new Error(`no such worker: ${unknown.join(", ")} — the workers are in genome/ and ${ownGenomeDir(INSTANCE)}/`);
+        const own = found.cells.filter((c) => c.own);
+        if (own.length) console.log(`· ${own.length} worker(s) of this machine, from ${ownGenomeDir(INSTANCE)}: ${own.map((c) => c.name).join(", ")}`);
+        for (const b of found.broken.filter((x) => !only.length || only.includes(x.name))) {
+          console.log(`❌ ${b.name}\n    ✗ ${b.root}: ${b.problem}`);
+          worst = 1;
+        }
+        for (const name of only.length ? only.filter((n) => cellNames.includes(n)) : cellNames) {
+          const manifest = loadManifest(join(rootOf(name), "cell.toml"));
           // open() applies the boot gate, so a cell whose effects are not granted fails here rather
           // than reporting healthy and dying on its first envelope
           let cell;
@@ -263,6 +277,9 @@ async function main(): Promise<number> {
         } else console.log("\n❌ not healthy — nothing was switched over");
         return worst;
       }
+
+      case "check":
+        return checkOwn(ROOT, INSTANCE, argv.slice(1).filter((a) => !a.startsWith("--") && a !== flag("instance")));
 
       case "tick": {
         const type = argv[1];
@@ -329,7 +346,10 @@ async function main(): Promise<number> {
       }
 
       case "pump": {
-        const names = argv[1] && cellNames.includes(argv[1]) ? [argv[1]] : cellNames;
+        // A misspelled name used to fall through to "every worker", which spends money on a typo.
+        const asked = argv[1] && !argv[1].startsWith("--") ? argv[1] : undefined;
+        if (asked && !cellNames.includes(asked)) throw new Error(`no such worker: ${asked}`);
+        const names = asked ? [asked] : cellNames;
         const max = Number(flag("max") ?? 10);
         let handled = 0;
         for (const name of names) {
@@ -364,7 +384,7 @@ async function main(): Promise<number> {
         } else {
           names = [];
           for (const n of cellNames) {
-            const manifest = loadManifest(join(ROOT, "genome", n, "cell.toml"));
+            const manifest = loadManifest(join(rootOf(n), "cell.toml"));
             if (manifest.serve) names.push(n);
           }
           if (!names.length) throw new Error("no cell declares a [serve] block — there is no window to open");
@@ -486,7 +506,7 @@ async function main(): Promise<number> {
           throw new Error(`stem-cell cell <${cellNames.join("|")}>[:copy]  — e.g. cell task-intake:2`);
         }
         // Before anything of the cell runs: this process forgets the secrets only other cells declared.
-        const declared = (n: string) => loadManifest(join(ROOT, "genome", n, "cell.toml")).health?.env ?? [];
+        const declared = (n: string) => loadManifest(join(rootOf(n), "cell.toml")).health?.env ?? [];
         dropForeignSecrets(process.env, declared(name), cellNames.map(declared));
         const cell = await open(name, m);
         if (!cell.enabled) throw new Error(`${name} is switched off in this deployment — nothing to run`);
@@ -503,6 +523,8 @@ async function main(): Promise<number> {
             needsModel: cell.manifest.needs.includes("model"),
             offline: sandbox.offline.includes(name),
             extraWritable: sandbox.writable[name] ?? [],
+            // `<instance>/genome` may be a link to a repository elsewhere in home, and home is empty in the jail
+            ...(existsSync(ownGenomeDir(INSTANCE)) ? { extraReadable: [realpathSync(ownGenomeDir(INSTANCE))] } : {}),
           });
           console.log(`🧬 ${name} copy ${copy} · in the jail${sandbox.offline.includes(name) ? " · offline" : ""}`);
           // detached = its own process group, so a stop reaches the cell INSIDE, not only bubblewrap — measured:
@@ -568,7 +590,7 @@ async function main(): Promise<number> {
         const windows = [];
         const allCells = [];
         for (const n of cellNames) {
-          const manifest = loadManifest(join(ROOT, "genome", n, "cell.toml"));
+          const manifest = loadManifest(join(rootOf(n), "cell.toml"));
           if (manifest.serve) windows.push({ name: n, ...(manifest.ui ? { ui: manifest.ui } : {}) });
           // Every cell, window or not. A worker with no page is the one whose backlog nobody sees.
           allCells.push({ name: n, ...(manifest.max_runs_per_hour !== undefined ? { maxRunsPerHour: manifest.max_runs_per_hour } : {}) });
@@ -685,9 +707,9 @@ async function main(): Promise<number> {
         const decisionsFile = join(INSTANCE, "out", "cells", "human-inbox", "decisions.json");
         const deps = {
           journal: m.journal, delivery: m.delivery, budget: m.budget, policy, now: () => Date.now(), version: VERSION,
-          registry: registry ?? new Registry(join(ROOT, "registry", "cells.toml")),
+          registry: registry ?? new OrganismRegistry(join(ROOT, "registry", "cells.toml"), ROOT, INSTANCE),
           isEnabled: (name: string) => {
-            const cellRoot = join(ROOT, "genome", name);
+            const cellRoot = rootOf(name);
             if (!existsSync(cellRoot)) return true;
             return loadLayeredConfig<{ enabled?: boolean }>(ROOT, cellRoot, {}, { cellName: name, instanceRoot: INSTANCE }).enabled !== false;
           },

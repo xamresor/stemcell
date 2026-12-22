@@ -15,7 +15,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, relative } from "node:path";
-import { checkCell, loadManifest, type StepContext, type StepResult } from "@stem-cell/cell";
+import { checkCell, linkEngine, loadManifest, type StepContext, type StepResult } from "@stem-cell/cell";
 
 /**
  * Without these a cell is not a cell. Note what is NOT here: run.ts, cell.ts — those were v2's plumbing.
@@ -92,7 +92,9 @@ function run(bin: string, args: string[], cwd: string, timeoutMs = 5 * 60_000): 
 export default async function verify(ctx: StepContext): Promise<StepResult> {
   const name = String(ctx.input.name ?? "").trim();
   const orgRoot = join(ctx.paths.cellRoot, "..", "..");
-  const targetDir = join(orgRoot, "genome", name);
+  // where the draft step wrote it (`files_to`): the instance, which is the checkout only on a workstation
+  const targetDir = join(ctx.paths.instanceRoot, "genome", name);
+  linkEngine(orgRoot, ctx.paths.instanceRoot); // so the draft's tests can import the engine from there
   const tsx = join(orgRoot, "node_modules", ".bin", "tsx");
 
   const { problems, testFiles } = inspectDraft(targetDir);
@@ -125,7 +127,7 @@ export default async function verify(ctx: StepContext): Promise<StepResult> {
   const health = await checkCell({
     manifest,
     config: {},
-    paths: { cellRoot: targetDir, cellOut: join(targetDir, "out"), cellRuns: join(targetDir, "runs"), instanceRoot: orgRoot },
+    paths: { cellRoot: targetDir, cellOut: join(targetDir, "out"), cellRuns: join(targetDir, "runs"), instanceRoot: ctx.paths.instanceRoot },
     enabled: true,
     grants: manifest.effects, // the FORGE grants what the draft declares; the deployment decides later
   });

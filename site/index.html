@@ -162,6 +162,17 @@ h2{font-weight:500;font-size:clamp(30px,3.6vw,46px);line-height:1.08;letter-spac
 .layer span{color:#3D3A35}
 @media (max-width:560px){.layer{grid-template-columns:1fr;gap:4px}}
 
+/* your own worker */
+.yours{padding-top:0}
+.yours .cmd{margin-top:0;max-width:none;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
+.yours h3{font-weight:500;font-size:21px;letter-spacing:-.01em;margin:0 0 14px}
+.yours .cmd + h3{margin-top:36px}
+.yours .tree{border:1px solid var(--rule);border-radius:10px;background:#F7F5F0;color:var(--muted);padding:16px 18px;font:14px/1.7 var(--mono);overflow-x:auto}
+.yours .tree b{color:var(--ink);font-weight:500}
+.yours .fair{margin-top:28px}
+.yours .two > *{min-width:0}
+@media (max-width:560px){.yours .tree{font-size:11px;padding:14px 12px}}
+
 /* install */
 .install{background:var(--paper-2);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
 .big{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 48px;margin:34px 0 10px}
@@ -218,7 +229,7 @@ footer a{color:var(--ink)}
   </div>
   <div class="nav-facts" aria-label="Project facts">
     <span><b>35</b> workers</span>
-    <span class="opt"><b>548</b> tests</span>
+    <span class="opt"><b>557</b> tests</span>
     <span>AGPL-3.0</span>
   </div>
 </nav>
@@ -339,6 +350,36 @@ footer a{color:var(--ink)}
 <span class="k">concurrency</span> = 1
 <span class="k">queue_limit</span> = 20</div>
       </div>
+    </div>
+  </div>
+</section>
+
+<section class="yours" id="yours">
+  <div class="wrap two">
+    <div>
+      <h2>Why not just ask an agent?</h2>
+      <p class="sub">For a one-off question, do that. It is simpler. A worker pays off when the job repeats and has to run without you.</p>
+      <div class="layers">
+        <div class="layer"><b>Starts itself</b><span>A schedule, a message or a webhook wakes it. The same webhook twice does not run it twice.</span></div>
+        <div class="layer"><b>In bounds</b><span>The model gets no tools by default. A folder it may read or a service it may call has to be named up front.</span></div>
+        <div class="layer"><b>Proves it</b><span>Code looks at the files on disk. "Done" from the model settles nothing.</span></div>
+        <div class="layer"><b>Leaves a log</b><span>Steps, time, tokens and the outcome of every run.</span></div>
+        <div class="layer"><b>Grows</b><span>The next worker listens for the first one's result. The first one does not change.</span></div>
+      </div>
+    </div>
+    <div>
+      <h3>Give this to your coding agent</h3>
+      <div class="cmd"><button class="copy" type="button" id="copy-prompt" data-umami-event="copy-prompt">Copy</button><span id="prompt">Read https://stemcell.sereda.lv/llms.txt and the skill it links to.
+I want a worker that [your routine job].
+Suggest which event starts it, what it reads and where it puts the result.
+Tell me honestly what this gives me over a plain script.
+Do not write code yet.</span></div>
+      <h3>Your workers stay yours</h3>
+      <div class="tree">stemcell/            <span>our code, you only update it</span>
+stem-cell-data/      <span>your machine's folder</span>
+  <b>genome/</b>            <b>your workers, own git</b>
+  out/  runs/        <span>queue, results, log</span></div>
+      <p class="note fair">Updating Stem Cell does not touch your workers, and they never end up in our repository.</p>
     </div>
   </div>
 </section>
@@ -592,6 +633,14 @@ footer a{color:var(--ink)}
   // nav: step aside while reading down, come back on the way up
   const nav = document.querySelector('.nav'); let ly = scrollY;
   addEventListener('scroll', () => { const y = scrollY; nav.classList.toggle('away', y > ly && y > 240 && !nav.contains(document.activeElement)); ly = y; }, {passive:true});
+
+  // copy the prompt for a coding agent
+  const pbtn = document.getElementById('copy-prompt');
+  pbtn.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(document.getElementById('prompt').textContent); pbtn.textContent = 'Copied'; }
+    catch { pbtn.textContent = 'Select and copy'; }
+    setTimeout(() => pbtn.textContent = 'Copy', 1800);
+  });
 
   // copy commands
   const btn = document.getElementById('copy');

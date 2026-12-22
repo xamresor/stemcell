@@ -11,6 +11,7 @@
 // A run that ends ok emits what the manifest says the cell produces — one declared type gets the
 // last step's output; several are chosen by the step itself returning `emit`. A type that is not in
 // produces[] is refused, because an undeclared emission is a wire nobody could have drawn.
+import { cellRootOf } from "./genomes.js";
 import { existsSync, mkdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import type { EffectClass } from "./manifest.js";
@@ -208,7 +209,7 @@ export class Cell {
   deploymentRuns(name: string): boolean {
     if (name === this.manifest.name) return this.enabled;
     const orgRoot = this.opts.orgRoot ?? resolve(join(this.paths.cellRoot, "..", ".."));
-    const cellRoot = join(orgRoot, "genome", name);
+    const cellRoot = cellRootOf(orgRoot, this.paths.instanceRoot, name);
     if (!existsSync(cellRoot)) return true; // not on disk here: nothing to be switched off
     const cfg = loadLayeredConfig<{ enabled?: boolean }>(orgRoot, cellRoot, {}, { cellName: name, instanceRoot: this.paths.instanceRoot });
     return cfg.enabled !== false;

@@ -7,7 +7,7 @@
 // Refusing is the WORK here, not a failure mode: "reuse task-intake" is a better answer than a
 // second cell that consumes the same type.
 import { existsSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { loadManifest, type CellManifest, type StepContext, type StepResult } from "@stem-cell/cell";
 
 /** "a, b" | ["a","b"] | undefined → string[] */
@@ -63,14 +63,16 @@ export function surveyCatalog(catalog: CellManifest[], req: SurveyRequest): Surv
 }
 
 export default async function survey(ctx: StepContext): Promise<StepResult> {
-  // the genome is the catalogue: one directory, one gene per subdirectory
-  const cellsDir = join(ctx.paths.cellRoot, "..");
+  // the catalogue is both genome folders: what ships, and what this machine grew itself
+  const shipped = join(ctx.paths.cellRoot, "..");
+  const own = join(ctx.paths.instanceRoot, "genome");
   const req: SurveyRequest = {
     name: String(ctx.input.name),
     consumes: asList(ctx.input.consumes),
     produces: asList(ctx.input.produces),
   };
-  const catalog = readCatalog(cellsDir);
+  const catalog = readCatalog(shipped);
+  if (resolve(own) !== resolve(shipped)) catalog.push(...readCatalog(own).filter((m) => !catalog.some((c) => c.name === m.name)));
   const verdict = surveyCatalog(catalog, req);
 
   // Refusing IS the work here. needsHuman rather than a throw: same contract a worker has, and the

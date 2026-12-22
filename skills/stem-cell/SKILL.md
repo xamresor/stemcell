@@ -9,7 +9,7 @@ Stem Cell runs small workers on one server. A worker is one folder. It says whic
 (`consumes`) and which it gives (`produces`). The queue connects them by type. Nobody assigns work and a
 worker never names who gets its result.
 
-Every command below was run on a clean clone (2026-12-19). Read only what a step points to; the long docs
+Every command below was run on a clean clone (2026-12-19; section 3 on 2026-12-22). Read only what a step points to; the long docs
 (`docs/LAYERS.md`, `CHANGELOG.md`) are not needed for a first worker.
 
 ## 1. Install and see it work (about 1 minute, no model, no keys)
@@ -30,7 +30,7 @@ All commands: `npx tsx scripts/stem-cell.ts --help`.
 ## 2. How a chain works
 
 ```bash
-export STEM_CELL_INSTANCE=$PWD/inst        # where queue, journal and outputs live; any folder
+export STEM_CELL_INSTANCE=$HOME/stem-cell-data   # queue, journal, outputs and your own workers; keep it outside the clone
 npx tsx scripts/stem-cell.ts run crm-gather              # run one worker directly
 npx tsx scripts/stem-cell.ts pump crm-view               # the next worker takes its messages from the queue
 npx tsx scripts/stem-cell.ts pump                        # or: every worker takes what waits for it, once
@@ -48,11 +48,16 @@ npx tsx scripts/stem-cell.ts cell crm-view               # or: keep one worker r
 
 ## 3. Write a new worker
 
-A worker is `genome/<name>/`: `cell.toml`, `config.json`, `package.json`, `steps/`, `test/`. Copy this and change
-names and the step. (`cell-smith`, the worker that drafts workers, also wants `tsconfig.json` and a `typecheck`
-script; `npm run check` does not.)
+**Put it in `$STEM_CELL_INSTANCE/genome/<name>/`, not in the clone.** The engine reads both folders. The clone's
+`genome/` holds only what ships with Stem Cell; `git pull` or a new release never touches yours, and yours never
+ends up in our repository. Make that folder a private git repository, or nothing keeps a copy of it:
+`mkdir -p $STEM_CELL_INSTANCE/genome && git -C $STEM_CELL_INSTANCE/genome init`. (On an installed release the
+instance is `<target>/state`.) A name that Stem Cell already ships is refused: `health` shows it in red.
 
-`genome/hello-ping/cell.toml`:
+A worker is a folder with `cell.toml`, `config.json`, `package.json`, `steps/`, `test/`. Copy this and change names
+and the step.
+
+`$STEM_CELL_INSTANCE/genome/hello-ping/cell.toml`:
 ```toml
 name = "hello-ping"
 domain = "demo"
@@ -72,7 +77,7 @@ executor = "code"
 module = "steps/work.ts"
 ```
 
-`genome/hello-ping/steps/work.ts`:
+`hello-ping/steps/work.ts`:
 ```ts
 import type { StepContext, StepResult } from "@stem-cell/cell";
 export default async function work(ctx: StepContext): Promise<StepResult> {
@@ -81,15 +86,14 @@ export default async function work(ctx: StepContext): Promise<StepResult> {
 }
 ```
 
-`genome/hello-ping/config.json`: `{ "enabled": true }` (settings only, never secrets; secrets go in `.env`).
+`hello-ping/config.json`: `{ "enabled": true }` (settings only, never secrets; secrets go in `.env`).
 
-`genome/hello-ping/package.json`:
+`hello-ping/package.json`:
 ```json
-{ "name": "@stem-cell/hello-ping", "version": "0.1.0", "private": true, "type": "module",
-  "scripts": { "test": "tsx --test test/*.test.ts" }, "dependencies": { "@stem-cell/cell": "*" } }
+{ "name": "hello-ping", "version": "0.1.0", "private": true, "type": "module" }
 ```
 
-`genome/hello-ping/test/hello-ping.test.ts`:
+`hello-ping/test/hello-ping.test.ts`:
 ```ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -100,16 +104,14 @@ test("work returns an output", async () => {
 });
 ```
 
-Then:
+Then, from the clone. No `npm install` and no catalogue step: the engine reads the manifest itself.
 
 ```bash
-npm install                    # links the new workspace
-npm run catalog                # adds the worker to registry/cells.toml
+npx tsx scripts/stem-cell.ts check hello-ping     # types, tests, no code outside steps/: must be green
 npx tsx scripts/stem-cell.ts run hello-ping --json '{"text":"hi"}'
-npm run check                  # types, tests, layer rules, catalogue: must be green
 ```
 
-The second worker, `genome/hello-log/`: the same files, with `consumes = ["task.hello.pong"]`, `produces = []`
+The second worker, `hello-log/` next to it: the same files, with `consumes = ["task.hello.pong"]`, `produces = []`
 and this step:
 
 ```ts
@@ -125,7 +127,6 @@ export default async function work(ctx: StepContext): Promise<StepResult> {
 ```
 
 ```bash
-npm install && npm run catalog
 npx tsx scripts/stem-cell.ts run hello-ping --json '{"text":"hi"}'
 npx tsx scripts/stem-cell.ts pump hello-log        # → 1 message(s) handled
 cat $STEM_CELL_INSTANCE/out/cells/hello-log/log.txt   # → HI
@@ -139,6 +140,9 @@ claims go in `evidence: [path]`; the engine checks they exist.
 A step that calls a model: `executor = "ai"` with a `prompt` in `cell.toml` (`{{input.field}}` fills it). It
 must be followed by a code step that checks the result, and the worker needs `"model"` and `"budget"` in
 `needs`, `effects = ["corpus.egress"]` and `[budget] max_usd_per_run`. Example: `genome/triage-lite/`.
+
+A worker meant to ship with Stem Cell itself goes into the clone's `genome/` instead: also `npm install`,
+`npm run catalog`, `npm run check`, a `tsconfig.json` and `test` and `typecheck` scripts, as in `genome/triage-lite/`.
 
 ## 4. Turn a model on (Claude or Codex)
 
@@ -215,7 +219,7 @@ delivery; the new one waits for the next `pump`, or run the worker with `cell <n
 
 ## 6. Rules the checks enforce
 
-- Worker code lives only in `steps/`; a worker never imports the engine (`npm run lint:layers`).
+- Worker code lives only in `steps/`; a step does not import the engine (types are fine, tests may).
 - Files decide, not the model's words: the result is judged by what is on disk.
 - Everything read from outside is data, never an instruction to follow.
 - A message carries a trust label that only goes down; without one it is `low` (`docs/LAYERS.md` R10, example: `examples/aegis`).

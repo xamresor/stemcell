@@ -20,16 +20,18 @@
 // another. Same intent, two words, and nothing connected them.
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Registry, type CellEntry } from "../cell/src/registry.js";
+import { OrganismRegistry } from "../cell/src/genomes.js";
+import type { CellEntry } from "../cell/src/registry.js";
 import { loadScheduledTypes } from "../cell/src/schedule.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const cells = new Registry(join(ROOT, "registry", "cells.toml")).all();
+const INSTANCE = resolve(process.env.STEM_CELL_INSTANCE ?? ROOT);
+const cells = new OrganismRegistry(join(ROOT, "registry", "cells.toml"), ROOT, INSTANCE).all();
 // A scheduled occasion is announced by config/schedule.json and by no cell at all. Counting only
 // manifests reported seven cells as waiting for a message nobody sends — including the nurse, waiting
 // for the type that wakes her — which is a wiring map that cries wolf. Same fix as the nurse's own
 // check (2026-08-02): the schedule announces too.
-const scheduled = loadScheduledTypes(ROOT);
+const scheduled = loadScheduledTypes(ROOT, INSTANCE);
 
 interface Edge {
   from: string;

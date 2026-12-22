@@ -11,6 +11,7 @@
 // because there are none to read.
 //
 // What stays the cell's own is the only part that is a judgement: what to show, and how.
+import { cellRootOf } from "./genomes.js";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { BudgetPort, DeliveryPort, JournalPort, StepEvent } from "@stem-cell/medium";
@@ -299,7 +300,7 @@ function listFiles(dir: string, prefix = ""): string[] {
 
 /** What a cell is made of, read from its manifest and its four config layers. Undefined when the genome is not there. */
 export function cellAnatomy(orgRoot: string, instanceRoot: string, name: string, enabled: boolean): CellAnatomy | undefined {
-  const cellRoot = join(orgRoot, "genome", name);
+  const cellRoot = cellRootOf(orgRoot, instanceRoot, name);
   const manifestPath = join(cellRoot, "cell.toml");
   if (!existsSync(manifestPath)) return undefined;
   const m = loadManifest(manifestPath);

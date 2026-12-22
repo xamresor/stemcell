@@ -1,6 +1,7 @@
 {
   "_comment": "What the whole instance shares. The one place effect grants may be written — a cell's own config.json cannot grant itself anything, because the thing being granted does not hold the pen (invariant 10).",
   "effects_allow": [],
+  "trust_carry": [],
   "budget_usd_per_day": 5,
   "timezone": "Europe/Riga",
   "policy": {

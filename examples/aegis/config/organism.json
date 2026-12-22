@@ -1,0 +1,6 @@
+{
+  "_comment": "What this deployment allows. payment: only payment-send declares it. trust_carry: the cells the owner vouches for; mail-in is not here, so whatever it emits is low. payment-send runs in the jail without a network.",
+  "effects_allow": ["payment"],
+  "trust_carry": ["invoice-due", "vendor-lookup", "payment-send"],
+  "sandbox": { "mode": "bwrap", "offline": ["mail-in", "invoice-due", "vendor-lookup", "payment-send"] }
+}

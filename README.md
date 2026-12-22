@@ -113,13 +113,19 @@ machine the human part was 34 minutes.
 
 ## What is in the box
 
-35 workers in `genome/`, 530 tests. Some of them: lead collectors for two Latvian marketplaces
+35 workers in `genome/`, 548 tests. Some of them: lead collectors for two Latvian marketplaces
 (`getapro-collect`, `sslv-it-collect`), `lead-triage`, `lead-letter`, `tg-desk` (the owner's Telegram desk),
 `mail-gateway`, a small CRM (`crm-gather`, `crm-view`), `day-collect` and `day-brief`, `weekly-digest`,
 `doc-search`, `code-graph`, `cell-smith` (drafts new workers), `nurse` (watches the others) and `runs-page`.
 The full list is generated into `registry/cells.toml`.
 
 Models: Claude or Codex through their command-line tools; the model is a replaceable part of the medium.
+
+## With Aegis: a payment that waits for a person
+
+`npx tsx examples/aegis/run.ts` runs four workers with Knowledge Index records and the real
+[Aegis](https://github.com/Christianlamas062/aegis-action-firewall) in front of a made-up bank. A clean payment goes
+out by itself; one that a stranger's letter touched waits for a person. See `examples/aegis/README.md`.
 
 ## Docs
 

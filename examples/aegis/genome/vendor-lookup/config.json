@@ -1,0 +1,8 @@
+{
+  "_comment": "Recorded answers of Knowledge Index, so the example needs no index. V-1001: signed record. V-1002: changed by an unsigned commit. V-1001-filed: the stranger's letter saved into the trusted repository by a signed commit.",
+  "answers": {
+    "V-1001": "01-vendor-signed-read.json",
+    "V-1002": "03-vendor-unsigned-read.json",
+    "V-1001-filed": "11-edge-email-inside-trusted-repo.json"
+  }
+}

@@ -75,6 +75,10 @@ export interface JailSpec {
   needsModel: boolean;
   offline: boolean;
   extraWritable: string[];
+  /** put back read-only after the rest: a socket in it can be used and not replaced */
+  extraReadable?: string[];
+  /** folders this cell must not see at all; read-only is not enough, a unix socket opens through it */
+  hidden?: string[];
   /** for tests; the real one is fs.existsSync */
   exists?: (p: string) => boolean;
   /**
@@ -102,6 +106,8 @@ export function bwrapArgs(s: JailSpec): string[] {
     a.push("--tmpfs", s.home);
     for (const p of [...new Set([s.root, s.nodeDir, s.instance])].filter((x): x is string => !!x && underHome(x))) a.push("--ro-bind", p, p);
   }
+  // before the instance is put in place: hiding a folder above it must not cover it
+  for (const p of s.hidden ?? []) a.push("--tmpfs", p);
   a.push("--bind", out, out);
   a.push("--ro-bind", join(out, "cells"), join(out, "cells"));
   a.push("--ro-bind", join(out, "config"), join(out, "config"));
@@ -110,6 +116,7 @@ export function bwrapArgs(s: JailSpec): string[] {
   if (s.needsModel) for (const rel of MODEL_STATE) a.push("--bind-try", join(s.home, rel), join(s.home, rel));
   // …and where the tool itself is found on PATH (a user install puts its launcher in ~/.local/bin)
   if (s.needsModel) a.push("--ro-bind-try", join(s.home, ".local", "bin"), join(s.home, ".local", "bin"));
+  for (const p of s.extraReadable ?? []) a.push("--ro-bind", p, p);
   for (const p of s.extraWritable) a.push("--bind", p, p);
   if (s.offline) a.push("--unshare-net");
   return a;

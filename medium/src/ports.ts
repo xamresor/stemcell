@@ -176,6 +176,8 @@ export interface ModelResult {
   text: string;
   /** what it actually cost. Recording the cap here is the bug that made a $2.95 run look like $2.00. */
   costUsd: number;
+  /** true = the tool could read files or services by itself, whatever the step declared */
+  readOutside?: boolean;
 }
 
 export interface ModelPort {

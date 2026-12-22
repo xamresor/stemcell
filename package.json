@@ -1,6 +1,6 @@
 {
   "name": "stem-cell",
-  "version": "3.25.1",
+  "version": "3.26.0",
   "private": true,
   "type": "module",
   "description": "A self-deploying organism in three layers: a medium that can be anything, a cell that speaks one language, and a genome that is the code the cell runs.",
@@ -11,7 +11,8 @@
   ],
   "engines": { "node": ">=22" },
   "scripts": {
-    "test": "npm test --workspaces --if-present",
+    "test": "npm test --workspaces --if-present && npm run test:examples",
+    "test:examples": "tsx --test examples/*/test/*.test.ts",
     "typecheck": "npm run typecheck --workspaces --if-present && npm run typecheck:genome && npm run typecheck:scripts",
     "lint:layers": "tsx scripts/lint-layers.ts",
     "check": "npm run typecheck && npm test && npm run lint:layers && tsx scripts/gen-catalog.ts --check",

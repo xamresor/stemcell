@@ -16,6 +16,7 @@
 //
 // Nothing outside this module writes a "stemcell.*" key by hand. That is the point of the accessors.
 import { randomUUID } from "node:crypto";
+import { readTrust, type TrustLabel } from "./trust.js";
 import { Ajv2020 } from "ajv/dist/2020.js";
 // IMPORTED, not read from disk: the schema must travel inside whatever artifact carries this code —
 // a single-file binary has no ../contracts to read. (v2 learned this from the compile experiment.)
@@ -35,6 +36,7 @@ const K = {
   source: `${NS}.source`,
   idem: `${NS}.idempotency_key`,
   result: `${NS}.result`,
+  trust: `${NS}.trust`,
   evidenceKind: `${NS}.evidence_kind`,
 } as const;
 
@@ -122,6 +124,9 @@ export const contractVersionOf = (e: Envelope): number => Number(e.metadata[K.co
 export const resultOf = (e: Envelope): Record<string, unknown> | undefined =>
   e.metadata[K.result] as Record<string, unknown> | undefined;
 
+/** How far the content can be relied on. A message without a label is low (cell/src/trust.ts). */
+export const trustOf = (e: Envelope): TrustLabel => readTrust(e.metadata[K.trust]);
+
 /** undefined while the task is still in flight — SUBMITTED and WORKING are not outcomes. */
 export const outcomeOf = (e: Envelope): Outcome | undefined => OUTCOME_OF[e.status.state];
 
@@ -148,6 +153,8 @@ export interface MakeEnvelope {
   outcome?: Outcome;
   result?: Record<string, unknown>;
   evidence?: Evidence[];
+  /** absent = the message carries no label, and every reader takes it as low */
+  trust?: TrustLabel;
   /** injected so a test is deterministic and a retry is not "now" (docs/LAYERS.md, medium: clock) */
   now?: () => number;
 }
@@ -163,6 +170,7 @@ export function makeEnvelope(input: MakeEnvelope): Envelope {
     [K.idem]: input.idempotencyKey,
   };
   if (input.result !== undefined) metadata[K.result] = input.result;
+  if (input.trust !== undefined) metadata[K.trust] = input.trust;
 
   const artifacts: Artifact[] = (input.evidence ?? []).map((e, i) => ({
     artifactId: `${id}/evidence/${i}`,

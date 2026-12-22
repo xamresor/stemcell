@@ -9,6 +9,7 @@
 // suspend and catches up, a human who runs the command again — all of these must produce ONE run.
 // So a tick's idempotency key is its UTC time bucket: two ticks inside the same minute, hour, day or
 // week are the same tick, and the wire dedupes the second one without anybody checking.
+import { HIGH } from "./trust.js";
 import { makeEnvelope, type Envelope } from "./envelope.js";
 
 export type Period = "minute" | "five" | "quarter" | "half" | "hour" | "day" | "week" | "none";
@@ -68,6 +69,8 @@ export function makeTick(t: MakeTick): Envelope {
     payload: { bucket, period: t.period, date: new Date(t.nowMs).toISOString().slice(0, 10), ...(t.payload ?? {}) },
     source: t.source ?? "pulse",
     idempotencyKey: `${t.type}:${bucket}`,
+    // the engine wrote every word of a bare tick; a payload handed in from outside is not vouched for
+    ...(t.payload === undefined ? { trust: HIGH } : {}),
     ...(t.trace !== undefined ? { trace: t.trace } : {}),
     now: () => t.nowMs,
   });

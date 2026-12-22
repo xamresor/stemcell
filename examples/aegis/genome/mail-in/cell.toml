@@ -1,0 +1,11 @@
+# Reads a letter. It never asks to carry trust: a letter is a stranger's text, whatever it says.
+name = "mail-in"
+domain = "pay"
+workflow = "letter-to-request"
+consumes = ["task.mail.arrived"]
+produces = ["task.pay.requested"]
+
+[[steps]]
+name = "read"
+executor = "code"
+module = "steps/read.mjs"

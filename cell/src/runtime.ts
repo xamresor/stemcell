@@ -12,17 +12,18 @@
 // last step's output; several are chosen by the step itself returning `emit`. A type that is not in
 // produces[] is refused, because an undeclared emission is a wire nobody could have drawn.
 import { existsSync, mkdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import type { EffectClass } from "./manifest.js";
 import { loadManifest, type CellManifest, type MediumPort } from "./manifest.js";
 import type { Medium } from "@stem-cell/medium";
-import { loadLayeredConfig, loadDeploymentGrants, loadPolicy, configLayers, type ConfigLayers, type Policy } from "./config.js";
+import { loadLayeredConfig, loadDeploymentGrants, loadPolicy, loadTrustCarry, configLayers, type ConfigLayers, type Policy } from "./config.js";
 import { makeAiExecutor, makeCodeExecutor, makeMaintainExecutor, BudgetRefused, type ModuleLoader } from "./executors.js";
 import { runSteps, type RunOutcome, type StepContext, type StepOutcome } from "./steps.js";
 import { writeRunRecord } from "./records.js";
 import { fanOut, type FanOut } from "./routing.js";
 import { StaticRegistry, type AnyRegistry } from "./registry.js";
-import { makeEnvelope, payloadOf, idemOf, traceOf, typeOf, type Envelope, type Evidence } from "./envelope.js";
+import { low, worst, type TrustLabel } from "./trust.js";
+import { makeEnvelope, payloadOf, idemOf, traceOf, trustOf, typeOf, type Envelope, type Evidence } from "./envelope.js";
 import { runsInLastHour } from "./projections.js";
 import { makeObserveExecutor } from "./observe.js";
 import type { Quarantine } from "./canary.js";
@@ -74,6 +75,8 @@ export interface Receipt {
   costUsd: number;
   recordPath?: string;
   emitted: FanOut[];
+  /** the label this run ended with, which is what its messages carry */
+  trust?: TrustLabel;
   /** the lease expired while this ran: another copy owns the message, so nothing was announced */
   staleClaim?: boolean;
   error?: string;
@@ -113,6 +116,8 @@ export class Cell {
     readonly policy: Policy,
     /** what this instance announces on a timer — see OrganismView.scheduled */
     readonly scheduledTypes: string[],
+    /** may what this cell emits keep the label of its run? The manifest asks, the deployment answers */
+    private readonly carriesTrust: boolean,
   ) {}
 
   /**
@@ -186,6 +191,8 @@ export class Cell {
       { ...o, orgRoot, instanceRoot, cellRoot },
       loadPolicy(orgRoot, instanceRoot),
       o.scheduledTypes ?? loadScheduledTypes(orgRoot, instanceRoot),
+      // the name in the manifest is the cell's own word, so the folder has to say the same
+      manifest.trust === "carry" && basename(cellRoot) === manifest.name && loadTrustCarry(orgRoot, instanceRoot).includes(manifest.name),
     );
   }
 
@@ -341,6 +348,7 @@ export class Cell {
       type,
       input: payloadOf(env),
       state: {},
+      trust: trustOf(env),
       config: this.config,
       paths: this.paths,
     };
@@ -405,6 +413,7 @@ export class Cell {
       throw e;
     }
 
+    const trust = this.carriesTrust ? ctx.trust! : worst(ctx.trust!, low(`not-carried:${name}`));
     const recordPath = writeRunRecord(
       this.paths.cellRuns,
       {
@@ -418,6 +427,7 @@ export class Cell {
           `# ${name} · ${type}`,
           "",
           `steps: ${outcome.steps.map((s) => `${s.name}(${s.executor}/${s.status})`).join(" → ")}`,
+          `trust: ${trust.level}${trust.reasons.length ? ` (${trust.reasons.join(", ")})` : ""}`,
           ...(outcome.evidence.length ? ["", "evidence:", ...outcome.evidence.map((e) => `- ${e}`)] : []),
           ...(outcome.error ? ["", `error: ${outcome.error}`] : []),
         ].join("\n"),
@@ -451,7 +461,7 @@ export class Cell {
       }
     }
 
-    const emitted = outcome.status === "ok" && !stale ? this.emit(env, outcome, ctx.state) : [];
+    const emitted = outcome.status === "ok" && !stale ? this.emit(env, outcome, ctx.state, trust) : [];
     return {
       runId,
       status: outcome.status,
@@ -459,6 +469,7 @@ export class Cell {
       evidence: outcome.evidence,
       costUsd: outcome.costUsd,
       recordPath,
+      trust,
       emitted,
       ...(stale ? { staleClaim: true } : {}),
       ...(outcome.error !== undefined ? { error: outcome.error } : {}),
@@ -470,7 +481,7 @@ export class Cell {
    * produces several requires the step to say which by returning `emit`. Emitting an undeclared type
    * throws — a wire nobody could have drawn from the manifests is not a wire, it is a surprise.
    */
-  private emit(cause: Envelope, outcome: RunOutcome, state: Record<string, unknown>): FanOut[] {
+  private emit(cause: Envelope, outcome: RunOutcome, state: Record<string, unknown>, trust: TrustLabel): FanOut[] {
     const produces = this.manifest.produces;
     if (!produces.length) return [];
     // A cell's conclusion is its LAST step. If that step did not run — its declared precondition did not
@@ -513,6 +524,7 @@ export class Cell {
         // unless the step named the domain's own identity for it (see EmitRequest.idempotency_key)
         idempotencyKey: req.idempotency_key?.trim() || `${idemOf(cause)}→${req.type}`,
         trace: traceOf(cause),
+        trust,
         outcome: "ok",
         evidence: req.evidence ?? outcome.evidence.map((ref) => ({ kind: "file", ref })),
         now: () => this.medium.clock.now(),

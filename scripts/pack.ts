@@ -63,7 +63,8 @@ function walk(dir: string, acc: string[] = []): string[] {
 const version = arg("version") ?? (JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { version: string }).version;
 const outDir = resolve(arg("out", join(ROOT, "dist"))!);
 const files = walk(ROOT).sort();
-const manifestFiles = files.filter((f) => f.endsWith("cell.toml")).map((f) => join(ROOT, f));
+// Only the shipped workers: an example's manifest must not add its effects to the release.
+const manifestFiles = files.filter((f) => f.startsWith(join("genome", "/")) && f.endsWith("cell.toml")).map((f) => join(ROOT, f));
 
 const manifest: LandingManifest = {
   landing_contract: LANDING_CONTRACT,

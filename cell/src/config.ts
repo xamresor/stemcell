@@ -125,6 +125,21 @@ export function loadDeploymentGrants(orgRoot: string, instanceRoot?: string): st
   return [...out];
 }
 
+/**
+ * The cells whose messages may keep a high trust label here. From the ORGANISM layers only, like effect
+ * grants: a cell that could vouch for itself would vouch for whatever it read.
+ */
+export function loadTrustCarry(orgRoot: string, instanceRoot?: string): string[] {
+  let out: string[] = [];
+  for (const path of [join(orgRoot, ORGANISM_CONFIG), join(instanceRoot ?? orgRoot, LOCAL_ORGANISM_CONFIG)]) {
+    if (!existsSync(path)) continue;
+    const raw = loadJson<{ trust_carry?: unknown }>(path, {});
+    // The machine's own list REPLACES the shipped one, so an empty list takes the trust back.
+    if (raw.trust_carry !== undefined) out = Array.isArray(raw.trust_carry) ? raw.trust_carry.filter((c): c is string => typeof c === "string") : [];
+  }
+  return [...new Set(out)];
+}
+
 // ── policy: the numbers layer 2 must be TOLD rather than know ─────────────────
 //
 // Every threshold below used to be a `?? 10` inside the module that used it — which reads as harmless

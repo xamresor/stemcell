@@ -1,4 +1,4 @@
-# What works, what does not, and what comes next — 2026-12-18 · 3.25.1
+# What works, what does not, and what comes next — 2026-12-22 · 3.26.0
 
 This file answers three questions and nothing else: what already works, what is still missing, and in what
 order it gets done. The whole design is in `docs/PLAIN.md`; why it is that way is in `docs/LAYERS.md`; what
@@ -10,7 +10,7 @@ as `docs/STATUS.ru.md`.
 | | |
 |---|---|
 | workers | 35 |
-| tests | 530, green |
+| tests | 548, green |
 | check suites | five: broken parcels, a clean machine, four other businesses, load, first install |
 | type check | all three levels plus the tools |
 | real work | since autumn 2026 one install reads job-board listings, judges them and drafts replies for the owner |
@@ -30,6 +30,10 @@ no work is not called), trouble codes, quarantine, pages, a schedule.
 brief; turning a complaint into a task statement; search over documents and questions to a code map; a card
 file; a Telegram gateway; a nurse that watches and reports; a smith that builds new workers; the lead rail:
 listings, a verdict, a draft letter, the owner's button; a page of every run.
+
+**Trust labels.** Every message carries a label that only goes down; without one it is low. `examples/aegis` runs a
+payment through it with the real Aegis and a made-up bank: 22 checks and nine tests of the gate alone, crashes among them, 2026-12-22. It has not run with a real bank or
+a live index yet.
 
 **Install.** One signed parcel, no internet needed. The release folder is named after its content, so one
 version with different content is two folders and not an overwrite. A health check runs before the switch and

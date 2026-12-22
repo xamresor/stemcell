@@ -1,0 +1,7 @@
+{
+  "invoices": [
+    { "invoice": "INV-1", "vendor": "V-1001", "amount_cents": 420000, "currency": "EUR" },
+    { "invoice": "INV-2", "vendor": "V-1002", "amount_cents": 115000, "currency": "EUR" },
+    { "invoice": "INV-4", "vendor": "V-1001-filed", "amount_cents": 300000, "currency": "EUR" }
+  ]
+}

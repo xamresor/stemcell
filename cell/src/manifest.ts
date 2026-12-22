@@ -299,6 +299,12 @@ export interface CellManifest {
   needs: MediumPort[];
   /** external-effect classes this cell needs; default = none = pure (invariant 10) */
   effects: EffectClass[];
+  /**
+   * "carry" = this cell reads only its message, or reports the label of whatever else it reads, so what it
+   * emits may keep the label of the run. Needs the deployment's word too (`trust_carry` in organism.json).
+   * Without both, everything the cell emits is low.
+   */
+  trust?: "carry";
   codes: DomainCode[];
   ui?: UiDecl;
   health?: HealthDecl;
@@ -474,6 +480,7 @@ export function validateManifest(m: Partial<CellManifest>): string[] {
   for (const ef of m.effects ?? []) {
     if (!EFFECT_CLASSES.includes(ef)) errs.push(`effects: unknown class "${ef}" (catalog: ${EFFECT_CLASSES.join(", ")})`);
   }
+  if (m.trust !== undefined && m.trust !== "carry") errs.push(`trust: the only value is "carry" — not ${JSON.stringify(m.trust)}`);
   // An AI step must not be the last word.
   //
   // Both cells that judge or write with a model are followed by a deterministic step that reads what is on
@@ -609,7 +616,7 @@ export function validateManifest(m: Partial<CellManifest>): string[] {
  * It is not a parser bug and it cannot be fixed by being careful. So it is detected: any key we
  * expect at the top level, found nested inside a table, is an error naming the fix.
  */
-const TOP_LEVEL_KEYS = ["name", "domain", "workflow", "consumes", "produces", "effects", "needs", "concurrency", "queue_limit", "max_runs_per_hour", "cell_version", "cell_contract_version"] as const;
+const TOP_LEVEL_KEYS = ["name", "domain", "workflow", "consumes", "produces", "effects", "needs", "concurrency", "queue_limit", "max_runs_per_hour", "cell_version", "cell_contract_version", "trust"] as const;
 
 export function misplacedKeys(raw: Record<string, unknown>): string[] {
   const out: string[] = [];
@@ -641,6 +648,7 @@ export function parseManifest(toml: string): CellManifest {
     ...(cell.budget !== undefined ? { budget: cell.budget } : {}),
     needs: (cell.needs ?? []) as MediumPort[],
     effects: (cell.effects ?? []) as EffectClass[],
+    ...(cell.trust !== undefined ? { trust: cell.trust } : {}),
     codes: (cell.codes ?? []) as DomainCode[],
     ...(cell.ui !== undefined ? { ui: cell.ui as UiDecl } : {}),
     ...(cell.health !== undefined ? { health: cell.health as HealthDecl } : {}),

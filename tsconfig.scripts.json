@@ -1,5 +1,5 @@
 {
   "_comment": "The operator's tools were the last layer nobody typechecked, and it cost two commands that threw the moment anybody ran them (`cost`, `codes`, 2026-08-19). Same reasoning as tsconfig.genome.json: a layer that is not checked is a layer that rots quietly.",
   "extends": "./tsconfig.base.json",
-  "include": ["scripts/**/*.ts", "harness/**/*.ts"]
+  "include": ["scripts/**/*.ts", "harness/**/*.ts", "examples/**/*.ts"]
 }

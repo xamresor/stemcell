@@ -156,6 +156,17 @@ believing the guarantee has no edge. Say it plainly:
   redelivery: a counterparty's retry policy, a queue that was down for a weekend, a human replaying a
   week-old export. Set it from that, then check the disk.
 
+**R10 · The trust label only goes down.** Every message may carry `stemcell.trust`: `high`, `low` or
+`quarantined`, with the reasons. No label means `low`. A run starts with the label of its message, a step may
+lower it by what it read (`trust` in its result), and nothing raises it. What a cell emits keeps `high` only when
+its manifest says `trust = "carry"` and the deployment lists it in `trust_carry` (`config/organism.json`; a list in
+`out/config/organism.json` replaces it, so an empty one takes the trust back);
+otherwise it leaves as `low`. So data that travelled through a file does not come out cleaner than it went in,
+unless the owner vouched for that cell. The vouch counts only when the cell's folder has the
+same name. A step that reads other runs (`observe`) or a model that can read files by itself (Codex) always lowers the run, and an
+answer kept for replay keeps the label it was made with. The label is not signed: it stops poisoned text, not a process that
+can write to the queue. An irreversible act needs a gateway at the exit as well.
+
 ## Replacing v2
 
 v3 takes over when it passes the same four suites — clean room, mutations, playgrounds, seed — and not

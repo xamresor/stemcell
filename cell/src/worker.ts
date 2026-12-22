@@ -36,6 +36,8 @@ export interface WorkerRequest {
   /** outputs of the steps that already ran in this run */
   state: Record<string, unknown>;
   config: Record<string, unknown>;
+  /** the label of this run so far (trust.ts) */
+  trust?: StepContext["trust"];
   paths: StepContext["paths"];
 }
 
@@ -45,6 +47,8 @@ export interface WorkerResponse {
   /** file paths the step claims to have produced — layer 2 checks they exist */
   evidence?: string[];
   costUsd?: number;
+  /** the label of what the step read; it can only lower the run's */
+  trust?: StepResult["trust"];
   /** true = a human must look; false or absent with ok:false = a plain failure */
   needsHuman?: boolean;
   error?: string;
@@ -117,6 +121,7 @@ export function runWorker(req: WorkerRequest, o: WorkerOptions): Promise<StepRes
       resolve({
         output: res.output,
         ...(res.evidence !== undefined ? { evidence: res.evidence } : {}),
+        ...(res.trust !== undefined ? { trust: res.trust } : {}),
         ...(res.costUsd !== undefined ? { costUsd: res.costUsd } : {}),
       });
     });
@@ -140,6 +145,7 @@ export function makeWorkerExecutor(cwd: string, timeoutMs?: number): StepFn {
         input: ctx.input,
         state: ctx.state,
         config: ctx.config,
+        ...(ctx.trust ? { trust: ctx.trust } : {}),
         paths: ctx.paths,
       },
       { command: step.worker, cwd, ...(timeoutMs !== undefined ? { timeoutMs } : {}) },

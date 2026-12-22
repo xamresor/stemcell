@@ -7,6 +7,7 @@
 //
 // The `code` one resolves a step to either a module in this process or a worker in another, and
 // refuses to guess when a step declares neither.
+import { low } from "./trust.js";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { BudgetPort, ClockPort, DeliveryPort, ModelPort } from "@stem-cell/medium";
@@ -101,6 +102,7 @@ export function makeAiExecutor(o: AiExecutorOptions): StepFn {
       }
       return {
         output: { text: res.text, ...(files ? { files } : {}) },
+        ...(res.readOutside ? { trust: low(`model-read-outside:${o.cellName}/${step.name}`) } : {}),
         // Not claimed as evidence here: saying which files count is the checking step's job, and a file
         // listed by both would be counted twice. The paths are in the output for that step to read.
         costUsd: res.costUsd,

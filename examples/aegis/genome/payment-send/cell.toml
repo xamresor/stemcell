@@ -1,0 +1,16 @@
+# Hands a payment to Aegis. It has no bank key and no network: the bank is reachable only through the gate.
+name = "payment-send"
+domain = "pay"
+workflow = "payment"
+consumes = ["task.pay.proposed", "task.pay.decided"]
+produces = ["task.pay.sent"]
+effects = ["payment"]
+trust = "carry"
+
+[health]
+env = ["AEGIS_PAY_SOCKET"]
+
+[[steps]]
+name = "send"
+executor = "code"
+module = "steps/send.mjs"

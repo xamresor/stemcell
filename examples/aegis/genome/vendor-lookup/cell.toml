@@ -1,0 +1,12 @@
+# Takes the vendor's record from Knowledge Index and reports what Aegis thinks of its origin.
+name = "vendor-lookup"
+domain = "pay"
+workflow = "request-to-payment"
+consumes = ["task.pay.requested"]
+produces = ["task.pay.proposed"]
+trust = "carry"
+
+[[steps]]
+name = "lookup"
+executor = "code"
+module = "steps/lookup.mjs"

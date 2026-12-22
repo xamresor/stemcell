@@ -196,7 +196,8 @@ export class CodexCliModel implements ModelPort {
       const tokens: CodexTokens | undefined = u
         ? { input: u.input_tokens ?? 0, cachedInput: u.cached_input_tokens ?? 0, output: u.output_tokens ?? 0 }
         : undefined;
-      return { text, costUsd: 0, ...(tokens ? { tokens } : {}) };
+      // Codex has no switch for "no tools", so it may have opened any file its jail shows
+      return { text, costUsd: 0, readOutside: true, ...(tokens ? { tokens } : {}) };
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }

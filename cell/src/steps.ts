@@ -20,6 +20,7 @@ import { loadJson, saveJson } from "@stem-cell/medium";
 import { CellFault, SPINE_CODES, codeForError, emitDtc } from "./diagnostics.js";
 import { canaryVerdict, shouldSample, type Quarantine } from "./canary.js";
 import { BudgetRefused } from "./executors.js";
+import { low, readTrust, worst, type TrustLabel } from "./trust.js";
 
 /** Throw this from a step for "a human must look". Everything else thrown means "failed". */
 export class NeedsHuman extends Error {}
@@ -54,6 +55,8 @@ export interface StepContext {
    * step that can disagree with the ledger.
    */
   spent: number;
+  /** the label of this run so far: the message, then everything the steps read. Only goes down. */
+  trust?: TrustLabel;
 }
 
 /** What every step result carries, whether it finished the work or handed it to a person. */
@@ -61,6 +64,8 @@ export interface StepResultBase {
   /** files the step claims to have produced. Verified below; existence is the truth. */
   evidence?: string[];
   costUsd?: number;
+  /** what the step read, when it is worse than the message: `{ level: "low", reasons: ["…"] }`. It cannot raise. */
+  trust?: TrustLabel;
   /** set by the ai executor for a `shape_only` step: how much content the filter kept out of the prompt */
   shapeOnly?: { dropped: number; kept: number };
 }
@@ -164,7 +169,8 @@ export const hashOutput = (v: unknown): string =>
 const defaultSignature = (step: StepDef, ctx: StepContext): string =>
   createHash("sha256").update(`${step.name}\n${JSON.stringify(ctx.input)}`).digest("hex");
 
-type ReplayStore = Record<string, { output: unknown; evidence?: string[] }>;
+/** `trust` = the label of the run that produced the output. An entry without one is low. */
+type ReplayStore = Record<string, { output: unknown; evidence?: string[]; trust?: TrustLabel }>;
 
 /**
  * The number a `when` path asks about.
@@ -206,6 +212,18 @@ function whenHolds(step: StepDef, ctx: StepContext): { run: true } | { run: fals
 }
 
 export async function runSteps(manifest: CellManifest, executors: Executors, ctx: StepContext, opts: EngineOptions): Promise<RunOutcome> {
+  // The label lives here. A step sees it and cannot write it: assigning ctx.trust throws.
+  const seal = (t: TrustLabel): TrustLabel => Object.freeze({ level: t.level, reasons: Object.freeze([...t.reasons]) as string[] });
+  let label = ctx.trust && seal(ctx.trust);
+  if (label) Object.defineProperty(ctx, "trust", { get: () => label, enumerable: true, configurable: false });
+  /** the label once this step is done */
+  const after = (from: TrustLabel, step: StepDef, result: StepResult): TrustLabel => {
+    let t = from;
+    if (result.trust !== undefined) t = worst(t, readTrust(result.trust));
+    if (step.tools?.length || step.mcp_tools?.length) t = worst(t, low(`model-read-outside:${manifest.name}/${step.name}`));
+    if (step.executor === "observe") t = worst(t, low(`read-other-runs:${manifest.name}/${step.name}`));
+    return t;
+  };
   const steps: StepOutcome[] = [];
   const evidence: string[] = [];
   let costUsd = 0;
@@ -321,11 +339,15 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
           const store = loadJson<ReplayStore>(opts.replayPath, {});
           const hit = store[sig];
           if (hit) {
-            result = { output: hit.output, ...(hit.evidence !== undefined ? { evidence: hit.evidence } : {}) };
+            result = { output: hit.output, trust: readTrust(hit.trust), ...(hit.evidence !== undefined ? { evidence: hit.evidence } : {}) };
             replayed = true;
           } else {
             result = await executors.ai(step, ctx);
-            store[sig] = { output: result.output, ...(result.evidence !== undefined ? { evidence: result.evidence } : {}) };
+            store[sig] = {
+              output: result.output,
+              trust: after(label ?? low("unlabelled"), step, result),
+              ...(result.evidence !== undefined ? { evidence: result.evidence } : {}),
+            };
             saveJson(opts.replayPath, store);
           }
           break;
@@ -369,6 +391,10 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
       });
       return { status, steps, evidence, costUsd, error: e instanceof Error ? e.message : String(e) };
     }
+
+    // The label goes down with what was read. A model step that may open files or call a service read
+    // something the engine did not see, so it lowers the run whether or not anybody says so.
+    if (label) label = seal(after(label, step, result));
 
     // A step may hand the run to a person on purpose, with a reason. Same shape as a worker's
     // needsHuman, so moving a step in or out of process changes nothing about how it says this.

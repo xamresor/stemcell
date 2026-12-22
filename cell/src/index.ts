@@ -211,3 +211,5 @@ export {
   type Liveliness,
 } from "./liveness.js";
 export { handleMcp, MCP_TOOLS, SUPPORTED_PROTOCOLS as MCP_PROTOCOLS, type McpDeps } from "./mcp.js";
+export { HIGH, TRUST_LEVELS, low, readTrust, worst, type TrustLabel, type TrustLevel } from "./trust.js";
+export { trustOf } from "./envelope.js";

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://stemcell.sereda.lv/sitemap.xml

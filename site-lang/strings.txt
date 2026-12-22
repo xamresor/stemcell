@@ -402,10 +402,6 @@ de Ordner Ihres Rechners
 lv tavi darbinieki, savs git
 ru ваши работники, свой git
 de Ihre Arbeiter, eigenes Git
-@your workers, your private git
-lv tavi darbinieki, tavs privātais git
-ru ваши работники, ваш закрытый git
-de Ihre Arbeiter, Ihr privates Git
 @queue, results, log
 lv rinda, rezultāti, žurnāls
 ru очередь, результаты, журнал

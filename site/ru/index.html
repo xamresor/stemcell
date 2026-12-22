@@ -636,7 +636,7 @@ stem-cell-data/      <span>папка вашей машины</span>
   const io = new IntersectionObserver(es => { visible = es[0].isIntersecting; visible && !document.hidden ? start() : stop(); }, {threshold:.05});
   document.addEventListener('visibilitychange', () => document.hidden ? stop() : (visible && start()));
   reduce.addEventListener('change', () => { stop(); reduce.matches ? still() : start(); });
-  addEventListener('resize', () => { layout(); if (!running) still(); });
+  addEventListener('resize', () => { if (reduce.matches) return still(); layout(); if (!running) draw(0); });
 
   (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => {
     layout();

@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 """site/index.html (English) + site-lang/strings.txt -> site/{lv,ru,de}/index.html.
-Run after every change of the English page. It names each visible text without a translation; such a text stays English.
+Run after every change of the English page. It names each visible text without a translation and each translation without a text, and then ends with an error.
 `@text` is replaced where it stands alone between tags, quotes or line ends; `=code` is replaced as it is."""
 import os, re, sys
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 KEEP = {'EN', 'LV', 'RU', 'DE', 'Stem Cell', 'AGPL-3.0', 'knowledge-index.sereda.lv', '/llms.txt', 'npm run try', '&nbsp;&nbsp;&nbsp;', 'genome/lead-triage', '$ npx tsx scripts/stem-cell.ts health', 'English', 'Latviešu', 'Русский', 'Deutsch'}
 T, key = {}, None
+def quoted(m, k, v):
+    """The translation made safe for the place it goes to: a script string or an attribute."""
+    s, q = m.string, m.string[m.start() - 1]
+    if k[0] == '=' or q not in '"\'`': return v
+    if s.rfind('<script', 0, m.start()) > s.rfind('</script>', 0, m.start()): return v.replace('\\', '\\\\').replace(q, '\\' + q)
+    return v.replace('"', '&quot;') if q == '"' else v
 for line in open('site-lang/strings.txt', encoding='utf-8'):
     line = line.rstrip('\n')
     if line[:1] in '@=' and line: key = line; T[key] = {}
@@ -17,7 +23,7 @@ for code in ('lv', 'ru', 'de'):
     for k in sorted(T, key=len, reverse=True):
         v = T[k].get(code)
         if v is None: continue
-        def put(m, k=k, v=v): used.add(k); back.append(v); return f'\0{len(back) - 1}\1'
+        def put(m, k=k, v=v): used.add(k); back.append(quoted(m, k, v)); return f'\0{len(back) - 1}\1'
         h = re.sub(re.escape(k[1:]) if k[0] == '=' else r'(?<=[>\n"\'`])' + re.escape(k[1:]) + r'(?=[<\n"\'`])', put, h)
     body = re.sub(r'(?s)<script.*?</script>|<pre>.*?</pre>|<div class="src">.*?</div>|<div class="tree">.*?</div>|<div class="cmd" id="cmds">.*?</div>', '', h[h.index('<body'):])
     left = [x.strip() for x in re.findall(r'>([^<>\0]+)<', body)] + re.findall(r'(?:alt|aria-label)="([^"\0]+)"', body)
@@ -28,4 +34,4 @@ for code in ('lv', 'ru', 'de'):
     h = h.replace('<a href="/" aria-current="page"', '<a href="/"').replace(f'<a href="/{code}/"', f'<a href="/{code}/" aria-current="page"')
     os.makedirs(f'site/{code}', exist_ok=True); open(f'site/{code}/index.html', 'w', encoding='utf-8').write(h)
 note += [f'unused: {k[:90]}' for k in T if k not in used]
-print('\n'.join(note) or 'ok'); sys.exit(any('not translated' in n or 'incomplete' in n for n in note))
+print('\n'.join(note) or 'ok'); sys.exit(bool(note))

@@ -179,9 +179,9 @@ test("check is red for a wrong type, code outside steps/, and a missing test", (
   rmSync(join(worker(genome, "untested", [], []), "test"), { recursive: true });
   const r = cli(inst, "check");
   assert.equal(r.code, 1);
-  assert.match(r.out, /❌ bad-type\n    ✗ types:[\s\S]*TS2322/);
-  assert.match(r.out, /❌ machinery\n    ✗ run\.ts/);
-  assert.match(r.out, /❌ untested\n    ✗ no tests/);
+  assert.match(r.out, /❌ bad-type\n {4}✗ types:[\s\S]*TS2322/);
+  assert.match(r.out, /❌ machinery\n {4}✗ run\.ts/);
+  assert.match(r.out, /❌ untested\n {4}✗ no tests/);
   rmSync(inst, { recursive: true, force: true });
 });
 

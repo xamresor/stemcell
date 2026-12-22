@@ -18,7 +18,7 @@ name = "task-intake"
 domain = "planning"
 workflow = "task-intake"
 cell_contract_version = 1
-cell_version = "0.4.0"
+cell_version = "0.5.0"
 # THREE inlets since 2026-09-09: a chat message, a human's reply to an escalation, and an e-mail — free text
 # all three. The mail inlet carries `reply_to` instead of `chat_id`, and route answers the way the text came.
 consumes = ["task.comms.telegram_message", "task.human.reply", "task.comms.mail_message"]
@@ -37,9 +37,10 @@ queue_limit = 100
 max_runs_per_hour = 60
 needs = ["delivery", "journal", "budget", "clock", "model"]
 
-# Reading a chat message and asking for a spec are internal. The reply itself is somebody else's
-# effect: telegram-gateway declares external.send, and this cell only asks for one.
-effects = []
+# classify hands the whole message to a model, so somebody's words leave the machine: that is an effect, and
+# the deployment has to grant it (declared since 0.5.0; before that it left undeclared). The reply is somebody
+# else's effect: telegram-gateway declares external.send, and this cell only asks for one.
+effects = ["corpus.egress"]
 
 [budget]
 max_usd_per_run = 0.1

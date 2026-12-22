@@ -183,6 +183,51 @@ for (const impl of IMPLS) {
     cleanup();
   });
 
+  test(`${impl.name}: work put back for later waits without losing an attempt`, () => {
+    const { bus, clock, cleanup } = fresh({ maxAttempts: 2 });
+    const advance = (ms: number) => (clock as ReturnType<typeof fixedClock>).advance(ms);
+    bus.enqueue("worker", wire("k1"));
+    for (let i = 0; i < 10; i++) {
+      const c = bus.claimNext("worker")!;
+      assert.equal(c.attempts, 0, "not now is not a failure");
+      assert.equal(bus.defer(c.seq, c.attempts, 1000), true);
+      assert.equal(bus.claimNext("worker"), undefined, "and it is not offered again before its time");
+      advance(1000);
+    }
+    assert.equal(bus.deadCount("worker"), 0);
+    assert.equal(bus.depth("worker"), 1, "still owed");
+    cleanup();
+  });
+
+  test(`${impl.name}: a renewed lease keeps the message with the copy that is still working on it`, () => {
+    const { bus, clock, cleanup } = fresh({ leaseMs: 1000 });
+    const advance = (ms: number) => (clock as ReturnType<typeof fixedClock>).advance(ms);
+    bus.enqueue("worker", wire("k1"));
+    const a = bus.claimNext("worker")!;
+    for (let i = 0; i < 3; i++) {
+      advance(900);
+      assert.equal(bus.renew(a.seq, a.attempts), true);
+    }
+    assert.equal(bus.claimNext("worker"), undefined, "2.7 s into a 1 s lease, and nobody else got it");
+    advance(1001);
+    const b = bus.claimNext("worker")!;
+    assert.equal(bus.renew(a.seq, a.attempts), false, "too late: another copy owns it, and the old one is told");
+    assert.equal(bus.defer(a.seq, a.attempts, 1), false, "the same fence");
+    assert.equal(bus.complete(b.seq, b.attempts), true);
+    assert.equal(bus.renew(b.seq, b.attempts), false, "a settled message has no lease");
+    cleanup();
+  });
+
+  test(`${impl.name}: a caller can claim its own message past older ones`, () => {
+    const { bus, cleanup } = fresh();
+    bus.enqueue("worker", wire("old"));
+    bus.enqueue("worker", wire("mine"));
+    assert.equal(JSON.parse(bus.claimNext("worker", "mine")!.body).hello, "mine");
+    assert.equal(bus.claimNext("worker", "mine"), undefined, "already taken");
+    assert.equal(JSON.parse(bus.claimNext("worker")!.body).hello, "old", "the older one kept its place");
+    cleanup();
+  });
+
   // Every deadline in this store is a wall-clock instant, and a wall clock is not monotonic. One NTP
   // correction backwards and nothing expires any more: the copy holding this message died, but its
   // lease now runs an hour longer than it was written for, and no other copy may touch the work.

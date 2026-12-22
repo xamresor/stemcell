@@ -1,9 +1,10 @@
 // step "record" — the model's claim becomes cards on disk, or a question back to the owner. Zero tokens.
 //
-// Three outcomes, told apart by what is on the wire afterwards:
+// Four outcomes, told apart by what is on the wire afterwards:
 //   the note was recorded     cards written (evidence), `task.crm.recorded`, a refresh for the board, a reply
 //   the note needs one fact   nothing written, the model's ONE question goes back as the reply
-//   the claim is unusable     nothing written, needsHuman with the reason — a person sees it once
+//   the claim does not fit    nothing written, the reply says what was wrong, in the deployment's own words
+//   the answer is no claim    nothing written, needsHuman — also when a refusal has nobody to go back to
 //
 // The reply goes back the way the note came: a Telegram chat gets a Telegram reply, an e-mail gets an
 // e-mail. Neither is this cell's effect — the gateways declare the sending; this cell only asks.
@@ -70,10 +71,13 @@ export default async function recordStep(ctx: StepContext): Promise<StepResult> 
   });
   if (!result.ok) {
     // Not rounded off and not written: the owner is told what the claim got wrong, in their own vocabulary.
+    // The reply IS the hand-over to a person, so the run is ok: a run that ends in needsHuman announces
+    // nothing, and the owner would wait for an answer that never left.
     const reply = `Not recorded: ${result.problems.join("; ")}`;
+    const emit = replyEmits(ctx.input, reply, source);
     return {
-      output: { recorded: false, created: [], updated: [], files: [], reply, emit: replyEmits(ctx.input, reply, source) } satisfies RecordOut,
-      needsHuman: `the claim did not fit this deployment's vocabulary: ${result.problems.join("; ")}`,
+      output: { recorded: false, created: [], updated: [], files: [], reply, emit } satisfies RecordOut,
+      ...(emit.length === 0 ? { needsHuman: `the claim did not fit this deployment's vocabulary: ${result.problems.join("; ")}` } : {}),
     };
   }
 

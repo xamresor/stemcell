@@ -3,9 +3,8 @@
 // The shape is sslv-it-collect's `Collected` on purpose (source · fresh[] · counts · readAtIso): lead-triage
 // reads `fullText || body`, `title`, `url`, `id`, `source` and asks nothing more. A second collector that
 // invented a second shape would be a second triage.
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
 import type { StepContext, StepResult } from "@stem-cell/cell";
+import { writeJsonAtomic } from "./json-file.js";
 import { readSeen } from "./pick-step.js";
 import type { EnrichOut } from "./enrich-step.js";
 import type { CollectConfig } from "./fetch-step.js";
@@ -66,8 +65,7 @@ export default async function commitStep(ctx: StepContext): Promise<StepResult> 
     };
   });
   const keep = (ctx.config as CollectConfig).seenKeep ?? 4000;
-  mkdirSync(dirname(e.seenFile), { recursive: true });
-  writeFileSync(e.seenFile, JSON.stringify([...fresh.map((l) => l.id), ...readSeen(e.seenFile)].slice(0, keep)));
+  writeJsonAtomic(e.seenFile, [...fresh.map((l) => l.id), ...readSeen(e.seenFile)].slice(0, keep));
   const out: Collected = {
     source: "getapro",
     fresh,

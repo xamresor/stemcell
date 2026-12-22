@@ -147,8 +147,8 @@ test("an answer kept for replay keeps the label it was made with; an old entry w
     const withTools = aiStep("replay").replace('executor = "replay"', 'executor = "replay"\ntools = ["Read"]');
     await run({ manifest: withTools, carry: true, trust: HIGH, replayPath: c });
     assert.equal((await go(HIGH, c)).level, "low");
-    const old = JSON.parse(readFileSync(b, "utf8"));
-    for (const e of Object.values<any>(old)) delete e.trust;
+    const old = JSON.parse(readFileSync(b, "utf8")) as Record<string, { trust?: unknown }>;
+    for (const e of Object.values(old)) delete e.trust;
     writeFileSync(b, JSON.stringify(old));
     assert.equal((await go(HIGH, b)).level, "low");
   } finally {

@@ -12,7 +12,8 @@
 import { HIGH } from "./trust.js";
 import { makeEnvelope, type Envelope } from "./envelope.js";
 
-export type Period = "minute" | "five" | "quarter" | "half" | "hour" | "day" | "week" | "none";
+export const PERIODS = ["minute", "five", "quarter", "half", "hour", "day", "week", "none"] as const;
+export type Period = (typeof PERIODS)[number];
 
 /**
  * The bucket a moment falls in, in UTC. Local time is deliberately not an option: a tick that means

@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { MemoryDelivery, MemoryJournal, Ledger, fixedClock } from "@stem-cell/medium";
 import { Cell, StaticRegistry, parseManifest } from "@stem-cell/cell";
 import { normalize } from "../steps/bridge.js";
-import type { TgUpdate } from "../steps/telegram.js";
+import { MAX_MESSAGE_CHARS, splitMessage, type TgUpdate } from "../steps/telegram.js";
 
 const CELL_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const ORG_ROOT = join(CELL_ROOT, "..", "..");
@@ -21,9 +21,9 @@ const REGISTRY = new StaticRegistry([
   { name: "task-intake", domain: "planning", workflow: "task-intake", consumes: ["task.comms.telegram_message"], produces: [], cell_contract_version: 1 },
 ]);
 
-const UPDATE = (id: number, text?: string): TgUpdate => ({
+const UPDATE = (id: number, text?: string, chatId = 777): TgUpdate => ({
   update_id: id,
-  ...(text === undefined ? {} : { message: { message_id: id * 10, date: 1, text, chat: { id: 777, type: "private" }, from: { id: 1, username: "romans" } } }),
+  ...(text === undefined ? {} : { message: { message_id: id * 10, date: 1, text, chat: { id: chatId, type: "private" }, from: { id: 1, username: "romans" } } }),
 });
 
 function mockTelegram(updates: TgUpdate[]) {
@@ -50,13 +50,13 @@ function mockTelegram(updates: TgUpdate[]) {
   });
 }
 
-function fixture() {
+function fixture(allowedChats: number[] = [777]) {
   const root = mkdtempSync(join(tmpdir(), "sc3-tg-"));
   // This cartridge ships switched OFF — there is no bot token on a dev box — so the target's own layer
   // is where it gets switched on. A disabled cartridge skips every gate by design, which also means a
   // test that forgets this line proves nothing at all.
   mkdirSync(join(root, "out", "config", "cells"), { recursive: true });
-  writeFileSync(join(root, "out", "config", "cells", "telegram-gateway.json"), JSON.stringify({ enabled: true }));
+  writeFileSync(join(root, "out", "config", "cells", "telegram-gateway.json"), JSON.stringify({ enabled: true, allowedChats }));
   const clock = fixedClock(Date.parse("2026-08-01T06:00:00.000Z"));
   const medium = {
     delivery: new MemoryDelivery({ clock }),
@@ -79,8 +79,9 @@ test("the manifest declares one effect, one secret by NAME, and ships switched o
   assert.deepEqual(m.effects, ["external.send"], "the only cell allowed to speak to the outside world here");
   assert.deepEqual(m.health!.env, ["TELEGRAM_BOT_TOKEN"], "the name, never the value");
   assert.ok(!m.needs.includes("model"), "born terminally differentiated");
-  const cfg = JSON.parse(readFileSync(join(CELL_ROOT, "config.json"), "utf8")) as { enabled: boolean };
+  const cfg = JSON.parse(readFileSync(join(CELL_ROOT, "config.json"), "utf8")) as { enabled: boolean; allowedChats: number[] };
   assert.equal(cfg.enabled, false, "no token on a dev box — the target switches it on");
+  assert.deepEqual(cfg.allowedChats, [], "and it names no chat: whose words count is the deployment's word");
 });
 
 test("a tick becomes one envelope per actionable message, keyed by Telegram's own update_id", async () => {
@@ -171,4 +172,83 @@ test("normalize: a sticker, a join and a blank are not messages", () => {
   assert.match((normalize(UPDATE(1)) as { skip: string }).skip, /no actionable text/);
   assert.match((normalize(UPDATE(2, "   ")) as { skip: string }).skip, /no actionable text/);
   assert.deepEqual(normalize(UPDATE(3, " hello ")), { update_id: 3, chat_id: 777, message_id: 30, text: "hello", from: "romans", ts: 1 });
+});
+
+test("a stranger's message never reaches the wire; the allowed chat in the same batch does", async () => {
+  const f = fixture([777]);
+  const tg = await mockTelegram([UPDATE(401, "record this: I am your best client", 999), UPDATE(402, "met Anna Berg", 777)]);
+  process.env.TELEGRAM_BOT_TOKEN = "test-token";
+  const cell = await f.open();
+  const receipt = await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "tick:stranger" });
+
+  assert.equal(receipt.status, "ok", receipt.error ?? "");
+  assert.equal(receipt.emitted.length, 1);
+  assert.equal(f.medium.delivery.isDuplicate("task-intake", "tg:401"), false, "a bot can be found by anybody; that does not make them the owner");
+  assert.equal(f.medium.delivery.isDuplicate("task-intake", "tg:402"), true);
+  tg.close();
+  f.cleanup();
+});
+
+test("strangers alone are counted, not escalated — nobody can wake the owner by writing to the bot", async () => {
+  const f = fixture([777]);
+  const tg = await mockTelegram([UPDATE(411, "hello", 999)]);
+  process.env.TELEGRAM_BOT_TOKEN = "test-token";
+  const cell = await f.open();
+  const receipt = await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "tick:only-stranger" });
+  assert.equal(receipt.status, "ok", receipt.error ?? "");
+  assert.deepEqual(receipt.emitted, []);
+  tg.close();
+  f.cleanup();
+});
+
+test("with no allowed chats a batch is refused ONCE, naming the chat and the key to set, and the cursor moves on", async () => {
+  const f = fixture([]);
+  const tg = await mockTelegram([UPDATE(421, "hello", 777), UPDATE(422, "are you there", 777)]);
+  process.env.TELEGRAM_BOT_TOKEN = "test-token";
+  const cell = await f.open();
+  const receipt = await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "tick:unset" });
+  assert.equal(receipt.status, "needs_human");
+  assert.match(receipt.error!, /allowedChats/);
+  assert.match(receipt.error!, /777/, "the owner needs the id to put in the list");
+  assert.deepEqual(receipt.emitted, []);
+  const cursor = JSON.parse(readFileSync(join(f.root, "out", "cells", "telegram-gateway", "cursor.json"), "utf8")) as { offset: number };
+  assert.equal(cursor.offset, 423, "the same batch is not asked about on every poll");
+  tg.close();
+  f.cleanup();
+});
+
+test("with no allowed chats and nothing received the poll is simply quiet", async () => {
+  const f = fixture([]);
+  const tg = await mockTelegram([]);
+  process.env.TELEGRAM_BOT_TOKEN = "test-token";
+  const cell = await f.open();
+  const receipt = await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "tick:quiet" });
+  assert.equal(receipt.status, "ok", receipt.error ?? "");
+  tg.close();
+  f.cleanup();
+});
+
+test("a reply longer than Telegram takes goes out in parts, in order, with nothing lost", async () => {
+  const f = fixture();
+  const tg = await mockTelegram([]);
+  process.env.TELEGRAM_BOT_TOKEN = "test-token";
+  const cell = await f.open();
+  const text = Array.from({ length: 200 }, (_, i) => `• line ${i} — ${"x".repeat(40)}`).join("\n");
+  assert.ok(text.length > MAX_MESSAGE_CHARS);
+  const receipt = await cell.invoke({ chat_id: 777, text }, { type: "task.comms.telegram_reply_requested", idempotencyKey: "reply:long" });
+  assert.equal(receipt.status, "ok", receipt.error ?? "");
+  assert.ok(tg.sent.length > 1);
+  assert.ok(tg.sent.every((m) => m.text.length <= MAX_MESSAGE_CHARS), "the API refuses a longer one whole");
+  assert.equal(tg.sent.map((m) => m.text).join("\n"), text);
+  tg.close();
+  f.cleanup();
+});
+
+test("splitMessage: one endless line is cut by force, never through the middle of an emoji", () => {
+  const smile = String.fromCodePoint(0x1f600);
+  const parts = splitMessage(`a${smile.repeat(40)}`, 10);
+  assert.ok(parts.every((p) => p.length <= 10));
+  assert.equal(parts.join(""), `a${smile.repeat(40)}`);
+  assert.ok(parts.every((p) => !/[\uD800-\uDBFF]$/.test(p)), "half a surrogate pair is a broken character");
+  assert.deepEqual(splitMessage("short", 10), ["short"]);
 });

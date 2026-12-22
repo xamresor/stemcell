@@ -87,3 +87,12 @@ test("renderCell is pure: a view with no anatomy still draws its events", () => 
   assert.match(html, /манифест недоступен/);
   assert.match(html, /<code>s<\/code>/);
 });
+
+test("a long prompt opens with its first `promptChars` and folds the whole of it; a short one is just shown", () => {
+  const anatomy = { domain: "d", workflow: "w", consumes: [], produces: [], effects: [], needs: [], files: [], config: {}, layers: [] };
+  const page = (prompt) => renderCell({ name: "c", found: true, recent: [], stability: [], waiting: [], runs: [], anatomy: { ...anatomy, steps: [{ name: "think", executor: "ai", prompt }] } }, NOW, { promptChars: 10 });
+  const long = page("abcdefghijKLMNOP");
+  assert.match(long, /<pre>abcdefghij…<\/pre><details class="prompt">/);
+  assert.match(long, /<pre>abcdefghijKLMNOP<\/pre>/, "nothing is hidden for good");
+  assert.ok(!page("short").includes('class="prompt"'));
+});

@@ -19,6 +19,38 @@ export function parseDigest(answer: string): DigestClaim | undefined {
   }
 }
 
+/** Words a digest capitalises without naming anybody: its own headings, days and months. */
+const NOT_NAMES = "new this week moved needs you three things to do not covered nothing outside the cards none " +
+  "monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december";
+const WORD = /\p{L}[\p{L}\p{N}'’-]*/gu;
+
+/**
+ * Two capitalised words in a row that the week's facts do not explain — "Megan Moritz" where no card has a Moritz.
+ *
+ * `mentions` is the model's own list, so a name it invents and does not list used to pass. This is a reason to
+ * look and not to refuse: "New York" and "Christmas Eve" look the same, and an honest digest was already paid for. What this still
+ * misses: an invented single name ("Megan called"), and a wrong pairing of two real words ("Anna Reed").
+ * A word counts as known without its last two letters, because a name changes its ending in Latvian and Russian.
+ */
+export function strangersIn(digest: string, facts: WeekFacts): string[] {
+  const known = [...new Set(`${facts.factsText} ${facts.namesText} ${facts.headline} ${facts.allowedNames.join(" ")} ${NOT_NAMES}`.toLowerCase().match(WORD) ?? [])];
+  const isKnown = (word: string): boolean => {
+    const w = word.toLowerCase();
+    if (known.includes(w)) return true;
+    const stem = w.slice(0, Math.max(3, w.length - 2));
+    return w.length >= 4 && known.some((k) => k.startsWith(stem));
+  };
+  const found = new Set<string>();
+  for (const m of digest.matchAll(/\p{Lu}[\p{L}'’-]+(?=[ \u00a0](\p{Lu}[\p{L}'’-]+))/gu)) {
+    const [first, second] = [m[0], m[1]!];
+    // the first word of a sentence has a capital whatever it is: "Send Anna", "Write Tom"
+    const opens = /(?:^|[.!?:;•\n—–-]|\d\))\s*["“«(]*$/u.test(digest.slice(0, m.index));
+    if (isKnown(second) && (opens || isKnown(first))) continue;
+    found.add(`${first} ${second}`);
+  }
+  return [...found];
+}
+
 /** Pure: every way the digest can be wrong, named. */
 export function inspectDigest(d: DigestClaim, facts: WeekFacts, minChars: number): string[] {
   const problems: string[] = [];
@@ -30,7 +62,7 @@ export function inspectDigest(d: DigestClaim, facts: WeekFacts, minChars: number
   for (const [label, n] of [["new people", facts.counts.newPeople], ["overdue", facts.counts.overdue], ["quiet", facts.counts.quiet]] as const) {
     if (!new RegExp(`\\b${n}\\b`).test(d.digest)) problems.push(`the headline figure for ${label} (${n}) is not in the digest`);
   }
-  // names: every mention must be a real card, and every real-looking two-word name in the text must be a mention
+  // names: every mention must be a real card, names it did not list are strangersIn, below
   const allowed = new Set(facts.allowedNames);
   for (const m of d.mentions) if (!allowed.has(m.toLowerCase())) problems.push(`names somebody not in the book: ${m}`);
   return problems;
@@ -48,16 +80,19 @@ export default async function verifyStep(ctx: StepContext): Promise<StepResult> 
   const problems = inspectDigest(claim, facts, Number(cfg["minChars"] ?? 200));
   if (problems.length) return { output: { problems, digest: claim.digest }, needsHuman: `the digest is not trustworthy: ${problems.join("; ")}` };
 
+  const strangers = strangersIn(claim.digest, facts);
+  const digest = strangers.length ? `${claim.digest}\n\nNot found in your cards, check before you act on it: ${strangers.join(", ")}.` : claim.digest;
+
   const dir = join(ctx.paths.cellOut, "digests");
   mkdirSync(dir, { recursive: true });
   const file = join(dir, `${facts.today}.md`);
-  writeFileSync(file, `---\nweek: ${facts.since} → ${facts.today}\ngenerated_by: weekly-digest\n---\n\n${claim.digest}\n`);
+  writeFileSync(file, `---\nweek: ${facts.since} → ${facts.today}\ngenerated_by: weekly-digest\n---\n\n${digest}\n`);
 
   const emit: { type: string; payload: Record<string, unknown>; idempotency_key: string }[] = [];
   const chatId = Number(cfg["ownerChatId"] ?? 0);
   const mailTo = String(cfg["ownerEmail"] ?? "").trim();
-  if (Number.isFinite(chatId) && chatId !== 0) emit.push({ type: "task.comms.telegram_reply_requested", payload: { chat_id: chatId, text: claim.digest }, idempotency_key: `crm-digest:tg:${facts.today}` });
-  if (mailTo) emit.push({ type: "task.comms.mail_send_requested", payload: { to: mailTo, subject: `Your week in the contact book · ${facts.since} → ${facts.today}`, text: claim.digest }, idempotency_key: `crm-digest:mail:${facts.today}` });
+  if (Number.isFinite(chatId) && chatId !== 0) emit.push({ type: "task.comms.telegram_reply_requested", payload: { chat_id: chatId, text: digest }, idempotency_key: `crm-digest:tg:${facts.today}` });
+  if (mailTo) emit.push({ type: "task.comms.mail_send_requested", payload: { to: mailTo, subject: `Your week in the contact book · ${facts.since} → ${facts.today}`, text: digest }, idempotency_key: `crm-digest:mail:${facts.today}` });
 
-  return { output: { file, chars: claim.digest.length, counts: facts.counts, told: emit.length, digest: claim.digest, emit }, evidence: [file] };
+  return { output: { file, chars: digest.length, counts: facts.counts, told: emit.length, strangers, digest, emit }, evidence: [file] };
 }

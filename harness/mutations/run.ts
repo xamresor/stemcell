@@ -18,8 +18,8 @@
 // And one rule is new. The health mutations need a cartridge that is switched on, and a cartridge that
 // is switched on can be red for reasons that have nothing to do with the mutation (no python3, no
 // credentials directory). So the suite runs a CONTROL first: the same preparation with no damage at
-// all. If the control is red, the health mutations are unjudgeable on this machine and say so — a
-// green line whose meaning depends on the machine is the thing this whole file exists to prevent.
+// all. If the control is red, the health mutations are unjudgeable on this machine, say so, and the run
+// fails — a green line whose meaning depends on the machine is the thing this whole file exists to prevent.
 //
 //   npx tsx harness/mutations/run.ts                 all mutations
 //   npx tsx harness/mutations/run.ts --only tampered-file
@@ -30,6 +30,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hashFile, keyFingerprint, signManifest, verifyPackage, type LandingManifest } from "../../cell/src/landing.js";
+import { switchOff } from "../needs.js";
 
 const ROOT = resolve(join(dirname(fileURLToPath(import.meta.url)), "..", ".."));
 const argv = process.argv.slice(2);
@@ -40,7 +41,7 @@ const arg = (name: string): string | undefined => {
 const KEY = process.env.STEM_CELL_SIGNING_KEY;
 const PUB = process.env.STEM_CELL_PUBLIC_KEY ?? (KEY && existsSync(`${KEY}.pub`) ? `${KEY}.pub` : undefined);
 
-/** The cartridge the health mutations damage. It is the one cell v3 has; the suite grows with the genome. */
+/** The cartridge the health mutations damage. Everything else that needs this machine is switched off. */
 const SUBJECT = "day-brief";
 
 interface Target {
@@ -181,7 +182,8 @@ const NEEDS_KEY = new Set(["stripped-signature"]);
 
 /** Build a package the way a release is built, then unpack it the way a target unpacks one. */
 function buildBaseline(staging: string): { pkg: string; manifestPath: string } {
-  execFileSync("npx", ["tsx", "scripts/pack.ts", "--out", staging], { cwd: ROOT, stdio: "pipe" });
+  // --include-untracked: this doubts the tree in front of us, new files too, and nothing here is shipped
+  execFileSync("npx", ["tsx", "scripts/pack.ts", "--out", staging, "--include-untracked"], { cwd: ROOT, stdio: "pipe" });
   const tarball = readdirSync(staging).find((f) => f.endsWith(".tar.gz"));
   const manifest = readdirSync(staging).find((f) => f.startsWith("landing-") && f.endsWith(".json"));
   if (!tarball || !manifest) throw new Error(`pack.ts produced no package in ${staging}`);
@@ -201,7 +203,7 @@ function buildBaseline(staging: string): { pkg: string; manifestPath: string } {
  * release that was never asked to do anything.
  */
 function prepareInstance(instance: string): void {
-  mkdirSync(join(instance, "out", "config", "cells"), { recursive: true });
+  switchOff(ROOT, instance, [SUBJECT]);
   const creds = join(instance, "credentials");
   mkdirSync(creds, { recursive: true });
   writeFileSync(join(instance, "out", "config", "organism.json"), JSON.stringify({ effects_allow: ["corpus.egress"] }, null, 2));
@@ -305,6 +307,7 @@ if (!chosen.length) {
 
 const staging = mkdtempSync(join(tmpdir(), "mut-baseline-"));
 let results: Result[];
+let controlGreen: boolean;
 let controlWhy = "";
 try {
   const baseline = buildBaseline(staging);
@@ -314,7 +317,7 @@ try {
   const control = stage(baseline, "control");
   const controlHealth = runHealth(control.t);
   control.dispose();
-  const controlGreen = controlHealth.ok;
+  controlGreen = controlHealth.ok;
   controlWhy = controlGreen ? "" : worstLine(controlHealth.out).trim().slice(0, 160);
   console.log(controlGreen ? "· control: an undamaged release is healthy here\n" : `⚠️  control is RED — ${controlWhy}\n    the health mutations cannot be judged on this machine\n`);
 
@@ -325,6 +328,7 @@ try {
 
 const survived = results.filter((r) => !r.caught && !r.skipped);
 const skipped = results.filter((r) => r.skipped);
+const unjudged = !controlGreen && chosen.some((m) => m.caughtBy === "health");
 
 if (argv.includes("--json")) {
   console.log(JSON.stringify({ results, survived: survived.map((r) => r.name), skipped: skipped.map((r) => r.name) }, null, 2));
@@ -335,10 +339,11 @@ if (argv.includes("--json")) {
     if (!r.caught && !r.skipped) console.log(`       imitates: ${r.imitates}`);
   }
   const judged = results.length - skipped.length;
+  if (unjudged) console.log(`\n❌ the control is red, so ${skipped.length} mutation(s) were never judged — this run proves less than it is asked to`);
   console.log(
     survived.length
       ? `\n❌ ${survived.length} mutation(s) SURVIVED: ${survived.map((r) => r.name).join(", ")}\n   A survivor is a hole in the gate, not a failing test.`
-      : `\n✅ all ${judged} judged mutation(s) refused${skipped.length ? ` · ${skipped.length} not judged here: ${skipped.map((r) => r.name).join(", ")}` : ""}`,
+      : `\n${unjudged ? "·" : "✅"} all ${judged} judged mutation(s) refused${skipped.length ? ` · ${skipped.length} not judged here: ${skipped.map((r) => r.name).join(", ")}` : ""}`,
   );
 }
-process.exit(survived.length ? 1 : 0);
+process.exit(survived.length || unjudged ? 1 : 0);

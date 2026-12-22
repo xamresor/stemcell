@@ -19,6 +19,8 @@ Type=simple
 WorkingDirectory=@TARGET@/current
 Environment=STEM_CELL_INSTANCE=@TARGET@/state
 Environment=STEM_CELL_BUDGET=@BUDGET@
+# this machine's secrets and switches, when the file is there; it lives with the state, never in a release
+EnvironmentFile=-@TARGET@/state/.env
 # The acting routes are CLOSED without one of these two. Set a token on a machine that is not just
 # yours; say `OPEN=1` on a workstation with one owner. Setting neither is a console you cannot POST to,
 # which is deliberate — see cell/src/serve.ts.

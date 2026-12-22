@@ -70,28 +70,21 @@ cmd_up() {
 # artifact is unchanged, the machine disagrees with it, and that is exactly what the config layers are
 # for. One signed package, machines that disagree.
 cmd_localconfig() {
-  # Some cartridges need something this machine does not have: Google credentials, and a
-  # knowledge-index to read. The PACKAGE is not touched — the target disagrees with it in its own
-  # layer, which is the whole "one signed package, machines that disagree" claim, exercised rather
-  # than asserted.
+  # Some cartridges need something this machine does not have: a grant, a password, a program. The PACKAGE is
+  # not touched — the target disagrees with it in its own layer, which is the whole "one signed package,
+  # machines that disagree" claim, exercised rather than asserted.
   #
-  # THIS LIST IS THE MAINTENANCE COST OF THE CLEAN ROOM, and it is worth naming: a cell cut in two
-  # inherits its parent's environment needs, and the copy is not in this list. `code-graph-query` was
-  # cut out of `code-graph` on 2026-08-02 and turned the next run red for exactly that reason — it
-  # wants `graphify` and a graph file, in a box that has neither. The clean room was right; the list
-  # was stale. When a cell is split, ask whether the new half belongs here.
-  in_box sh -c '
+  # Which ones is read from the manifests on the host (harness/needs.ts). It used to be a list here, and every
+  # new worker made the next run red until somebody remembered the list.
+  local needs
+  needs="$(cd "$ROOT" && npx tsx harness/needs.ts)"
+  printf '%s\n' "$needs" | in_box sh -c '
     mkdir -p /organism/state/out/config/cells
-    for cell in day-brief:"no Google credentials on this machine" \
-                day-collect:"no Google credentials on this machine" \
-                doc-search:"no knowledge-index on this machine" \
-                code-graph:"no knowledge-index on this machine" \
-                code-graph-query:"no knowledge-index on this machine"; do
-      name=${cell%%:*}; why=${cell#*:}
-      printf "{\n  \"enabled\": false,\n  \"_why\": \"%s\"\n}\n" "$why" > /organism/state/out/config/cells/$name.json
+    while read -r name why; do
+      printf "{\n  \"enabled\": false,\n  \"_why\": \"%s\"\n}\n" "$why" > "/organism/state/out/config/cells/$name.json"
     done
   '
-  echo "  target-local config written (day-brief, day-collect, doc-search, code-graph, code-graph-query off here)"
+  echo "  target-local config written, off here: $(printf '%s\n' "$needs" | cut -d' ' -f1 | paste -sd' ')"
 }
 
 cmd_land() {
@@ -104,7 +97,7 @@ cmd_land() {
     set -e
     rm -rf /stage && mkdir -p /stage
     tar -xzf /pkg/$TARBALL -C /stage
-    cd /stage && npm install --no-audit --no-fund --silent
+    cd /stage && npm ci --no-audit --no-fund --silent
   "
   local landargs=(--package "/pkg/$TARBALL" --manifest "/pkg/$MANIFEST" --target /organism)
   if [ -n "${STEM_CELL_PUBLIC_KEY:-}" ]; then

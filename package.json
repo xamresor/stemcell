@@ -1,6 +1,6 @@
 {
   "name": "stem-cell",
-  "version": "3.27.0",
+  "version": "3.28.0",
   "private": true,
   "type": "module",
   "description": "A self-deploying organism in three layers: a medium that can be anything, a cell that speaks one language, and a genome that is the code the cell runs.",
@@ -9,13 +9,16 @@
     "cell",
     "genome/*"
   ],
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
-    "test": "npm test --workspaces --if-present && npm run test:examples",
+    "test": "tsx scripts/check.ts tests",
     "test:examples": "tsx --test examples/*/test/*.test.ts",
-    "typecheck": "npm run typecheck --workspaces --if-present && npm run typecheck:genome && npm run typecheck:scripts",
+    "typecheck": "tsx scripts/check.ts types",
+    "lint": "eslint .",
     "lint:layers": "tsx scripts/lint-layers.ts",
-    "check": "npm run typecheck && npm test && npm run lint:layers && tsx scripts/gen-catalog.ts --check",
+    "check": "tsx scripts/check.ts",
     "cell": "tsx scripts/stem-cell.ts",
     "try": "bash scripts/try.sh",
     "vendor": "tsx scripts/vendor.ts",
@@ -30,11 +33,17 @@
     "typecheck:scripts": "tsc --noEmit -p tsconfig.scripts.json"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^24.0.0",
+    "eslint": "^10.17.0",
     "tsx": "^4.19.0",
-    "typescript": "^5.6.0"
+    "typescript": "^5.6.0",
+    "typescript-eslint": "^8.77.0"
   },
   "license": "AGPL-3.0-only",
-  "repository": { "type": "git", "url": "git+https://github.com/xamresor/stemcell.git" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xamresor/stemcell.git"
+  },
   "author": "Romans Sereda"
 }

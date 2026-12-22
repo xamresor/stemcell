@@ -1,7 +1,7 @@
 // step "write" — rows become cards, matched before created, never overwriting what is already there.
 import type { StepContext, StepResult } from "@stem-cell/cell";
 import type { Company, Person } from "../../../contracts/crm.js";
-import type { Row } from "./csv.js";
+import { toIsoDate, type Row } from "./csv.js";
 import type { ParseOut } from "./parse-step.js";
 import { companyPath, personPath, readStore, writeJsonAtomic, type Store } from "./store.js";
 
@@ -63,12 +63,22 @@ export function merge(store: Store, rows: Row[], o: ImportOptions): Merged {
   return { people: [...changedPeople], companies: [...changedCompanies], created, matched, organisations };
 }
 
+/** The calendar day of a moment on this organism's clock (`timezone` in config/organism.json), not on UTC's. */
+export const localDay = (ms: number, timeZone: unknown): string =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: String(timeZone ?? "UTC"), year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
+
+/** Which rows and why, so a person can fix them in the file; the first few, the run record has all. */
+const skippedText = (skipped: ParseOut["skipped"]): string =>
+  skipped.slice(0, 5).map((s) => `line ${s.line}: ${s.why}`).join("; ") + (skipped.length > 5 ? "; …" : "");
+
 export default async function writeStep(ctx: StepContext): Promise<StepResult> {
   const parsed = ctx.state["parse"] as ParseOut | undefined;
   if (!parsed) return { output: null, needsHuman: "parse produced nothing — there is nothing to write" };
   const cfg = ctx.config;
-  const today = new Date(Date.now()).toISOString().slice(0, 10);
-  const defaultLast = String(cfg["defaultLastContact"] ?? "").trim();
+  const today = localDay(Date.now(), cfg["timezone"]);
+  const declaredLast = String(cfg["defaultLastContact"] ?? "").trim();
+  const defaultLast = toIsoDate(declaredLast);
+  if (declaredLast && !defaultLast) return { output: null, needsHuman: `defaultLastContact is "${declaredLast}" — it must be a real date, YYYY-MM-DD` };
   const m = merge(readStore(parsed.dataDir), parsed.rows, { today, source: parsed.source, retentionDays: Number(cfg["retentionDays"] ?? 1095), legalBasis: String(cfg["defaultLegalBasis"] ?? "legitimate_interest"), ...(defaultLast ? { defaultLastContact: defaultLast } : {}) });
 
   const files: string[] = [];
@@ -76,7 +86,7 @@ export default async function writeStep(ctx: StepContext): Promise<StepResult> {
   for (const c of m.companies) { const f = companyPath(parsed.dataDir, c.id); writeJsonAtomic(f, c); files.push(f); }
 
   const source = String(ctx.input["source"] ?? ctx.runId);
-  const reply = `Imported ${parsed.source.replace(/^import:/, "")}: ${m.created} new people, ${m.matched} already in the book, ${m.organisations} new organisations${parsed.skipped.length ? `, ${parsed.skipped.length} rows skipped (no name)` : ""}.`;
+  const reply = `Imported ${parsed.source.replace(/^import:/, "")}: ${m.created} new people, ${m.matched} already in the book, ${m.organisations} new organisations${parsed.skipped.length ? `, ${parsed.skipped.length} rows skipped (${skippedText(parsed.skipped)})` : ""}.`;
   const emit: { type: string; payload: Record<string, unknown>; idempotency_key: string }[] = [
     { type: "task.crm.imported", payload: { file: parsed.source, created: m.created, matched: m.matched, organisations: m.organisations, skipped: parsed.skipped.length }, idempotency_key: `crm-imported:${source}` },
   ];

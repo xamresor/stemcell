@@ -1,0 +1,6 @@
+{
+  "_comment": "The whole repository in one program: what an editor and the linter open. `npm run check` still checks layer by layer, so a red line names its layer.",
+  "extends": "./tsconfig.base.json",
+  "include": ["medium/**/*.ts", "cell/**/*.ts", "genome/**/*.ts", "contracts/**/*.ts", "scripts/**/*.ts", "harness/**/*.ts", "examples/**/*.ts"],
+  "exclude": ["**/node_modules/**"]
+}

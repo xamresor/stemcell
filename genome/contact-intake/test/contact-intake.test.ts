@@ -11,6 +11,7 @@ import type { ModelCall, ModelPort, ModelResult } from "@stem-cell/medium";
 import { Cell, StaticRegistry, parseManifest } from "@stem-cell/cell";
 import { apply, parseClaim, norm, type Claim } from "../steps/cards.js";
 import { readStore } from "../steps/store.js";
+import { localDay } from "../steps/brief-step.js";
 
 const CELL_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const ORG_ROOT = join(CELL_ROOT, "..", "..");
@@ -197,14 +198,15 @@ test("through layer 2: a note that needs one more fact writes NOTHING and asks t
   cleanup();
 });
 
-test("through layer 2: a claim outside the vocabulary is refused, written nowhere, and handed to a person", async () => {
+test("through layer 2: a claim outside the vocabulary is refused, written nowhere, and the owner is told why", async () => {
   const root = mkdtempSync(join(tmpdir(), "sc3-intake-"));
   const dataDir = join(root, "book");
   const model = new ScriptedModel(JSON.stringify({ ...ANNA, opportunity: { title: "talk", type: "keynote", stage: "Enquiry", person: "Anna Berg" } }));
-  const { receipt, cleanup } = await run(root, model, { text: "anna keynote", from: "owner", chat_id: 777, source: "tg:902" }, dataDir);
+  const { receipt, medium, cleanup } = await run(root, model, { text: "anna keynote", from: "owner", chat_id: 777, source: "tg:902" }, dataDir);
 
-  assert.equal(receipt.status, "needs_human", receipt.error ?? "");
-  assert.match(receipt.error ?? "", /"keynote" is not one of/);
+  assert.equal(receipt.status, "ok", receipt.error ?? "");
+  const tg = payloadOf(medium.delivery.claimNext("telegram-gateway"));
+  assert.match(String(tg["text"]), /"keynote" is not one of/, "the answer reached the chat the note came from");
   assert.equal(readStore(dataDir).people.length, 0);
   cleanup();
 });
@@ -232,4 +234,29 @@ test("a cartridge with no dataDir refuses before a model is paid", async () => {
   assert.equal(model.calls.length, 0, "no model call without a store to write into");
   medium.budget.close();
   rmSync(root, { recursive: true, force: true });
+});
+
+test("through layer 2: a refused claim with nobody to answer goes to a person", async () => {
+  const root = mkdtempSync(join(tmpdir(), "sc3-intake-"));
+  const model = new ScriptedModel(JSON.stringify({ ...ANNA, opportunity: { title: "talk", type: "keynote", stage: "Enquiry" } }));
+  const { receipt, cleanup } = await run(root, model, { text: "anna keynote", from: "owner", source: "file:1" }, join(root, "book"));
+  assert.equal(receipt.status, "needs_human");
+  assert.match(receipt.error ?? "", /"keynote" is not one of/);
+  cleanup();
+});
+
+test("parseClaim: a field of the wrong type is read as text or dropped — it never breaks the note", () => {
+  const odd = parseClaim(JSON.stringify({ understood: true, people: [{ name: "Anna Berg", email: 37120000000, title: 5, organisation: { name: "x" } }, null, "Bo"], opportunity: [], activity: { type: "note", body: 12 }, question: false }));
+  assert.deepEqual(odd?.people, [{ name: "Anna Berg", title: "5", organisation: null, email: null, relationship: null }]);
+  assert.equal(odd?.question, null);
+  const r = apply(EMPTY, odd!, OPTS);
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(r.store.activities[0]!.body, "12");
+});
+
+test("today is the owner's day: after midnight in Riga it is no longer yesterday, whatever UTC says", () => {
+  const ms = Date.parse("2026-09-10T22:30:00Z");
+  assert.equal(localDay(ms, "Europe/Riga"), "2026-09-11");
+  assert.equal(localDay(ms, "Europe/London"), "2026-09-10");
+  assert.equal(localDay(ms, undefined), "2026-09-10", "no zone configured: UTC, as before");
 });

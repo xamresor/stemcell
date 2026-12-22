@@ -80,6 +80,10 @@ export function weekFacts(s: Store, todayIso: string, o: { windowDays: number; q
   return { since: sinceIso, today: todayIso, newPeople, newOrganisations, newOpportunities, moves, activities, overdue, quiet, open, people: s.people.length, headline, factsText, namesText, allowedNames: names.map((n) => n.toLowerCase()), counts, hasAny };
 }
 
+/** The calendar day of a moment on this organism's clock (`timezone` in config/organism.json), not on UTC's. */
+export const localDay = (ms: number, timeZone: unknown): string =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: String(timeZone ?? "UTC"), year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
+
 export default async function collectStep(ctx: StepContext): Promise<StepResult> {
   const cfg = ctx.config;
   const declared = String(cfg["dataDir"] ?? "").trim();
@@ -88,6 +92,6 @@ export default async function collectStep(ctx: StepContext): Promise<StepResult>
   const stages = Array.isArray(cfg["stages"]) && (cfg["stages"] as unknown[]).length ? (cfg["stages"] as string[]) : DEFAULT_STAGES;
   // The occasion may name its day (a replay, a test, a catch-up run); otherwise the wall clock.
   const asked = String(ctx.input["today"] ?? "");
-  const today = /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : new Date(Date.now()).toISOString().slice(0, 10);
+  const today = /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : localDay(Date.now(), cfg["timezone"]);
   return { output: weekFacts(readStore(dataDir), today, { windowDays: Number(cfg["windowDays"] ?? 7), quietDays: Number(cfg["quietDays"] ?? 90), terminalStage: stages[stages.length - 1] ?? "" }) };
 }

@@ -62,7 +62,7 @@ export default async function fetchStep(ctx: StepContext): Promise<StepResult> {
 
   for (const [i, category] of categories.entries()) {
     const t0 = Date.now();
-    let html = "";
+    let html: string;
     try {
       if (i > 0 && gap > 0 && !fixtureDirOf(ctx)) await sleep(gap); // one request at a time: we are a guest here
       html = await readPage(ctx, `${origin}/job/index/${category}`, `listing-${category}.html`);

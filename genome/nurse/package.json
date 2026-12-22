@@ -1,11 +1,12 @@
 {
   "name": "@stem-cell/nurse",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "description": "The generic nurse: she looks at the organism and says what she sees. She never heals, never forges and never restarts — every type she produces is a fact.",
   "scripts": {
-    "test": "tsx --test test/*.test.ts"
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@stem-cell/cell": "*"

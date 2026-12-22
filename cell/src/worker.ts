@@ -18,6 +18,7 @@
 //   · stdout is the channel, so anything a worker prints for a human goes to stderr. A worker that
 //     chats on stdout breaks its own protocol, and we say so plainly instead of guessing.
 import { spawn } from "node:child_process";
+import { collect } from "@stem-cell/medium";
 import type { StepDef } from "./manifest.js";
 import { NeedsHuman, type StepContext, type StepFn, type StepResult } from "./steps.js";
 
@@ -84,51 +85,35 @@ export function parseWorkerResponse(raw: string): WorkerResponse {
   return parsed as WorkerResponse;
 }
 
-export function runWorker(req: WorkerRequest, o: WorkerOptions): Promise<StepResult> {
-  const timeoutMs = o.timeoutMs ?? 5 * 60_000;
-  return new Promise<StepResult>((resolve, reject) => {
-    const [bin, ...args] = o.command.split(/\s+/).filter(Boolean);
-    if (!bin) return reject(new Error("worker command is empty"));
-    const child = spawn(bin, args, { cwd: o.cwd, stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, ...o.env } });
-    let out = "";
-    let err = "";
-    const timer = setTimeout(() => {
-      child.kill("SIGKILL");
-      reject(new Error(`worker "${o.command}" timed out after ${timeoutMs}ms`));
-    }, timeoutMs);
-
-    child.stdout.on("data", (d: Buffer) => (out += d.toString()));
-    child.stderr.on("data", (d: Buffer) => (err += d.toString()));
-    child.on("error", (e) => {
-      clearTimeout(timer);
-      reject(new Error(`worker "${o.command}" could not start: ${e.message}`));
-    });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      let res: WorkerResponse;
-      try {
-        res = parseWorkerResponse(out);
-      } catch (e) {
-        const detail = err.trim() ? ` — stderr: ${err.trim().slice(0, 300)}` : "";
-        return reject(new Error(`${(e as Error).message}${detail} (exit ${code})`));
-      }
-      if (!res.ok) {
-        const message = res.error ?? "worker reported failure without a reason";
-        // needsHuman is a first-class outcome, not a kind of error: a credential cannot be produced
-        // by retrying, so saying "failed" would send the runtime into a pointless loop.
-        return reject(res.needsHuman ? new NeedsHuman(message) : new Error(message));
-      }
-      resolve({
-        output: res.output,
-        ...(res.evidence !== undefined ? { evidence: res.evidence } : {}),
-        ...(res.trust !== undefined ? { trust: res.trust } : {}),
-        ...(res.costUsd !== undefined ? { costUsd: res.costUsd } : {}),
-      });
-    });
-
-    child.stdin.write(JSON.stringify(req) + "\n");
-    child.stdin.end();
+export async function runWorker(req: WorkerRequest, o: WorkerOptions): Promise<StepResult> {
+  const [bin, ...args] = o.command.split(/\s+/).filter(Boolean);
+  if (!bin) throw new Error("worker command is empty");
+  const child = spawn(bin, args, { cwd: o.cwd, stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, ...o.env } });
+  const { stdout, stderr, code } = await collect(child, {
+    timeoutMs: o.timeoutMs ?? 5 * 60_000,
+    label: `worker "${o.command}"`,
+    input: `${JSON.stringify(req)}\n`,
   });
+
+  let res: WorkerResponse;
+  try {
+    res = parseWorkerResponse(stdout);
+  } catch (e) {
+    const detail = stderr.trim() ? ` — stderr: ${stderr.trim().slice(0, 300)}` : "";
+    throw new Error(`${(e as Error).message}${detail} (exit ${code})`, { cause: e });
+  }
+  if (!res.ok) {
+    const message = res.error ?? "worker reported failure without a reason";
+    // needsHuman is a first-class outcome, not a kind of error: a credential cannot be produced
+    // by retrying, so saying "failed" would send the runtime into a pointless loop.
+    throw res.needsHuman ? new NeedsHuman(message) : new Error(message);
+  }
+  return {
+    output: res.output,
+    ...(res.evidence !== undefined ? { evidence: res.evidence } : {}),
+    ...(res.trust !== undefined ? { trust: res.trust } : {}),
+    ...(res.costUsd !== undefined ? { costUsd: res.costUsd } : {}),
+  };
 }
 
 export function makeWorkerExecutor(cwd: string, timeoutMs?: number): StepFn {

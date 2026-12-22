@@ -11,9 +11,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MemoryDelivery, MemoryJournal, Ledger, fixedClock } from "@stem-cell/medium";
-import { Cell, makeTick, parseManifest } from "@stem-cell/cell";
+import { Cell, parseManifest } from "@stem-cell/cell";
 import { readFileSync } from "node:fs";
-import verifier, { briefPath, inspectBrief } from "../steps/deliver.mjs";
+import verifier, { inspectBrief } from "../steps/deliver.mjs";
 
 const CELL_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const EMPTY = { date: "2026-08-01", counts: { meetings: 0, mail: 0 }, notCovered: [] };

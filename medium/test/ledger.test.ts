@@ -104,3 +104,19 @@ test("a non-positive cap is a programming error, not a free call", () => {
   assert.throws(() => ledger.authorize("a", 0), /positive/);
   cleanup();
 });
+
+test("a default limit is for a new store: opening an old one without a limit does not change it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sc3-ledger-default-"));
+  const path = join(dir, "budget.sqlite");
+  const open = (opts: { limitUsd?: number; defaultLimitUsd?: number }): number => {
+    const ledger = new Ledger(path, opts);
+    const limit = ledger.limit();
+    ledger.close();
+    return limit;
+  };
+  assert.equal(open({ defaultLimitUsd: 5 }), 5, "a new store takes the default");
+  assert.equal(open({ limitUsd: 1 }), 1);
+  assert.equal(open({ defaultLimitUsd: 5 }), 1, "the owner's one dollar stays");
+  assert.throws(() => open({ limitUsd: Number("5 eur") }), /STEM_CELL_BUDGET/);
+  rmSync(dir, { recursive: true, force: true });
+});

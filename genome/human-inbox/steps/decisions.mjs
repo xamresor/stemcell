@@ -87,22 +87,18 @@ export function addDecision(store, decision) {
  *
  * A settled decision may still be CORRECTED, and that is a different act: see `correct` below.
  */
-export function decide(store, id, chose, who, nowMs) {
+export function decide(store, id, chose, who, nowMs, messageKey) {
   const d = store.find((x) => x.id === id);
   if (!d) return { store, error: `no decision ${JSON.stringify(id)} is waiting` };
+  // The same request, run again: the answer was saved and the process died before anybody was told. It is
+  // announced again under the same keys, so whoever did hear it the first time hears nothing new.
+  if (d.state === "decided" && d.decidedIn !== undefined && d.decidedIn === messageKey) return { store, decided: d };
   if (d.state === "decided") return { store, error: `${id} was already decided: ${d.chose} by ${d.decidedBy}` };
   if (!d.options.includes(chose)) return { store, error: `${JSON.stringify(chose)} is not one of the options (${d.options.join(", ")})` };
-  const decided = { ...d, state: "decided", chose, decidedBy: String(who || "unknown"), decidedAt: new Date(nowMs).toISOString() };
+  const decided = { ...d, state: "decided", chose, decidedBy: String(who || "unknown"), decidedAt: new Date(nowMs).toISOString(), ...(messageKey !== undefined ? { decidedIn: messageKey } : {}) };
   return { store: store.map((x) => (x.id === id ? decided : x)), decided };
 }
 
-/**
- * Move past-due open decisions to `overdue`, and say which ones just moved.
- *
- * Overdue is NOT decided. Nothing downstream may treat a missed deadline as consent — that is the
- * difference between a deadline and a default, and getting it wrong is how "nobody objected" becomes an
- * approval nobody gave. What it does is make the silence loud: the ones that just turned are announced.
- */
 /**
  * Record that the world went differently from what was decided.
  *
@@ -131,6 +127,13 @@ export function correct(store, id, didInstead, who, nowMs, why = "") {
   return { store: store.map((x) => (x.id === id ? corrected : x)), corrected };
 }
 
+/**
+ * Move past-due open decisions to `overdue`, and say which ones just moved.
+ *
+ * Overdue is NOT decided. Nothing downstream may treat a missed deadline as consent — that is the
+ * difference between a deadline and a default, and getting it wrong is how "nobody objected" becomes an
+ * approval nobody gave. What it does is make the silence loud: the ones that just turned are announced.
+ */
 export function expire(store, nowMs) {
   const turned = [];
   const next = store.map((d) => {

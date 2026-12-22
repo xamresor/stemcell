@@ -1,9 +1,8 @@
 {
-  "_comment": "origin: the marketplace. timeZone: whose «tomorrow» the form's start date is. maxMessageChars: GetaPro's own textarea limit (2000, measured 2026-10-28). The session is NOT here — GETAPRO_COOKIE lives in .env.",
+  "_comment": "origin: the marketplace. The form's start date is «tomorrow» on the organism's clock (`timezone` in config/organism.json). maxMessageChars: GetaPro's own textarea limit (2000, measured 2026-10-28). The session is NOT here — GETAPRO_COOKIE lives in .env.",
   "enabled": false,
   "_why_disabled": "an instance switches it on once GETAPRO_COOKIE is in its env",
   "origin": "https://getapro.lv",
-  "timeZone": "Europe/Riga",
   "maxMessageChars": 2000,
   "userAgent": "Mozilla/5.0"
 }

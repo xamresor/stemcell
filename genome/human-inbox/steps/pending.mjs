@@ -9,9 +9,10 @@
 //
 // The last one matters most. A deadline that is only checked when somebody happens to interact is not a
 // deadline; the page is opened often enough that this is the cheapest honest place to notice.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, readdirSync, renameSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { addDecision, correct, decide, decisionFrom, expire } from "./decisions.mjs";
+import { writeJsonAtomic } from "./json-file.mjs";
 
 /**
  * A verdict from the nurse, turned into a question for a person.
@@ -52,25 +53,49 @@ function decisionFromVerdict(input, type) {
 
 export const storePath = (paths) => join(paths.cellOut, "decisions.json");
 
-export function readStore(path) {
-  if (!existsSync(path)) return [];
+/** The decisions on disk, or undefined when the file is there and is not a list of them. */
+function parseStore(path) {
   try {
     const parsed = JSON.parse(readFileSync(path, "utf8"));
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed : undefined;
   } catch {
-    // A corrupt store must not take the page down — a person still needs to see what is stuck. It is
-    // loud in the output rather than silent, because losing decisions is not a nothing.
-    return [];
+    return undefined;
   }
+}
+
+export function readStore(path) {
+  return existsSync(path) ? (parseStore(path) ?? []) : [];
+}
+
+/**
+ * Read the store, and when it is unreadable move it aside before anything overwrites it.
+ *
+ * A corrupt store must not take the page down — a person still needs to see what is stuck. But this step
+ * writes the file on every run, so starting from an empty list in place would erase every hanging decision
+ * with nobody told. The old file is kept, and as long as it lies there the page and the output say so:
+ * the page is redrawn every few seconds, and a warning shown once is a warning nobody saw.
+ */
+export function openStore(path, nowMs) {
+  let store = [];
+  if (existsSync(path)) {
+    const parsed = parseStore(path);
+    if (parsed) store = parsed;
+    else renameSync(path, `${path}.corrupt-${nowMs}`);
+  }
+  const prefix = `${basename(path)}.corrupt-`;
+  const aside = existsSync(dirname(path)) ? readdirSync(dirname(path)).filter((f) => f.startsWith(prefix)) : [];
+  if (aside.length === 0) return { store };
+  return { store, lost: `the decision store could not be read, so decisions hanging before that are NOT shown here. The old file was kept: ${aside.join(", ")}. Repair it into ${basename(path)}, or delete it to drop this warning` };
 }
 
 export default async function pending(ctx) {
   const path = storePath(ctx.paths);
   const nowMs = Date.now();
   const cfg = ctx.config ?? {};
-  let store = readStore(path);
+  const opened = openStore(path, nowMs);
+  let store = opened.store;
   const emit = [];
-  const notes = [];
+  const notes = opened.lost ? [opened.lost] : [];
 
   // 1 · a new decision was asked for — directly, or as a verdict this cell knows how to phrase
   const asked = ctx.input?.decisionRequest ?? decisionFromVerdict(ctx.input, ctx.type) ?? (ctx.input?.options ? ctx.input : undefined);
@@ -100,7 +125,7 @@ export default async function pending(ctx) {
   // 2 · a person answered one
   const answer = ctx.input?.decide;
   if (answer && answer.id) {
-    const r = decide(store, String(answer.id), String(answer.chose ?? ""), answer.who ?? cfg.defaultOwner ?? "unknown", nowMs);
+    const r = decide(store, String(answer.id), String(answer.chose ?? ""), answer.who ?? cfg.defaultOwner ?? "unknown", nowMs, ctx.messageKey);
     store = r.store;
     if (r.error) notes.push(r.error);
     if (r.decided) {
@@ -145,8 +170,7 @@ export default async function pending(ctx) {
     });
   }
 
-  mkdirSync(ctx.paths.cellOut, { recursive: true });
-  writeFileSync(path, JSON.stringify(store, null, 2));
+  writeJsonAtomic(path, store);
 
   return {
     output: {
@@ -155,6 +179,7 @@ export default async function pending(ctx) {
       open: store.filter((d) => d.state === "open").length,
       overdue: store.filter((d) => d.state === "overdue").length,
       ...(notes.length ? { notes } : {}),
+      ...(opened.lost ? { lost: opened.lost } : {}),
     },
     evidence: [path],
   };

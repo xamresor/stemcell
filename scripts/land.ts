@@ -7,91 +7,165 @@
 // The order is the whole design, and every step exists because the previous one can lie:
 //
 //   verify   contract, signature, then every file's hash. An unlisted file fails too.
-//   install  unpack into releases/<version>/ — never over the live one
+//   install  unpack into a releases/ folder nobody has used — never over the live one
 //   state    link the instance's state INTO the release, because state must outlive a release
 //   health   the release answers for itself BEFORE anything is switched
 //   switch   move the `current` symlink atomically
 //   health   ask again, because switching is itself a change
 //   rollback if the second answer is red, put the previous release back within seconds
+//            (red at either point also steps the stores' schema back to what the previous release reads)
 //   pin      record the hashes in the instance, so a later edit over ssh is visible
 //
 // A bad release cannot become the live one. If it somehow does, it stops being live in seconds.
-import { existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync } from "node:fs";
+import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { verifyPackage, walkRelease, writePin, type LandingManifest } from "../cell/src/landing.js";
+import { linkEngine } from "../cell/src/genomes.js";
 import { LandingLog, humanMs } from "../cell/src/landlog.js";
 
-const arg = (name: string): string | undefined => {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? process.argv[i + 1] : undefined;
-};
-const need = (name: string): string => {
-  const v = arg(name);
-  if (!v) throw new Error(`--${name} is required`);
-  return v;
-};
+export interface LandOptions {
+  /** the tarball */
+  pkg: string;
+  /** the landing manifest that travels beside it */
+  manifestPath: string;
+  target: string;
+  /** PEM of the public key this target trusts */
+  keyPath?: string;
+  allowUnsigned?: boolean;
+  /** this machine's own restart command; default is <target>/state/reload when it exists */
+  reloadCmd?: string;
+}
 
-const pkg = resolve(need("package"));
-const manifestPath = resolve(need("manifest"));
-const target = resolve(need("target"));
-const keyPath = arg("key") ?? process.env.STEM_CELL_PUBLIC_KEY;
-const allowUnsigned = process.argv.includes("--allow-unsigned");
+/** A landing that stopped. The message is for the person. */
+export class LandingStopped extends Error {}
 
-const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as LandingManifest;
-const releases = join(target, "releases");
-// A RELEASE IS ITS CONTENT (4.0.0). The directory is `<version>+<first 12 of the signature>`, so landing
-// the same version twice with different content produces two directories instead of one overwritten one.
-// Three mechanisms went away with that: staging beside the live release, the "same version, different
-// content" refusal, and the version comparison inside the pin. None of them were wrong; all of them were
-// working around a directory name that could mean two things.
-const sigShort = String(manifest.signature ?? "nosig").replace(/[^A-Za-z0-9]/g, "").slice(0, 12);
-const release = join(releases, `${manifest.version}+${sigShort}`);
-const current = join(target, "current");
-const state = join(target, "state");
+/** Everything one landing knows about itself, so the stages below stay small functions. */
+interface Landing {
+  o: LandOptions;
+  manifest: LandingManifest;
+  releases: string;
+  current: string;
+  state: string;
+  /** this landing's own folder */
+  release: string;
+  /** the live release before we touched anything — the rollback target */
+  previous: string | undefined;
+  id: string;
+  t0: number;
+  mark: (stage: string, ok: boolean, note?: string) => void;
+}
 
-const sh = (cmd: string, cwd: string): { ok: boolean; out: string } => {
+const step = (label: string): void => console.log(`· ${label}`);
+const say = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+function sh(state: string, cmd: string, cwd: string): { ok: boolean; out: string } {
   // NODE_TEST_CONTEXT scrubbed: a nested runner reports to its parent instead of exiting non-zero,
   // and a red health check would read as green. Cost half a day to find in v2.
   const { NODE_TEST_CONTEXT: _c, NODE_OPTIONS: _o, ...env } = process.env;
   const r = spawnSync(cmd, { cwd, shell: true, encoding: "utf8", timeout: 10 * 60_000, env: { ...env, STEM_CELL_INSTANCE: state } });
   return { ok: r.status === 0, out: `${r.stdout ?? ""}${r.stderr ?? ""}`.trim() };
-};
+}
 
-const t0 = Date.now();
-const step = (label: string) => console.log(`· ${label}`);
+function readManifest(path: string): LandingManifest {
+  const manifest = JSON.parse(readFileSync(path, "utf8")) as LandingManifest;
+  // The version names a folder, and it is read before the signature is checked: "../.." must not get that far.
+  if (!/^[A-Za-z0-9][A-Za-z0-9._+-]*$/.test(String(manifest.version))) throw new LandingStopped(`the manifest's version ${JSON.stringify(manifest.version)} is not a plain name`);
+  return manifest;
+}
 
-// The stopwatch. It lives with the target's STATE, so it survives releases exactly as the spool does —
-// a landing log that a successful upgrade deletes would only ever show one landing.
-//
-// Only machine stages are stamped here, and that is the point: thinking, planning, agreeing and waiting
-// are the stages that dominate a first landing, no script can see them, and a report that counted the
-// machine's half alone would announce "we land in three seconds" while the calendar says an afternoon.
-// `scripts/landlog.ts --note thinking=2h` is where the other half goes.
-const landingId = `${manifest.version}:${t0}`;
-const landlog = new LandingLog(join(state, "landings.jsonl"));
-let lastMark = t0;
-const mark = (stage: string, ok: boolean, note?: string): void => {
-  const now = Date.now();
-  landlog.append({ landing: landingId, id: manifest.id, version: manifest.version, stage, kind: "machine", ms: now - lastMark, ok, ...(note ? { note } : {}) });
-  lastMark = now;
-};
+/**
+ * One landing at a time. Two at once would move the same `current` link and clean up each other's folder.
+ * The lock names a process; a landing that was killed leaves a lock nobody holds, and it is taken over.
+ */
+function takeLock(target: string): () => void {
+  const path = join(target, ".landing.lock");
+  const mine = `${path}.${process.pid}`;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    writeFileSync(mine, String(process.pid));
+    try {
+      linkSync(mine, path); // appears with its pid already inside, so nobody ever reads a half-made lock
+      return () => rmSync(path, { force: true });
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      const pid = holderOf(path);
+      if (isRunning(pid)) throw new LandingStopped(`another landing is running here (pid ${pid}, ${path})`);
+      // Moved aside and read again: between the look and the move another landing may have taken it over.
+      const aside = `${mine}.old`;
+      renameSync(path, aside);
+      const moved = holderOf(aside);
+      if (isRunning(moved)) {
+        renameSync(aside, path);
+        throw new LandingStopped(`another landing is running here (pid ${moved}, ${path})`);
+      }
+      rmSync(aside, { force: true });
+    } finally {
+      rmSync(mine, { force: true });
+    }
+  }
+  throw new LandingStopped(`could not take ${path}`);
+}
 
-function filesUnder(root: string, dir = root, acc: string[] = []): string[] {
+const holderOf = (lock: string): number => Number(readFileSync(lock, "utf8"));
+
+function isRunning(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/**
+ * A RELEASE IS ITS CONTENT (4.0.0): the folder is `<version>+<first 12 of the signature>`.
+ *
+ * And it is always a folder that does not exist yet. The same content can land again (to undo a hand edit),
+ * and every unsigned build of one version has the same name — so that name may be the LIVE release. Until
+ * 2026-12-22 it was deleted first and verified after: a broken second copy left `current` pointing at nothing.
+ */
+function freshReleaseDir(releases: string, manifest: LandingManifest): string {
+  const sig = String(manifest.signature ?? "nosig").replace(/[^A-Za-z0-9]/g, "").slice(0, 12);
+  const name = `${manifest.version}+${sig}`;
+  let dir = join(releases, name);
+  for (let n = 2; existsSync(dir); n++) dir = join(releases, `${name}.${n}`);
+  return dir;
+}
+
+/** Where `current` points, read from the link itself: the newest release is not necessarily the live one. */
+function liveRelease(target: string, current: string): string | undefined {
+  try {
+    const dir = resolve(target, readlinkSync(current));
+    return existsSync(dir) ? dir : undefined; // a link to nothing is not something to fall back to
+  } catch {
+    return undefined;
+  }
+}
+
+/** Atomic: nobody ever sees a half-switched organism, on the way in or on the way back. */
+function switchTo(current: string, release: string): void {
+  const tmp = `${current}.new`;
+  rmSync(tmp, { force: true });
+  symlinkSync(release, tmp, "dir");
+  renameSync(tmp, current);
+}
+
+/** Files, and everything that is neither a file nor a folder (links, pipes): a package has no business with those. */
+function contentsOf(root: string, dir = root, acc: { files: string[]; odd: string[] } = { files: [], odd: [] }): { files: string[]; odd: string[] } {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, e.name);
-    // the state symlink is the instance's, not the package's — it is not part of what was signed
-    if (e.isSymbolicLink()) continue;
-    if (e.isDirectory()) filesUnder(root, full, acc);
-    else acc.push(relative(root, full));
+    if (e.isDirectory()) contentsOf(root, full, acc);
+    else (e.isFile() ? acc.files : acc.odd).push(relative(root, full));
   }
   return acc;
 }
 
 /**
- * Put the schema back where the older release can read it — BEFORE the symlink moves.
+ * Put the schema back where the older release can read it — BEFORE the newer one is gone.
  *
- * `out/` is linked into every release, so a rollback is old code meeting whatever schema the new
+ * `out/` is linked into every release, so going back is old code meeting whatever schema the new
  * release left behind. Old code refuses to open a store newer than its ladder (medium/src/migrate.ts),
  * which is the right refusal and also a rollback that does not roll back. So: ask the release we are
  * going BACK TO what it can read, and have the release we are coming FROM — the only one that knows
@@ -100,8 +174,10 @@ function filesUnder(root: string, dir = root, acc: string[] = []): string[] {
  * Best-effort by design. A schema that cannot step down must not stop a bad release from being
  * unswitched; it must be SAID, loudly, so the human knows the state file is the thing to look at.
  */
-function stepSchemaDownFor(previous: string, from: string): void {
-  const wanted = sh("npx tsx scripts/schema.ts --wanted", previous);
+function stepSchemaDownFor(previous: string, from: string, state: string): void {
+  // `--no`: a missing loader is an answer here, and never a reason to download one in the middle of a rollback
+  const schema = "npx --no -- tsx scripts/schema.ts";
+  const wanted = existsSync(join(previous, "scripts", "schema.ts")) ? sh(state, `${schema} --wanted`, previous) : { ok: false, out: "" };
   if (!wanted.ok) {
     console.error(`  ! could not ask ${basename(previous)} what schema it reads — leaving the stores as they are`);
     return;
@@ -117,190 +193,249 @@ function stepSchemaDownFor(previous: string, from: string): void {
     console.error(`  ! ${basename(previous)} named no stores — leaving the schema alone`);
     return;
   }
-  const down = sh(`npx tsx scripts/schema.ts --instance ${JSON.stringify(state)} --down-to ${spec}`, from);
+  const down = sh(state, `${schema} --instance ${JSON.stringify(state)} --down-to ${spec}`, from);
   if (down.ok) console.log(`  ✓ schema stepped down to what ${basename(previous)} reads (${spec})`);
   else console.error(`  ✗ SCHEMA DID NOT STEP DOWN (${spec}) — ${basename(previous)} may refuse to open its stores:\n${down.out.slice(-1000)}`);
 }
 
-function rollback(previous: string | undefined): never {
-  if (!previous) {
-    console.error("✗ health is red and there is no previous release to fall back to — nothing is live");
-    process.exit(1);
-  }
-  stepSchemaDownFor(previous, release);
-  if (existsSync(current)) unlinkSync(current);
-  symlinkSync(previous, current, "dir");
-  console.error(`✗ health red after the switch — rolled back to ${basename(previous)} in ${Date.now() - t0}ms`);
-  process.exit(1);
+/** The new release ran a command here, so it may have moved shared things. Hand them back to the previous one. */
+function giveBack(l: Landing): void {
+  if (!l.previous) return;
+  stepSchemaDownFor(l.previous, l.release, l.state);
+  linkEngine(l.previous, l.state); // this machine's own workers import the engine through a link
 }
 
-// ── install ───────────────────────────────────────────────────────────────────
-mkdirSync(releases, { recursive: true });
-mkdirSync(join(state, "out"), { recursive: true });
-// where `current` pointed before we touch anything — the rollback target, read from the link itself
-// rather than guessed from the directory listing (the newest release is not necessarily the live one)
-const previous = ((): string | undefined => {
+/** Refused before the switch: it costs nothing and LEAVES nothing. The live release was never touched. */
+function refuse(l: Landing, stage: string, message: string, note?: string): never {
+  l.mark(stage, false, note);
+  rmSync(l.release, { recursive: true, force: true });
+  throw new LandingStopped(message);
+}
+
+function unpack(l: Landing): void {
+  mkdirSync(l.release);
+  step(`unpacking ${basename(l.o.pkg)}`);
+  const untar = spawnSync("tar", ["-xzf", l.o.pkg, "-C", l.release], { encoding: "utf8" });
+  if (untar.status !== 0) refuse(l, "unpack", `unpack failed: ${untar.stderr || say(untar.error)}`);
+  l.mark("unpack", true);
+}
+
+function verify(l: Landing): void {
+  step("verifying contract, signature and every file");
+  const { keyPath } = l.o;
+  const { files, odd } = contentsOf(l.release);
+  const verdict = verifyPackage(l.release, l.manifest, files, {
+    ...(keyPath ? { publicKeyPem: readFileSync(keyPath, "utf8") } : {}),
+    requireSignature: !l.o.allowUnsigned,
+  });
+  // A hash says what a link pointed at a moment ago, not what it will point at. So a link is refused, listed or not.
+  const reasons = [...verdict.reasons, ...(odd.length ? [`${odd.length} link(s) or special file(s) in the package: ${odd.slice(0, 3).join(", ")}`] : [])];
+  if (reasons.length) {
+    for (const r of reasons) console.error(`  ✗ ${r}`);
+    refuse(l, "verify", `refused — nothing was installed (${Date.now() - l.t0}ms)`, reasons[0]);
+  }
+  console.log(`  ✓ ${l.manifest.contents.length} files${verdict.signatureChecked ? ", signature matches" : ", signature NOT checked"}`);
+  l.mark("verify", true);
+}
+
+function prepare(l: Landing): void {
+  // Found the hard way in a clean room: state inside a release means an upgrade silently starts a new
+  // life — empty spool, empty journal, no memory of anything.
+  const link = join(l.release, "out");
+  rmSync(link, { recursive: true, force: true });
+  symlinkSync(join(l.state, "out"), link, "dir");
+  step("state linked in — an upgrade must not start a new life");
+
+  const { install } = l.manifest.commands;
+  if (!install) return;
+  step(`install: ${install}`);
+  const res = sh(l.state, install, l.release);
+  if (!res.ok) refuse(l, "install", `install failed:\n${res.out.slice(-2000)}`);
+  l.mark("install", true);
+}
+
+function healthBefore(l: Landing): void {
+  step(`health (before the switch): ${l.manifest.commands.health}`);
+  const res = sh(l.state, l.manifest.commands.health, l.release);
+  if (!res.ok) {
+    // Asking opened the live stores, and opening them migrates them. The answer is no, so undo that while
+    // the only code that can is still on disk.
+    giveBack(l);
+    refuse(l, "health-before", `health red — nothing was switched:\n${res.out.slice(-2000)}`);
+  }
+  l.mark("health-before", true);
+}
+
+function switchAndAskAgain(l: Landing): void {
+  switchTo(l.current, l.release);
+  step(`switched → ${l.manifest.version}`);
+  l.mark("switch", true, `sig:${String(l.manifest.signature ?? "")}`);
+  const res = sh(l.state, l.manifest.commands.health, l.current);
+  l.mark("health-after", res.ok);
+  if (res.ok) return;
+  console.error(res.out.slice(-2000));
+  rollback(l);
+}
+
+function rollback(l: Landing): never {
+  if (!l.previous) {
+    // Nothing to go back to, and a red release must not stay live: the next landing would take it for the
+    // one to fall back to. The folder stays, so somebody can look at it.
+    rmSync(l.current, { force: true });
+    throw new LandingStopped(`health is red and there is no previous release to fall back to — nothing is live (the red one is in ${l.release})`);
+  }
+  giveBack(l);
+  switchTo(l.current, l.previous);
+  throw new LandingStopped(`health red after the switch — rolled back to ${basename(l.previous)} in ${Date.now() - l.t0}ms`);
+}
+
+/**
+ * The hashes were checked once, just now. From here the release lives on a machine people have a
+ * shell on, and what actually happens is a well-meant edit nobody records. So the hashes go into the
+ * instance and get rechecked at boot. Accidents, not adversaries — the owner can switch this off.
+ *
+ * The pin describes WHAT IS HERE NOW, not what the manifest listed: an install step may legitimately
+ * write a file. Verification is the manifest's job and it already happened; the pin's job is later edits.
+ */
+function pin(l: Landing): void {
+  const pinned = writePin(l.state, l.release, l.manifest.version, walkRelease(l.release));
+  step(`pinned ${Object.keys(pinned.files).length} files against a later edit`);
+  l.mark("pin", true);
+}
+
+/**
+ * The processes that were already running.
+ *
+ * Found by looking, 2026-08-19: `current` pointed at the new release for three days while the console
+ * people were actually using still ran the old one. The switch is atomic for anything STARTED after it
+ * and invisible to everything already running.
+ *
+ * Supervision stays the deployment's (LAYERS: a cartridge must not own it), so this runs the machine's
+ * OWN hook and nothing else: `<target>/state/reload` if it exists, or $STEM_CELL_RELOAD_CMD. With
+ * neither, the gap is PRINTED rather than passed over in silence.
+ */
+function reload(l: Landing): void {
+  const hook = join(l.state, "reload");
+  const cmd = l.o.reloadCmd ?? (existsSync(hook) ? hook : "");
+  if (!cmd) {
+    console.log(`\n·  no reload hook: anything already running still serves the PREVIOUS release.`);
+    console.log(`   put a script at ${hook} (or set STEM_CELL_RELOAD_CMD) and the next landing restarts it.`);
+    return;
+  }
+  step(`reload: ${basename(cmd)}`);
+  const res = sh(l.state, cmd, l.current);
+  l.mark("reload", res.ok);
+  if (res.ok) return;
+  // Not a rollback: the release is healthy, the machine's own restart script is not. Say which.
+  console.error(`⚠️  the release is live and healthy, but the machine's reload hook failed:\n${res.out.slice(-800)}`);
+  console.error(`   whatever was running is still running the OLD code — restart it by hand.`);
+}
+
+/**
+ * Keep the live release and ONE other — the rollback target — and no more. Six releases at 43 MB each is
+ * how a small instance grows a quarter of a gigabyte of code nobody can run. Leftovers of an interrupted
+ * landing go too. When `current` was missing there is no known previous one, and the newest folder is kept:
+ * deleting the only thing left to fall back to is worse than keeping one folder too many (2026-08-19).
+ */
+function cleanUp(l: Landing): void {
+  const others = readdirSync(l.releases)
+    .filter((n) => n !== basename(l.release))
+    .map((n) => ({ n, at: statSync(join(l.releases, n)).mtimeMs }))
+    .sort((a, b) => b.at - a.at)
+    .map((x) => x.n);
+  const keep = l.previous ? basename(l.previous) : others[0];
+  const removed = others.filter((n) => n !== keep);
+  for (const n of removed) rmSync(join(l.releases, n), { recursive: true, force: true });
+  if (removed.length) step(`cleaned ${removed.length} old release(s): ${removed.join(", ")}`);
+}
+
+/**
+ * The stopwatch. It lives with the target's STATE, so it survives releases exactly as the spool does.
+ *
+ * Only machine stages are stamped here, and that is the point: thinking, planning, agreeing and waiting
+ * are the stages that dominate a first landing, and no script can see them.
+ * `scripts/landlog.ts --note thinking=2h` is where the other half goes.
+ */
+function stopwatch(state: string, manifest: LandingManifest, landing: string, t0: number): Landing["mark"] {
+  const log = new LandingLog(join(state, "landings.jsonl"));
+  let last = t0;
+  return (stage, ok, note) => {
+    const now = Date.now();
+    log.append({ landing, id: manifest.id, version: manifest.version, stage, kind: "machine", ms: now - last, ok, ...(note ? { note } : {}) });
+    last = now;
+  };
+}
+
+function report(l: Landing): void {
+  console.log(`\n✅ landed ${l.manifest.id} ${l.manifest.version} in ${humanMs(Date.now() - l.t0)} of MACHINE time`);
+  console.log(`   the other half: npx tsx scripts/landlog.ts --target ${l.o.target} --for ${l.id} --note thinking=2h`);
+  console.log(`   live:  ${l.current} → ${relative(l.o.target, l.release)}`);
+  console.log(`   state: ${l.state}`);
+  if (l.previous) console.log(`   back:  ${basename(l.previous)} (kept, one command away)`);
+}
+
+/** The whole landing. Returns the live release's folder, or throws LandingStopped. */
+export function land(o: LandOptions): string {
+  if (o.keyPath && !existsSync(o.keyPath)) throw new LandingStopped(`no public key at ${o.keyPath}`);
+  const manifest = readManifest(o.manifestPath);
+  const releases = join(o.target, "releases");
+  const current = join(o.target, "current");
+  const state = join(o.target, "state");
+  mkdirSync(releases, { recursive: true });
+  mkdirSync(join(state, "out"), { recursive: true });
+  const unlock = takeLock(o.target);
   try {
-    return resolve(target, readlinkSync(current));
-  } catch {
-    return undefined;
+    if (existsSync(current) && !lstatSync(current).isSymbolicLink()) throw new LandingStopped(`${current} is not a link — this target was not made by a landing`);
+    const t0 = Date.now();
+    const id = `${manifest.version}:${t0}`;
+    const l: Landing = {
+      o, manifest, releases, current, state, id, t0,
+      release: freshReleaseDir(releases, manifest),
+      previous: liveRelease(o.target, current),
+      mark: stopwatch(state, manifest, id, t0),
+    };
+    unpack(l);
+    verify(l);
+    prepare(l);
+    healthBefore(l);
+    switchAndAskAgain(l);
+    pin(l);
+    reload(l);
+    cleanUp(l);
+    report(l);
+    return l.release;
+  } finally {
+    unlock();
   }
-})();
-
-// NEVER unpack over a release that is LIVE. Found by doing, 2026-08-18: re-landing the same version with
-// changed content overwrote the running release in place, health then refused the change — and the live
-// release was left dirty against its own pin, so every LATER landing was blocked too. A refused landing
-// must cost nothing, so a same-version landing is staged beside the live one and only takes its place
-// after health has passed.
-// Nothing to stage and nothing to guard: this directory is either new, or it is byte-identical content
-// that has landed here before. A refused landing therefore costs a directory nobody was using.
-if (existsSync(release)) {
-  step(`this exact content has landed here before — unpacking it again`);
-  rmSync(release, { recursive: true, force: true });
-}
-const workdir = release;
-mkdirSync(workdir, { recursive: true });
-step(`unpacking ${basename(pkg)}`);
-const untar = spawnSync("tar", ["-xzf", pkg, "-C", workdir], { encoding: "utf8" });
-if (untar.status !== 0) {
-  console.error(`✗ unpack failed: ${untar.stderr}`);
-  rmSync(workdir, { recursive: true, force: true });
-  process.exit(1);
 }
 
-mark("unpack", true);
-
-// ── verify ────────────────────────────────────────────────────────────────────
-step("verifying contract, signature and every file");
-const verdict = verifyPackage(workdir, manifest, filesUnder(workdir), {
-  ...(keyPath && existsSync(keyPath) ? { publicKeyPem: readFileSync(keyPath, "utf8") } : {}),
-  requireSignature: !allowUnsigned,
-});
-if (!verdict.ok) {
-  for (const r of verdict.reasons) console.error(`  ✗ ${r}`);
-  mark("verify", false, verdict.reasons[0]);
-  rmSync(workdir, { recursive: true, force: true });
-  console.error(`✗ refused — nothing was installed (${Date.now() - t0}ms)`);
-  process.exit(1);
+function optionsFrom(argv: string[]): LandOptions {
+  const arg = (name: string): string | undefined => {
+    const i = argv.indexOf(`--${name}`);
+    return i >= 0 ? argv[i + 1] : undefined;
+  };
+  const need = (name: string): string => {
+    const v = arg(name);
+    if (!v) throw new LandingStopped(`--${name} is required`);
+    return resolve(v);
+  };
+  const key = arg("key") ?? process.env.STEM_CELL_PUBLIC_KEY;
+  const reloadCmd = process.env.STEM_CELL_RELOAD_CMD;
+  return {
+    pkg: need("package"),
+    manifestPath: need("manifest"),
+    target: need("target"),
+    allowUnsigned: argv.includes("--allow-unsigned"),
+    ...(key ? { keyPath: resolve(key) } : {}),
+    ...(reloadCmd !== undefined ? { reloadCmd } : {}),
+  };
 }
-console.log(`  ✓ ${manifest.contents.length} files${verdict.signatureChecked ? ", signature matches" : ", signature NOT checked"}`);
-mark("verify", true);
 
-// ── state outlives the release ────────────────────────────────────────────────
-// Found the hard way in a clean room: state inside a release means an upgrade silently starts a new
-// life — empty spool, empty journal, no memory of anything.
-const link = join(workdir, "out");
-if (existsSync(link)) rmSync(link, { recursive: true, force: true });
-symlinkSync(join(state, "out"), link, "dir");
-step("state linked in — an upgrade must not start a new life");
-
-// ── health before the switch ──────────────────────────────────────────────────
-if (manifest.commands.install) {
-  step(`install: ${manifest.commands.install}`);
-  const res = sh(manifest.commands.install, workdir);
-  if (!res.ok) {
-    console.error(`✗ install failed:\n${res.out.slice(-2000)}`);
-    mark("install", false);
-    rmSync(workdir, { recursive: true, force: true });
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    land(optionsFrom(process.argv.slice(2)));
+  } catch (e) {
+    console.error(`✗ ${say(e)}`);
     process.exit(1);
   }
-  mark("install", true);
 }
-step(`health (before the switch): ${manifest.commands.health}`);
-const first = sh(manifest.commands.health, workdir);
-if (!first.ok) {
-  console.error(`✗ health red — nothing was switched:\n${first.out.slice(-2000)}`);
-  mark("health-before", false);
-  // a refused landing costs nothing and LEAVES nothing: the staged copy goes, the live one was never touched
-  rmSync(workdir, { recursive: true, force: true });
-  process.exit(1);
-}
-mark("health-before", true);
-
-// ── switch, then ask again ────────────────────────────────────────────────────
-const tmpLink = `${current}.new`;
-if (existsSync(tmpLink)) unlinkSync(tmpLink);
-symlinkSync(release, tmpLink, "dir");
-renameSync(tmpLink, current); // atomic: nobody ever sees a half-switched organism
-step(`switched → ${manifest.version}`);
-mark("switch", true, `sig:${String(manifest.signature ?? "")}`);
-
-const second = sh(manifest.commands.health, current);
-if (!second.ok) {
-  console.error(second.out.slice(-2000));
-  mark("health-after", false);
-  rollback(previous);
-}
-mark("health-after", true);
-
-// ── pin ───────────────────────────────────────────────────────────────────────
-// The hashes were checked once, just now. From here the release lives on a machine people have a
-// shell on, and what actually happens is a well-meant edit nobody records. So the hashes go into the
-// instance and get rechecked at boot. Accidents, not adversaries — the owner can switch this off.
-// The pin describes WHAT IS HERE NOW, not what the manifest listed. Those differ by exactly the files the
-// install step legitimately produces — `npm install` writes a package-lock.json into the release — and
-// pinning the manifest's list instead reported that lock file as "appeared after the landing and nothing
-// vouches for it" the moment the pin learned to see new files. Verification is the manifest's job and it
-// already happened, above, before anything was installed; the pin's job is later edits.
-const pinned = writePin(state, release, manifest.version, walkRelease(release));
-step(`pinned ${Object.keys(pinned.files).length} files against a later edit`);
-
-mark("pin", true);
-
-// ── the processes that were already running ───────────────────────────────────
-//
-// Found by looking, 2026-08-19: `current` pointed at the new release for three days while the console
-// people were actually using still ran the old one. The switch is atomic for anything STARTED after it
-// and invisible to everything already running — so "switched" was true about a symlink and false about
-// the organism a person could see.
-//
-// Supervision stays the deployment's (LAYERS: a cartridge must not own it), so this runs the machine's
-// OWN hook and nothing else: `<target>/state/reload` if it exists, or $STEM_CELL_RELOAD_CMD. With
-// neither, the gap is PRINTED rather than passed over in silence, because a landing that quietly leaves
-// the old code serving is the failure this whole section exists to stop.
-const reloadHook = join(state, "reload");
-const reloadCmd = process.env.STEM_CELL_RELOAD_CMD ?? (existsSync(reloadHook) ? reloadHook : "");
-if (reloadCmd) {
-  step(`reload: ${basename(reloadCmd)}`);
-  const res = sh(reloadCmd, current);
-  mark("reload", res.ok);
-  if (!res.ok) {
-    // Not a rollback: the release is healthy, the machine's own restart script is not. Say which.
-    console.error(`⚠️  the release is live and healthy, but the machine's reload hook failed:\n${res.out.slice(-800)}`);
-    console.error(`   whatever was running is still running the OLD code — restart it by hand.`);
-  }
-} else {
-  console.log(`\n·  no reload hook: anything already running still serves the PREVIOUS release.`);
-  console.log(`   put a script at ${reloadHook} (or set STEM_CELL_RELOAD_CMD) and the next landing restarts it.`);
-}
-
-// ── old releases ──────────────────────────────────────────────────────────────
-//
-// Keep the live one and the one behind it — the rollback target — and no more. Six releases at 43 MB
-// each is how a small instance grows a quarter of a gigabyte of code nobody can run. Staged and retired
-// leftovers go too: they are ours, they are named, and nothing points at them.
-// Keep the live one and ONE other — the rollback target. `previous` is not enough on its own: an
-// interrupted landing can leave `current` already pointing at this very version, and then "previous"
-// is the live release, the keep set has one name in it, and the cleanup deletes the only thing left to
-// fall back to. Measured on the first run of this code (2026-08-19), which is exactly why it is a rule
-// about COUNT rather than about a variable.
-const others = readdirSync(releases)
-  .filter((n) => n !== basename(release))
-  .map((n) => ({ n, at: statSync(join(releases, n)).mtimeMs }))
-  .sort((a, b) => b.at - a.at);
-const rollbackTarget = previous && basename(previous) !== basename(release) ? basename(previous) : others[0]?.n;
-const keep = new Set([basename(release), ...(rollbackTarget ? [rollbackTarget] : [])]);
-const removed: string[] = [];
-for (const name of readdirSync(releases)) {
-  if (keep.has(name)) continue;
-  rmSync(join(releases, name), { recursive: true, force: true });
-  removed.push(name);
-}
-if (removed.length) step(`cleaned ${removed.length} old release(s): ${removed.join(", ")}`);
-
-const machineMs = Date.now() - t0;
-console.log(`\n✅ landed ${manifest.id} ${manifest.version} in ${humanMs(machineMs)} of MACHINE time`);
-console.log(`   the other half: npx tsx scripts/landlog.ts --target ${target} --for ${landingId} --note thinking=2h`);
-console.log(`   live:  ${current} → ${relative(target, release)}`);
-console.log(`   state: ${state}`);
-if (previous) console.log(`   back:  ${basename(previous)} (kept, one command away)`);

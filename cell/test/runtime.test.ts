@@ -5,8 +5,9 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MemoryDelivery, MemoryJournal, Ledger, fixedClock, type Medium } from "@stem-cell/medium";
+import { MemoryDelivery, MemoryJournal, Ledger, fixedClock, realClock, type Medium } from "@stem-cell/medium";
 import { Cell } from "../src/runtime.js";
+import { makeEnvelope } from "../src/envelope.js";
 import { StaticRegistry } from "../src/registry.js";
 import { parseManifest } from "../src/manifest.js";
 import { echoModel, interpolate } from "../src/executors.js";
@@ -138,7 +139,11 @@ module = "steps/go.mjs"
     { "steps/go.mjs": `export default async () => ({ output: { emit: { type: "task.demo.surprise", payload: {} } } });\n` },
   );
   const cell = await Cell.open({ cellRoot: f.cellDir("rogue"), medium: f.medium });
-  await assert.rejects(() => cell.invoke({}, { idempotencyKey: "k" }), /not in produces/);
+  const receipt = await cell.invoke({}, { idempotencyKey: "k" });
+  assert.equal(receipt.status, "failed");
+  assert.match(receipt.error ?? "", /not in produces/);
+  assert.deepEqual(receipt.emitted, []);
+  assert.equal(f.medium.delivery.depth("rogue"), 1, "still owed: a mistake in a step must not lose the message");
   f.cleanup();
 });
 
@@ -279,14 +284,14 @@ prompt = "hello"
   f.cleanup();
 });
 
-test("a secret in a config file refuses to load — and a path to a secret does not", () => {
+test("a secret in a config file refuses to load — and a path to a secret does not", async () => {
   const f = fixture();
   f.write("greeter", CODE_ONLY, { "steps/greet.mjs": GREET_MJS }, { apiToken: "sk-live-000" });
-  assert.rejects(() => Cell.open({ cellRoot: f.cellDir("greeter"), medium: f.medium }), /secrets do not belong/);
+  await assert.rejects(() => Cell.open({ cellRoot: f.cellDir("greeter"), medium: f.medium }), /secrets do not belong/);
 
   const g = fixture();
   g.write("greeter", CODE_ONLY, { "steps/greet.mjs": GREET_MJS }, { credentialsDir: "/home/x/.creds", tokenPath: "/tmp/t" });
-  assert.doesNotReject(() => Cell.open({ cellRoot: g.cellDir("greeter"), medium: g.medium }), "a guard that cries wolf gets switched off");
+  await assert.doesNotReject(() => Cell.open({ cellRoot: g.cellDir("greeter"), medium: g.medium }), "a guard that cries wolf gets switched off");
   f.cleanup();
   g.cleanup();
 });
@@ -421,5 +426,202 @@ prompt = "anything"
   assert.equal(called, 0, "not a cent left the building");
   // and no trouble code was raised: there is nothing wrong with this cell
   assert.equal(f.medium.journal.readRaw().filter((e) => e.kind === "dtc").length, 0);
+  f.cleanup();
+});
+
+const LIMITED = CODE_ONLY.replace("needs =", "max_runs_per_hour = 1\nqueue_limit = 50\nneeds =");
+const asked = (f: Fixture, key: string, payload: Record<string, unknown> = {}) =>
+  makeEnvelope({ type: "task.demo.asked", payload, source: "test", idempotencyKey: key, now: () => f.medium.clock.now() });
+
+// Found 2026-12-22: a refused message was left claimed, each expired lease counted as an attempt, and after
+// ten minutes under the hourly limit the work was among the dead letters.
+test("work over the hourly limit waits its turn and is done later — it never becomes a dead letter", async () => {
+  const f = fixture();
+  f.write("greeter", LIMITED, { "steps/greet.mjs": GREET_MJS });
+  const cell = await Cell.open({ cellRoot: f.cellDir("greeter"), medium: f.medium });
+  for (const k of ["a", "b", "c"]) assert.equal(cell.offer(asked(f, k)).accepted, true);
+
+  const done: string[] = [];
+  for (let minute = 0; minute < 200; minute++) {
+    for (const r of await cell.pump(10)) if (r.status === "ok") done.push(r.runId);
+    f.medium.clock.advance(60_000);
+  }
+  assert.deepEqual([...done].sort(), ["a", "b", "c"]);
+  assert.equal(f.medium.delivery.deadCount("greeter"), 0);
+  f.cleanup();
+});
+
+test("a cell with no money puts the message back, and does it when there is money again", async () => {
+  const f = fixture();
+  f.write(
+    "greeter",
+    LIMITED.replace("max_runs_per_hour = 1", "max_runs_per_hour = 100")
+      .replace('"clock"]', '"clock", "model"]\n\n[budget]\nmax_usd_per_run = 1.0')
+      .replace('executor = "code"\nmodule = "steps/greet.mjs"', 'executor = "ai"\nprompt = "hello"')
+      .replace('produces = ["task.demo.greeted"]', "produces = []"),
+  );
+  f.medium.budget.setLimit(0.1);
+  const cell = await Cell.open({ cellRoot: f.cellDir("greeter"), medium: f.medium });
+  cell.offer(asked(f, "a"));
+  for (let i = 0; i < 20; i++) {
+    assert.equal((await cell.pump(10))[0]?.deferred, true);
+    f.medium.clock.advance(60_000);
+  }
+  f.medium.budget.setLimit(5);
+  assert.equal((await cell.pump(10))[0]?.status, "ok");
+  assert.equal(f.medium.delivery.deadCount("greeter"), 0);
+  f.cleanup();
+});
+
+test("a caller gets the answer to its own message, not to the oldest one waiting", async () => {
+  const f = fixture();
+  f.write("greeter", CODE_ONLY, { "steps/greet.mjs": GREET_MJS });
+  const cell = await Cell.open({ cellRoot: f.cellDir("greeter"), medium: f.medium });
+  cell.offer(asked(f, "old", { who: "old" }));
+  assert.equal((await cell.invoke({ who: "me" }, { idempotencyKey: "mine" })).runId, "mine");
+  assert.equal((await cell.pump(1))[0]?.runId, "old", "the older message kept its place");
+  f.cleanup();
+});
+
+test("dying between the announcement and the settling repeats the run, and nobody downstream sees it twice", async () => {
+  const f = fixture();
+  f.write("greeter", CODE_ONLY, { "steps/greet.mjs": GREET_MJS });
+  const entry = { domain: "demo", workflow: "w", cell_contract_version: 1 };
+  const registry = new StaticRegistry([
+    { ...entry, name: "greeter", consumes: ["task.demo.asked"], produces: ["task.demo.greeted"] },
+    { ...entry, name: "reader", consumes: ["task.demo.greeted"], produces: [] },
+  ]);
+  const cell = await Cell.open({ cellRoot: f.cellDir("greeter"), medium: f.medium, registry });
+  cell.offer(asked(f, "a"));
+
+  const complete = f.medium.delivery.complete;
+  f.medium.delivery.complete = () => {
+    throw new Error("the power went out");
+  };
+  await assert.rejects(() => cell.pump(1), /power went out/);
+  assert.equal(f.medium.delivery.depth("reader"), 1, "the result was already on its way");
+
+  f.medium.delivery.complete = complete;
+  f.medium.clock.advance(121_000);
+  assert.equal((await cell.pump(1))[0]?.status, "ok");
+  assert.equal(f.medium.delivery.depth("greeter"), 0);
+  assert.equal(f.medium.delivery.depth("reader"), 1, "one message, not two");
+  f.cleanup();
+});
+
+test("a step longer than the lease keeps its message", async () => {
+  const f = fixture();
+  f.write("greeter", CODE_ONLY, {
+    "steps/greet.mjs": "export default async () => { await new Promise((r) => setTimeout(r, 400)); return { output: {} }; };\n",
+  });
+  const medium = { ...f.medium, clock: realClock, delivery: new MemoryDelivery({ clock: realClock, leaseMs: 150 }) };
+  const one = await Cell.open({ cellRoot: f.cellDir("greeter"), medium });
+  const two = await Cell.open({ cellRoot: f.cellDir("greeter"), medium });
+  one.offer(asked(f, "slow"));
+  const running = one.pump(1);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.deepEqual(await two.pump(1), [], "the second copy finds nothing to take over");
+  assert.equal((await running)[0]?.status, "ok");
+  f.cleanup();
+});
+
+test("messages returned together with a hand-over are not sent, and the person is told so", async () => {
+  const f = fixture();
+  f.write("greeter", CODE_ONLY, {
+    "steps/greet.mjs": `export default async () => ({ needsHuman: "over the limit", output: { emit: [{ type: "task.demo.greeted" }, { type: "task.demo.greeted" }] } });\n`,
+  });
+  const cell = await Cell.open({ cellRoot: f.cellDir("greeter"), medium: f.medium });
+  const receipt = await cell.invoke({ who: "Anna" }, { idempotencyKey: "ask:unsent" });
+  assert.equal(receipt.status, "needs_human");
+  assert.deepEqual(receipt.emitted, []);
+  assert.match(humanInbox(f.medium.journal)[0]!.note!, /over the limit — and 2 message\(s\) this step wanted to send were NOT sent/);
+  f.cleanup();
+});
+
+const PAYING = `
+name = "payer"
+domain = "demo"
+workflow = "pay"
+consumes = ["task.demo.asked"]
+produces = []
+concurrency = 1
+queue_limit = 5
+max_runs_per_hour = 100
+needs = ["delivery", "journal", "budget", "clock", "model"]
+
+[budget]
+max_usd_per_run = 1.0
+
+[[steps]]
+name = "prepare"
+executor = "code"
+module = "steps/prepare.mjs"
+
+[[steps]]
+name = "think"
+executor = "ai"
+prompt = "anything"
+`;
+const lines = (f: Fixture, step: string) => f.medium.journal.read({ cell: "payer", step });
+
+test("without money the steps before the paid one run once, a person is told once, and the question closes itself", async () => {
+  const f = fixture();
+  f.write("payer", PAYING, { "steps/prepare.mjs": "export default async () => ({ output: { ready: true } });" });
+  f.medium.budget.setLimit(0.1);
+  const cell = await Cell.open({ cellRoot: f.cellDir("payer"), medium: f.medium });
+  cell.offer(asked(f, "a"));
+  cell.offer(asked(f, "b"));
+  for (let minute = 0; minute < 120; minute++) {
+    await cell.pump(10);
+    f.medium.clock.advance(60_000);
+  }
+  assert.equal(lines(f, "prepare").length, 2, "once for each message; it used to be every minute");
+  assert.match(humanInbox(f.medium.journal).map((i) => i.note).join("|"), /^budget refused[^|]*waits in the queue[^|]*$/);
+
+  f.medium.budget.setLimit(5);
+  assert.deepEqual((await cell.pump(10)).map((r) => r.status), ["ok", "ok"]);
+  assert.deepEqual(humanInbox(f.medium.journal), []);
+  f.cleanup();
+});
+
+test("a redraw is never kept for later: failed or refused, the page can be drawn again at once", async () => {
+  const f = fixture();
+  f.write("greeter", LIMITED.replace("max_runs_per_hour = 1\nqueue_limit = 50", "max_runs_per_hour = 8\nqueue_limit = 5"), {
+    "steps/greet.mjs": "export default async (ctx) => { if (ctx.input.broken) throw new Error('no data yet'); return { output: { emit: [] } }; };",
+  });
+  const cell = await Cell.open({ cellRoot: f.cellDir("greeter"), medium: f.medium });
+  for (let i = 0; i < 7; i++) assert.equal((await cell.render({ broken: true }, `r${i}`)).status, "failed");
+  assert.equal((await cell.render({}, "fixed")).status, "ok");
+  const limited = await cell.render({}, "over the limit");
+  assert.equal(limited.status, "refused");
+  assert.equal(limited.deferred, undefined);
+  assert.equal(f.medium.delivery.depth("greeter"), 0);
+  f.cleanup();
+});
+
+test("every try of one message carries the same key, whatever the run is called", async () => {
+  const f = fixture();
+  f.write("greeter", CODE_ONLY, { "steps/greet.mjs": "export default async (ctx) => { (globalThis.seenKeys ??= []).push([ctx.runId, ctx.messageKey]); throw new Error('again'); };" });
+  const cell = await Cell.open({ cellRoot: f.cellDir("greeter"), medium: f.medium });
+  cell.offer(asked(f, "a"));
+  for (let i = 0; i < 3; i++) {
+    await cell.pump();
+    f.medium.clock.advance(3_600_000);
+  }
+  assert.deepEqual((globalThis as { seenKeys?: string[][] }).seenKeys, [["a", "a"], ["a:1", "a"], ["a:2", "a"]]);
+  f.cleanup();
+});
+
+test("a message that waits for money does not hold up the one behind it that needs none", async () => {
+  const f = fixture();
+  f.write("payer", PAYING.replace('prompt = "anything"', 'prompt = "anything"\nwhen = "state.prepare.paid > 0"'), {
+    "steps/prepare.mjs": "export default async (ctx) => ({ output: { paid: ctx.input.paid ? 1 : 0 } });",
+  });
+  f.medium.budget.setLimit(0.1);
+  const cell = await Cell.open({ cellRoot: f.cellDir("payer"), medium: f.medium });
+  cell.offer(asked(f, "costly", { paid: true }));
+  cell.offer(asked(f, "free"));
+  const receipts = await cell.pump(1);
+  assert.deepEqual(receipts.map((r) => [r.runId, r.status]), [["costly", "refused"], ["free", "ok"]]);
   f.cleanup();
 });

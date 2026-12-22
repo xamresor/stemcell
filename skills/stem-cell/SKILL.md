@@ -160,8 +160,10 @@ STEM_CELL_MODEL_CMD=codex npx tsx scripts/stem-cell.ts run triage-lite \
 - `STEM_CELL_MODEL_CMD=claude` or `=codex`; `STEM_CELL_MODEL=<id>` picks the model.
 - Codex runs inside bubblewrap (`bwrap` must be installed); with no bwrap there is no call. `STEM_CELL_CODEX_JAIL=off`
   switches that off, explicitly.
-- A Codex subscription records `costUsd` 0 and keeps the token counts; the daily budget is
-  `STEM_CELL_BUDGET` (dollars, default 5).
+- A Codex subscription records `costUsd` 0 and keeps the token counts; the budget is
+  `STEM_CELL_BUDGET` (dollars; 5 for a new instance). It is one total for the instance, not a daily one: when it
+  is spent, work waits until a person raises it. The number is kept in the instance, so a command started without
+  the variable does not change it.
 - The model step gets no tools and no services of the owner's account. Read access is asked per step
   (`tools = ["Read","Glob","Grep"]`, `read_dirs = [...]`).
 
@@ -188,6 +190,19 @@ twice (for GitHub, use its `X-GitHub-Delivery` id). Without the token the route 
 instead. (`kind = "emit"` puts a message on the queue without running the worker; its type must be in
 `produces`.)
 
+### Telegram and mail: name who may give orders
+
+A bot and a mailbox are open to anybody, and what these two gateways let in is treated as the owner's word. Both
+lists are empty when shipped, and empty means nobody. The first message then ends as `needs_human`; for Telegram
+it names the chat id to put here:
+
+```bash
+echo '{"enabled":true,"allowedChats":[<your chat id>]}' > $STEM_CELL_INSTANCE/out/config/cells/telegram-gateway.json
+echo '{"allowedSenders":["you@example.com"], ...}' > $STEM_CELL_INSTANCE/out/config/cells/mail-gateway.json
+```
+
+A From address can be forged. `authServer` in the mail worker also asks for the mail server's own `dmarc=pass`.
+
 ### GitHub webhooks: `scripts/github-relay.ts`
 
 GitHub signs each webhook with HMAC (`X-Hub-Signature-256`) and cannot send the console's token. The relay
@@ -212,10 +227,11 @@ The worker gets GitHub's JSON as `ctx.input` (`repository.full_name`, `ref`, `co
 pass `--host 0.0.0.0` on purpose. Run on 2026-12-19 on a bare Debian box: push with 1 commit → 1 CHANGELOG
 line; the same delivery again → `duplicate`; a wrong signature → 401.
 
-Two things to know. A failed run stays in the queue and is retried, so its delivery id is "seen": GitHub's
-Redeliver gets `duplicate`, and the retry happens on the worker's side. And the HTTP answer of an `invoke`
-route is the run of the oldest message waiting for that worker, which after a failure can be an earlier
-delivery; the new one waits for the next `pump`, or run the worker with `cell <name>` as well.
+Three things to know. If the console is down, the relay keeps trying for about 8 seconds and then the event is lost
+until a person presses Redeliver in the hook's settings. A failed run stays in the queue and is retried, so its delivery id is "seen": GitHub's
+Redeliver gets `duplicate`, and the retry happens on the worker's side. The HTTP answer of an `invoke`
+route is always the run of your own request. Older messages waiting for that worker are left for the next `pump`,
+or for `cell <name>`.
 
 ## 6. Rules the checks enforce
 

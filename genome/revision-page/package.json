@@ -1,9 +1,14 @@
 {
   "name": "@stem-cell/revision-page",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "Edit the description of the programme, see the requirements it became, the audit against the organism, and what happened to each proposal.",
-  "scripts": { "test": "tsx --test test/*.test.mjs" },
-  "dependencies": { "@stem-cell/cell": "*" }
+  "scripts": {
+    "test": "tsx --test test/*.test.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@stem-cell/cell": "*"
+  }
 }

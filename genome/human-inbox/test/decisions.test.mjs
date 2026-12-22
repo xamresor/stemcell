@@ -7,12 +7,12 @@
 // makes an automated loop feel smooth right up to the day it does something nobody agreed to.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_DUE_HOURS, addDecision, correct, decide, decisionFrom, expire, hanging, msLeft } from "../steps/decisions.mjs";
 import pending, { readStore, storePath } from "../steps/pending.mjs";
-import { renderInbox } from "../steps/draw.mjs";
+import draw, { renderInbox } from "../steps/draw.mjs";
 
 const NOW = Date.parse("2026-08-02T10:00:00.000Z");
 const ASK = { id: "d1", title: "adopt the forged cell?", options: ["approve", "decline"], owner: "Romans", detail: "cell-smith drafted it; nobody has read it yet", askedBy: "nurse", subject: { cell: "greeter" } };
@@ -118,9 +118,30 @@ test("a malformed request is the ASKER's bug, said out loud, and not a failed ru
 
 test("a corrupt store is a loud empty page, not a dead cell", async () => {
   const root = mkdtempSync(join(tmpdir(), "sc3-dec-corrupt-"));
-  const { writeFileSync } = await import("node:fs");
   writeFileSync(storePath({ cellOut: root }), "{not json");
   assert.deepEqual(readStore(storePath({ cellOut: root })), []);
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("a corrupt store is moved aside, never overwritten, and the page says so until somebody deals with it", async () => {
+  const root = mkdtempSync(join(tmpdir(), "sc3-dec-aside-"));
+  const torn = '[{"id":"d1","title":"adopt the forged cell?"';
+  writeFileSync(storePath({ cellOut: root }), torn);
+
+  await pending(ctxFor(root, {}));
+  const kept = readdirSync(root).find((f) => f.startsWith("decisions.json.corrupt-"));
+  assert.ok(kept, "the only copy of the hanging decisions is still on disk");
+  assert.equal(readFileSync(join(root, kept), "utf8"), torn);
+
+  // the page is redrawn every few seconds, so the second run must still carry the warning
+  const second = await pending(ctxFor(root, {}));
+  assert.match(second.output.lost, /decisions\.json\.corrupt-/);
+  const drawn = await draw({ ...ctxFor(root, {}), state: { pending: second.output } });
+  assert.ok(drawn.output.lost);
+  assert.match(readFileSync(join(root, "inbox.html"), "utf8"), /could not be read/);
+
+  unlinkSync(join(root, kept));
+  assert.equal((await pending(ctxFor(root, {}))).output.lost, undefined);
   rmSync(root, { recursive: true, force: true });
 });
 

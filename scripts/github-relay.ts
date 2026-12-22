@@ -4,8 +4,8 @@
 // GitHub signs every webhook with HMAC-SHA256 (`X-Hub-Signature-256`) and cannot send the console's bearer
 // token, so a hook cannot call a worker's route directly. This relay stands in front: it checks the signature,
 // keeps only the events it was told to pass, and forwards the body to one worker route with the token and
-// `Idempotency-Key: github:<X-GitHub-Delivery>`. GitHub redelivers on timeouts and on a manual "Redeliver";
-// the key makes a second copy a "duplicate" instead of a second run (invariant 5).
+// `Idempotency-Key: github:<X-GitHub-Delivery>`. A person can press "Redeliver" (GitHub does not
+// repeat a failed delivery by itself); the key makes a second copy a "duplicate" instead of a second run (invariant 5).
 //
 // It is not a worker: it holds no state, writes nothing and decides nothing. The worker behind it does the
 // work, and everything it reads is data (invariant 10).
@@ -20,6 +20,9 @@ import { fileURLToPath } from "node:url";
 
 /** GitHub caps a payload at 25 MB; a push is a few KB. Anything near this is not a push we want. */
 export const MAX_BODY_BYTES = 5 * 1024 * 1024;
+/** GitHub closes the connection after 10 seconds and calls the delivery failed. Everything here ends before that. */
+export const ANSWER_WITHIN_MS = 8_000;
+const RETRY_EVERY_MS = 500;
 const DELIVERY = /^[A-Za-z0-9-]{1,128}$/;
 
 /** The header GitHub would send for this body. Also what `sign` prints, so a test can be a plain curl. */
@@ -41,13 +44,38 @@ export interface RelayOptions {
   target: string;
   /** STEM_CELL_CONSOLE_TOKEN; omit only when the console runs with STEM_CELL_CONSOLE_OPEN=1 */
   token?: string;
-  /** events passed on; others are answered 202 "ignored" so GitHub does not retry them. `ping` is always answered. */
+  /** events passed on; others are answered 202 "ignored" so GitHub does not show them as failed. `ping` is always answered. */
   events: string[];
   /** the path GitHub calls; default /github */
   path?: string;
+  /**
+   * How long to keep knocking when the console does not answer the door, for a restart or a landing; default 0.
+   * GitHub does NOT send a failed delivery again by itself, and nothing is stored here: after this window the
+   * event is lost until a person presses "Redeliver" in the hook's settings.
+   */
+  retryForMs?: number;
 }
 
 type Reply = { status: number; body: Record<string, unknown> };
+
+const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+
+/** POST until somebody answers or the time is up. A repeat is safe: the worker knows the delivery by its key. */
+async function forward(o: RelayOptions, headers: Record<string, string>, body: string): Promise<Response | Reply> {
+  const started = Date.now();
+  const left = (): number => started + ANSWER_WITHIN_MS - Date.now();
+  for (;;) {
+    try {
+      return await fetch(o.target, { method: "POST", headers, body, signal: AbortSignal.timeout(Math.max(1, left())) });
+    } catch (e) {
+      // It took the message and is still working: the run goes on without us, so asking again helps nobody.
+      if (e instanceof Error && e.name === "TimeoutError") return { status: 504, body: { error: `no answer in ${ANSWER_WITHIN_MS / 1000} s — the worker may still be running; a redelivery is safe` } };
+      const again = Date.now() - started + RETRY_EVERY_MS < Math.min(o.retryForMs ?? 0, ANSWER_WITHIN_MS);
+      if (!again) return { status: 502, body: { error: `Stem Cell did not answer: ${e instanceof Error ? e.message : String(e)} — GitHub will not retry by itself, use "Redeliver"` } };
+      await sleep(RETRY_EVERY_MS);
+    }
+  }
+}
 
 /** One request, start to answer. Kept apart from the server so a test needs no sockets for the rules. */
 export async function relay(o: RelayOptions, req: { method?: string | undefined; url?: string | undefined; headers: IncomingMessage["headers"]; body: Buffer }): Promise<Reply> {
@@ -70,21 +98,16 @@ export async function relay(o: RelayOptions, req: { method?: string | undefined;
   }
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return { status: 400, body: { error: "body is not a JSON object" } };
 
-  let res: Response;
-  try {
-    res = await fetch(o.target, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "idempotency-key": `github:${delivery}`,
-        ...(o.token ? { authorization: `Bearer ${o.token}` } : {}),
-      },
-      body: JSON.stringify({ ...(payload as Record<string, unknown>), github: { event, delivery } }),
-      signal: AbortSignal.timeout(30_000),
-    });
-  } catch (e) {
-    return { status: 502, body: { error: `Stem Cell did not answer: ${e instanceof Error ? e.message : String(e)}` } };
-  }
+  const res = await forward(
+    o,
+    {
+      "content-type": "application/json",
+      "idempotency-key": `github:${delivery}`,
+      ...(o.token ? { authorization: `Bearer ${o.token}` } : {}),
+    },
+    JSON.stringify({ ...(payload as Record<string, unknown>), github: { event, delivery } }),
+  );
+  if (!(res instanceof Response)) return res;
   const text = await res.text();
   let body: Record<string, unknown>;
   try {
@@ -92,7 +115,7 @@ export async function relay(o: RelayOptions, req: { method?: string | undefined;
   } catch {
     body = { status: "error", error: text.trim().slice(0, 500) };
   }
-  // A redelivery is not a failure: GitHub should see 200 and stop retrying.
+  // A redelivery is not a failure: GitHub should show it as delivered.
   if (res.status === 429 && /already seen/.test(String(body.error ?? ""))) return { status: 200, body: { status: "duplicate", delivery } };
   return { status: res.status, body };
 }
@@ -127,6 +150,8 @@ const HELP = `github-relay — GitHub webhooks into one Stem Cell worker route
 
   --to       a worker route (kind "invoke" or "emit") on this machine's console, or a full URL
   --events   GitHub events to pass on (default: push); ping is always answered
+             a console that is down is retried for a few seconds; after that the event is lost until you press
+             "Redeliver" in the hook's settings, because GitHub does not repeat a failed delivery by itself
   --host     default 127.0.0.1; put a TLS proxy in front, or pass 0.0.0.0 on purpose
   GitHub:    Payload URL https://<your host>/github, Content type application/json, the same secret
 
@@ -161,7 +186,7 @@ async function main(argv: string[]): Promise<number> {
   const port = Number(flag("port") ?? 8790);
   const host = flag("host") ?? "127.0.0.1";
   const events = (flag("events") ?? "push").split(",").map((e) => e.trim()).filter(Boolean);
-  const server = createRelay({ secret, target, events, ...(process.env.STEM_CELL_CONSOLE_TOKEN ? { token: process.env.STEM_CELL_CONSOLE_TOKEN } : {}) });
+  const server = createRelay({ secret, target, events, retryForMs: ANSWER_WITHIN_MS, ...(process.env.STEM_CELL_CONSOLE_TOKEN ? { token: process.env.STEM_CELL_CONSOLE_TOKEN } : {}) });
   await new Promise<void>((ok) => server.listen(port, host, ok));
   console.log(`github-relay on http://${host}:${port}/github → ${target} · events: ${events.join(", ")}`);
   await new Promise<void>((done) => {

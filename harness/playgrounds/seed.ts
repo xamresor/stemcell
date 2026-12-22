@@ -1,7 +1,7 @@
 // The seed stage of the playground suite: hand a business task to an agent, then grade what it built.
 //
 // This is the expensive half — it spawns a real model and spends real money — so it is opt-in
-// (`--with-seed`) and capped per playground. Everything else in the suite stays free.
+// (`--with-seed`) and capped per playground: the agent gets the ceiling and stops itself, and the bill is read after. Everything else in the suite stays free.
 //
 // What is graded, and what is deliberately not:
 //
@@ -99,7 +99,7 @@ export function runSeed(pg: Playground, codeRoot: string, instance: string, opts
   if (spawnSync("which", ["claude"]).status !== 0) {
     return { ran: false, dirtyBefore, costUsd: 0, ms: 0, newCells: [], error: "claude is not on PATH" };
   }
-  let costUsd = 0;
+  let costUsd: number | undefined;
   let error: string | undefined;
   try {
     const out = execFileSync(
@@ -109,19 +109,25 @@ export function runSeed(pg: Playground, codeRoot: string, instance: string, opts
         "--model", opts.model,
         "--allowedTools", "Read,Grep,Glob,Write,Edit,Bash(ls:*),Bash(cat:*),Bash(npx tsx:*)",
         "--output-format", "json",
+        "--max-budget-usd", String(opts.capUsd),
       ],
       { cwd: codeRoot, encoding: "utf8", timeout: opts.timeoutMs, maxBuffer: 32 * 1024 * 1024 },
     );
     const parsed = JSON.parse(out) as { total_cost_usd?: number };
-    costUsd = parsed.total_cost_usd ?? 0;
+    costUsd = parsed.total_cost_usd;
   } catch (e) {
     const err = e as { stdout?: string; message?: string };
     try {
-      costUsd = (JSON.parse(err.stdout ?? "{}") as { total_cost_usd?: number }).total_cost_usd ?? 0;
+      costUsd = (JSON.parse(err.stdout ?? "{}") as { total_cost_usd?: number }).total_cost_usd;
     } catch {
       /* no cost reported */
     }
     error = (err.message ?? "agent failed").split("\n")[0];
+  }
+  // An agent that was killed says nothing about money. Unknown is written down as all of it, never as free.
+  if (costUsd === undefined) {
+    costUsd = opts.capUsd;
+    error = `${error ? `${error}; ` : ""}no cost was reported, so the whole cap is counted`;
   }
   const after = cellsIn(codeRoot);
   return {

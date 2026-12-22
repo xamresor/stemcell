@@ -7,8 +7,8 @@
 //     <div class="cat-badge Approved">Atvērts</div> … <i class="bg-icon"><service></i> … <li class="price"><i>Līdz 70,00€</i>
 //     <div class="job-list__content"><p><clipped text…></p>
 //
-// Nothing here interprets the words. A page that is long and holds no card is not «no new jobs» — the layout
-// changed, and that is said out loud.
+// Nothing here interprets the words. A page that holds no card is not «no new jobs»: a category lists its old jobs
+// too, so either the layout changed or this is a stub, a block page, a login. That is said out loud.
 
 import { textOf } from "./page.js";
 
@@ -41,10 +41,7 @@ function isoOfLv(d: string): string {
 
 export function parseListing(category: string, html: string, origin = "https://getapro.lv"): Card[] {
   const starts = [...html.matchAll(/<div class="job-list-item[^"]*"[^>]*>/g)];
-  if (starts.length === 0) {
-    if (html.length > 5000) throw new ListingUnreadable(`${category}: ${html.length} bytes and no .job-list-item — the listing layout changed`);
-    return [];
-  }
+  if (starts.length === 0) throw new ListingUnreadable(`${category}: ${html.length} bytes and no .job-list-item — the layout changed, or this is not the listing`);
   const cards: Card[] = [];
   for (const [i, s] of starts.entries()) {
     const tag = s[0];

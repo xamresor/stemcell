@@ -4,6 +4,11 @@
   "private": true,
   "type": "module",
   "description": "Every run of every cell on one page: steps, executor, time, cost and outcome, from layer 2's runs observation. Zero LLM.",
-  "scripts": { "test": "tsx --test test/*.test.mjs" },
-  "dependencies": { "@stem-cell/cell": "*" }
+  "scripts": {
+    "test": "tsx --test test/*.test.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@stem-cell/cell": "*"
+  }
 }

@@ -1,6 +1,6 @@
 {
   "name": "@stem-cell/weekly-digest",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Once a week: what came into the contact book, what moved, what is stuck, three things to do — numbers by code, prose by a model, checked by code before anybody reads it.",

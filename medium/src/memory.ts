@@ -40,7 +40,7 @@ export class MemoryDelivery implements DeliveryPort {
   private outSeq = 0;
   private readonly baseRetryMs: number;
   private readonly maxAttempts: number;
-  private readonly leaseMs: number;
+  readonly leaseMs: number;
   private readonly clock: ClockPort;
   /** the same backwards-clock repair the spool has — see clock-watermark.ts */
   private readonly watermark = new MemoryWatermark();
@@ -73,7 +73,7 @@ export class MemoryDelivery implements DeliveryPort {
     return this.rows.some((r) => r.toCell === toCell && r.idemKey === idemKey);
   }
 
-  claimNext(cell: string): Claimed | undefined {
+  claimNext(cell: string, idemKey?: string): Claimed | undefined {
     const now = this.clock.now();
     this.watermark.sync(now, (delta) => {
       for (const r of this.rows) {
@@ -86,6 +86,7 @@ export class MemoryDelivery implements DeliveryPort {
         .filter(
           (r) =>
             r.toCell === cell &&
+            (idemKey === undefined || r.idemKey === idemKey) &&
             ((r.status === "pending" && r.nextRetryAt <= now) || (r.status === "processing" && r.leaseUntil <= now)),
         )
         .sort((a, b) => a.seq - b.seq)[0];
@@ -105,9 +106,9 @@ export class MemoryDelivery implements DeliveryPort {
   }
 
   complete(seq: number, attempts?: number): boolean {
-    const row = this.rows.find((r) => r.seq === seq);
     // the same fence the spool has: a claim whose attempts no longer match is not this copy's any more
-    if (!row || (attempts !== undefined && (row.attempts !== attempts || row.status !== "processing"))) return false;
+    const row = attempts === undefined ? this.rows.find((r) => r.seq === seq) : this.held(seq, attempts);
+    if (!row) return false;
     row.status = "done";
     return true;
   }
@@ -125,6 +126,26 @@ export class MemoryDelivery implements DeliveryPort {
     row.status = "pending";
     row.nextRetryAt = this.clock.now() + this.baseRetryMs * 2 ** (row.attempts - 1);
     return "retry";
+  }
+
+  /** The message, only while this claim is still the one holding it. */
+  private held(seq: number, attempts: number): Row | undefined {
+    return this.rows.find((r) => r.seq === seq && r.attempts === attempts && r.status === "processing");
+  }
+
+  renew(seq: number, attempts: number): boolean {
+    const row = this.held(seq, attempts);
+    if (!row) return false;
+    row.leaseUntil = this.clock.now() + this.leaseMs;
+    return true;
+  }
+
+  defer(seq: number, attempts: number, delayMs: number): boolean {
+    const row = this.held(seq, attempts);
+    if (!row) return false;
+    row.status = "pending";
+    row.nextRetryAt = this.clock.now() + delayMs;
+    return true;
   }
 
   depth(cell: string): number {

@@ -4,8 +4,9 @@
 // `letter-<listingId>`, and the payload names the option chosen, by whom and when. This store is a
 // storefront's memory (R8): if it is lost, the page simply shows "решения нет" until the next decision
 // arrives, and nothing downstream depends on it. A render run (serve.self) changes nothing here.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { writeJsonAtomic } from "./json-file.mjs";
 
 export const storePath = (paths) => join(paths.cellOut, "decisions.json");
 
@@ -43,8 +44,7 @@ export default async function remember(ctx) {
         ...(p.title !== undefined ? { title: String(p.title) } : {}),
         ...(p.didInstead !== undefined ? { didInstead: String(p.didInstead) } : {}),
       };
-      mkdirSync(ctx.paths.cellOut, { recursive: true });
-      writeFileSync(path, JSON.stringify(store, null, 2));
+      writeJsonAtomic(path, store);
       notes.push(`remembered ${id}: ${store[id].chose ?? "?"}`);
     }
   }

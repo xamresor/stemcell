@@ -9,14 +9,14 @@
 // missing file is needs_human, never ok. v1 broke that twice out of politeness; here it is not a
 // policy but the only code path that can produce a success.
 import { compareOutputs } from "./compare.js";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import type { ClockPort, JournalPort } from "@stem-cell/medium";
 import { join } from "node:path";
 import { parseWhen } from "./manifest.js";
 import type { CellManifest, StepDef } from "./manifest.js";
-import { loadJson, saveJson } from "@stem-cell/medium";
+import { collect, loadJson, saveJson } from "@stem-cell/medium";
 import { CellFault, SPINE_CODES, codeForError, emitDtc } from "./diagnostics.js";
 import { canaryVerdict, shouldSample, type Quarantine } from "./canary.js";
 import { BudgetRefused } from "./executors.js";
@@ -27,6 +27,8 @@ export class NeedsHuman extends Error {}
 
 export interface StepContext {
   runId: string;
+  /** Which message this is. A retry has a new `runId` and the same key, so a step can recognise its own earlier try. */
+  messageKey?: string;
   cell: string;
   workflow: string;
   /**
@@ -103,15 +105,22 @@ export interface Executors {
 }
 
 /** Run a crystallized step's acceptance command. Injectable so a test needs no shell. */
-export type RunAcceptance = (command: string, cwd: string) => { ok: boolean; output: string };
+export type RunAcceptance = (command: string, cwd: string) => Verdict | Promise<Verdict>;
 
-const defaultRunAcceptance: RunAcceptance = (command, cwd) => {
+interface Verdict { ok: boolean; output: string }
+
+const defaultRunAcceptance: RunAcceptance = async (command, cwd) => {
   // NODE_TEST_CONTEXT is scrubbed on purpose. A nested test runner inherits it, reports its result
   // to the PARENT runner instead of exiting non-zero, and the caller reads success — which means a
   // red cell would be accepted as green. Cost half a day in v2 to find.
   const { NODE_TEST_CONTEXT: _c, NODE_OPTIONS: _o, ...env } = process.env;
-  const res = spawnSync(command, { cwd, shell: true, encoding: "utf8", timeout: 5 * 60_000, env });
-  return { ok: res.status === 0, output: `${res.stdout ?? ""}${res.stderr ?? ""}`.trim() };
+  // Not spawnSync: it stops every timer in this process, and the one that renews the message's lease is among them.
+  try {
+    const res = await collect(spawn(command, { cwd, shell: true, env, stdio: ["ignore", "pipe", "pipe"] }), { timeoutMs: 5 * 60_000, label: "the acceptance command" });
+    return { ok: res.code === 0, output: `${res.stdout}${res.stderr}`.trim() };
+  } catch (e) {
+    return { ok: false, output: e instanceof Error ? e.message : String(e) };
+  }
 };
 
 export interface EngineOptions {
@@ -211,6 +220,45 @@ function whenHolds(step: StepDef, ctx: StepContext): { run: true } | { run: fals
   return ok ? { run: true } : { run: false, why: `${cond.path} is ${actual}, and this step runs when ${step.when}` };
 }
 
+/**
+ * Run a crystallized step's own acceptance command on a sample of its runs. Returns whether it passed, or
+ * undefined when it was not run. A red one raises a trouble code and takes the compiled path out of use.
+ */
+async function guardByAcceptance(manifest: CellManifest, step: StepDef, ctx: StepContext, opts: EngineOptions, inputHash: string): Promise<boolean | undefined> {
+  if (!step.acceptance || !opts.quarantine) return undefined;
+  const sampler = opts.sample ?? shouldSample;
+  if (!sampler(1 / (step.acceptance_every ?? 20), ctx.runId, `${step.name}:acceptance`)) return undefined;
+  const check = await (opts.runAcceptance ?? defaultRunAcceptance)(step.acceptance, opts.acceptanceCwd ?? process.cwd());
+  if (check.ok) return true;
+  emitDtc(opts.journal, {
+    code: SPINE_CODES.CANARY_DIVERGENCE,
+    cell: manifest.name,
+    step: step.name,
+    runId: ctx.runId,
+    freeze: { executor: step.executor, inputHash, note: `acceptance regression: ${check.output.slice(0, 160)}` },
+  });
+  opts.quarantine.add({
+    cell: manifest.name,
+    step: step.name,
+    since: new Date(opts.clock.now()).toISOString(),
+    reason: `acceptance regression: ${step.acceptance}`,
+  });
+  return false;
+}
+
+/** How many messages a step put into `emit` — asked only of a step that hands its run to a person. */
+function unsentMessages(output: unknown): number {
+  if (!output || typeof output !== "object" || !("emit" in output) || !output.emit) return 0;
+  return Array.isArray(output.emit) ? output.emit.length : 1;
+}
+
+/** `record = "output"`: keep what a step concluded on disk, whether or not anything is emitted. */
+function recordOutput(step: StepDef, ctx: StepContext, output: unknown, nowMs: number): string {
+  const file = join(ctx.paths.cellOut, "records", step.name, `${ctx.runId.replace(/[^\w.-]+/g, "_").slice(-120)}.json`);
+  saveJson(file, { runId: ctx.runId, cell: ctx.cell, step: step.name, at: new Date(nowMs).toISOString(), output });
+  return file;
+}
+
 export async function runSteps(manifest: CellManifest, executors: Executors, ctx: StepContext, opts: EngineOptions): Promise<RunOutcome> {
   // The label lives here. A step sees it and cannot write it: assigning ctx.trust throws.
   const seal = (t: TrustLabel): TrustLabel => Object.freeze({ level: t.level, reasons: Object.freeze([...t.reasons]) as string[] });
@@ -249,12 +297,11 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
     let result: StepResult;
     let shadowMatched: boolean | undefined;
     let shadowNote: string | undefined;
-    let codeHash: string | undefined;
+    let referenceHash: string | undefined;
     let replayed = false;
     let canaryRun = false;
     let deoptimized = false;
-    let acceptanceRun = false;
-    let acceptanceFailed = false;
+    let acceptance: boolean | undefined;
 
     try {
       switch (step.executor) {
@@ -290,30 +337,7 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
           // The free guard first. A canary asks the model whether it agrees; this asks reality. It
           // costs nothing, so it can run far more often — and a deterministic test that fails is not
           // a flake to be confirmed. It failed.
-          if (step.acceptance && opts.quarantine) {
-            const every = step.acceptance_every ?? 20;
-            const sampler = opts.sample ?? shouldSample;
-            if (sampler(1 / every, ctx.runId, `${step.name}:acceptance`)) {
-              const check = (opts.runAcceptance ?? defaultRunAcceptance)(step.acceptance, opts.acceptanceCwd ?? process.cwd());
-              acceptanceRun = true;
-              if (!check.ok) {
-                acceptanceFailed = true;
-                emitDtc(opts.journal, {
-                  code: SPINE_CODES.CANARY_DIVERGENCE,
-                  cell: manifest.name,
-                  step: step.name,
-                  runId: ctx.runId,
-                  freeze: { executor: step.executor, inputHash, note: `acceptance regression: ${check.output.slice(0, 160)}` },
-                });
-                opts.quarantine.add({
-                  cell: manifest.name,
-                  step: step.name,
-                  since: new Date(now()).toISOString(),
-                  reason: `acceptance regression: ${step.acceptance}`,
-                });
-              }
-            }
-          }
+          acceptance = await guardByAcceptance(manifest, step, ctx, opts, inputHash);
           const rate = step.canary ?? 0;
           const sampler = opts.sample ?? shouldSample;
           if (rate > 0 && step.prompt && sampler(rate, ctx.runId, step.name)) {
@@ -323,7 +347,7 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
             result = codeRes.value;
             canaryRun = true;
             if (aiRes.status === "fulfilled") {
-              codeHash = hashOutput(codeRes.value.output);
+              referenceHash = hashOutput(aiRes.value.output);
               ({ matched: shadowMatched, note: shadowNote } = judge(step, aiRes.value.output, codeRes.value.output));
               costUsd += aiRes.value.costUsd ?? 0; // the reference call is real money
             }
@@ -359,7 +383,6 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
           const [aiRes, codeRes] = await Promise.allSettled([executors.ai(step, ctx), executors.code(step, ctx)]);
           if (aiRes.status === "rejected") throw aiRes.reason;
           result = aiRes.value;
-          codeHash = codeRes.status === "fulfilled" ? hashOutput(codeRes.value.output) : undefined;
           if (codeRes.status === "fulfilled") ({ matched: shadowMatched, note: shadowNote } = judge(step, aiRes.value.output, codeRes.value.output));
           else {
             shadowMatched = false;
@@ -396,9 +419,9 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
     // something the engine did not see, so it lowers the run whether or not anybody says so.
     if (label) label = seal(after(label, step, result));
 
-    // A step may hand the run to a person on purpose, with a reason. Same shape as a worker's
-    // needsHuman, so moving a step in or out of process changes nothing about how it says this.
-    if (result.needsHuman) {
+    /** The work goes to a person: said in the journal, in a trouble code and in the outcome, in the same words. */
+    const handOver = (code: string, note: string, error: string): RunOutcome => {
+      const spent = costUsd + (result.costUsd ?? 0);
       const outcome: StepOutcome = {
         name: step.name,
         executor: step.executor,
@@ -408,46 +431,32 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
         ...(result.costUsd !== undefined ? { costUsd: result.costUsd } : {}),
       };
       steps.push(outcome);
-      const note = result.needsHuman.slice(0, 200);
       opts.journal.append({ runId: ctx.runId, cell: manifest.name, step: step.name, ...outcome, note });
       emitDtc(opts.journal, {
-        code: SPINE_CODES.NEEDS_HUMAN,
+        code,
         cell: manifest.name,
         step: step.name,
         runId: ctx.runId,
-        freeze: { executor: step.executor, inputHash, costUsd: costUsd + (result.costUsd ?? 0), note },
+        freeze: { executor: step.executor, inputHash, costUsd: spent, note },
       });
-      return { status: "needs_human", steps, evidence, costUsd: costUsd + (result.costUsd ?? 0), error: result.needsHuman };
+      return { status: "needs_human", steps, evidence, costUsd: spent, error };
+    };
+
+    // A step may hand the run to a person on purpose, with a reason. Same shape as a worker's
+    // needsHuman, so moving a step in or out of process changes nothing about how it says this.
+    if (result.needsHuman) {
+      // Such a run announces nothing. A step that returns messages as well believes they were sent; two workers
+      // did, and the listings they had kept were lost without a word (found 2026-12-22). So it is said out loud.
+      const unsent = unsentMessages(result.output);
+      const reason = unsent ? `${result.needsHuman.slice(0, 120)} — and ${unsent} message(s) this step wanted to send were NOT sent` : result.needsHuman;
+      return handOver(SPINE_CODES.NEEDS_HUMAN, reason.slice(0, 200), reason);
     }
 
     // EVIDENCE WINS. The step may claim anything; the artifacts are the truth.
     const missing = [...(step.evidence ?? []), ...(result.evidence ?? [])].filter((p) => !existsSync(p));
     if (missing.length) {
-      const outcome: StepOutcome = {
-        name: step.name,
-        executor: step.executor,
-        ms: now() - t0,
-        outputHash: hashOutput(result.output),
-        status: "needs_human",
-        ...(result.costUsd !== undefined ? { costUsd: result.costUsd } : {}),
-      };
-      steps.push(outcome);
-      const note = `claimed evidence missing: ${missing.join(", ")}`.slice(0, 200);
-      opts.journal.append({ runId: ctx.runId, cell: manifest.name, step: step.name, ...outcome, note });
-      emitDtc(opts.journal, {
-        code: SPINE_CODES.SCHEMA_INVALID,
-        cell: manifest.name,
-        step: step.name,
-        runId: ctx.runId,
-        freeze: { executor: step.executor, inputHash, costUsd: costUsd + (result.costUsd ?? 0), note },
-      });
-      return {
-        status: "needs_human",
-        steps,
-        evidence,
-        costUsd: costUsd + (result.costUsd ?? 0),
-        error: `step "${step.name}" claimed evidence that does not exist: ${missing.join(", ")}`,
-      };
+      const list = missing.join(", ");
+      return handOver(SPINE_CODES.SCHEMA_INVALID, `claimed evidence missing: ${list}`.slice(0, 200), `step "${step.name}" claimed evidence that does not exist: ${list}`);
     }
 
     costUsd += result.costUsd ?? 0;
@@ -457,13 +466,7 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
     // `record = "output"`: what a step concluded is kept on disk whether or not anything is emitted.
     // Declared once in the manifest instead of remembered by every author — the failure that taught this
     // was a triage cell whose verdicts vanished with an envelope it decided not to send (2026-08-19).
-    if (step.record === "output") {
-      const dir = join(ctx.paths.cellOut, "records", step.name);
-      mkdirSync(dir, { recursive: true });
-      const file = join(dir, `${ctx.runId.replace(/[^\w.-]+/g, "_").slice(-120)}.json`);
-      writeFileSync(file, JSON.stringify({ runId: ctx.runId, cell: ctx.cell, step: step.name, at: new Date(now()).toISOString(), output: result.output }, null, 2));
-      evidence.push(file);
-    }
+    if (step.record === "output") evidence.push(recordOutput(step, ctx, result.output, now()));
     const outcome: StepOutcome = {
       name: step.name,
       executor: step.executor,
@@ -485,7 +488,7 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
       step: step.name,
       ...outcome,
       ...(canaryRun ? { canary: true, inputHash } : {}),
-      ...(acceptanceRun ? { acceptance: true, acceptanceOk: !acceptanceFailed } : {}),
+      ...(acceptance !== undefined ? { acceptance: true, acceptanceOk: acceptance } : {}),
       ...(deoptimized ? { deoptimized: true } : {}),
     });
 
@@ -499,11 +502,11 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
         cell: manifest.name,
         step: step.name,
         runId: ctx.runId,
-        freeze: { executor: step.executor, inputHash, aiHash: outcome.outputHash, ...(codeHash !== undefined ? { codeHash } : {}) },
+        freeze: { executor: step.executor, inputHash, ...(referenceHash !== undefined ? { aiHash: referenceHash } : {}), codeHash: outcome.outputHash },
       });
       // Confirmed drift de-optimizes a crystallized step: the next run asks the model again. One
       // divergence never does this — the reference is non-deterministic and will flake.
-      if (canaryRun && opts.quarantine) {
+      if (opts.quarantine) {
         const verdict = canaryVerdict(opts.journal, manifest.name, step.name, { confirmAfter: opts.confirmAfter ?? 2 });
         if (verdict.confirmedOn !== undefined) {
           opts.quarantine.add({

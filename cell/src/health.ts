@@ -10,8 +10,9 @@
 // v2 needed a TypeScript probes block in every cell for the one case declarations could not express:
 // "does credentials.json exist inside the directory named in config". That is now `{{config.x}}`
 // interpolation in a declared path, and fourteen files of plumbing went away.
-import { accessSync, constants, existsSync, statSync } from "node:fs";
+import { accessSync, constants, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import type { DeliveryPort } from "@stem-cell/medium";
 import type { CellManifest, EffectClass } from "./manifest.js";
@@ -46,7 +47,20 @@ export interface HealthInput {
 const fill = (template: string, i: HealthInput): string =>
   interpolate(template, { runId: "health", cell: i.manifest.name, workflow: i.manifest.workflow, type: "health", input: {}, state: {}, config: i.config, paths: i.paths, spent: 0 });
 
-const resolveIn = (root: string, p: string): string => (isAbsolute(p) ? p : join(root, p));
+/** `~` is how a person writes their home in a config file; the worker expands it, so this has to as well. */
+const resolveIn = (root: string, p: string): string => {
+  const path = p === "~" || p.startsWith("~/") ? join(homedir(), p.slice(1)) : p;
+  return isAbsolute(path) ? path : join(root, path);
+};
+
+function canWrite(path: string): boolean {
+  try {
+    accessSync(path, constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export async function checkCell(i: HealthInput): Promise<HealthReport> {
   const m = i.manifest;
@@ -126,14 +140,7 @@ export async function checkCell(i: HealthInput): Promise<HealthReport> {
     }
     for (const raw of h.writable ?? []) {
       const p = resolveIn(i.paths.cellRoot, fill(raw, i));
-      let ok = false;
-      try {
-        accessSync(p, constants.W_OK);
-        ok = statSync(p).isDirectory() || true;
-      } catch {
-        ok = false;
-      }
-      probes.push({ label: `writable ${raw}`, ok, detail: p });
+      probes.push({ label: `writable ${raw}`, ok: canWrite(p), detail: p });
     }
     for (const raw of h.commands ?? []) {
       const bin = fill(raw, i);

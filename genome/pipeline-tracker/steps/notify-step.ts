@@ -5,7 +5,9 @@
 //   task.crm.query_requested  whoever asked, the way they asked (chat_id or reply_to on the payload)
 //
 // A tick also turns every overdue follow-up into a decision for the human inbox — done / snooze / drop —
-// keyed by the activity, so the same promise is asked once and not every morning. A question does not:
+// keyed by the activity AND its due date: the same promise is asked once and not every morning, and a
+// promise moved to a new date is asked again when that date passes. Nothing consumes the answer yet, so the
+// question says what a person has to do, and does not promise that «snooze» comes back by itself. A question does not:
 // the person asking already has the list in their hand.
 import type { StepContext, StepResult } from "@stem-cell/cell";
 import type { CollectOut } from "./collect-step.js";
@@ -36,13 +38,14 @@ export default async function notifyStep(ctx: StepContext): Promise<StepResult> 
   if (!asked) {
     for (const o of c.overdue.filter((i) => i.kind === "followup")) {
       decisions++;
+      const id = `crm-followup:${o.id}:${o.date}`;
       emit.push({
         type: "task.human.decision_requested",
-        idempotency_key: `crm-followup:${o.id}`,
+        idempotency_key: id,
         payload: {
-          id: `crm-followup:${o.id}`,
+          id,
           title: `Follow-up with ${o.who} is ${o.days}d overdue`,
-          detail: `"${o.what}" — due ${o.date}.\n\ndone — it happened; tell the book ("spoke to ${o.who}, …") so the card is updated.\nsnooze — not now; the tracker will raise it again.\ndrop — the promise no longer stands.`,
+          detail: `"${o.what}" — due ${o.date}.\n\nYour answer is kept here and does not change the card; the book changes when you write to it.\ndone — it happened; tell the book ("spoke to ${o.who}, …").\nsnooze — not now; tell the book the new date, and it is asked again when that date passes.\ndrop — the promise no longer stands.`,
           options: ["done", "snooze", "drop"],
           dueHours: Number(cfg["dueHours"] ?? 72),
           askedBy: "pipeline-tracker",

@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Read the картотека's card store into one state and hand it on. Zero LLM, read-only, and it never writes a card.",
   "scripts": {
-    "test": "tsx --test test/*.test.ts"
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@stem-cell/cell": "*"

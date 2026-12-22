@@ -9,6 +9,7 @@ import { isAbsolute, join } from "node:path";
 import type { StepContext, StepResult } from "@stem-cell/cell";
 import type { Listing } from "./rss.js";
 import type { PickOut } from "./pick-step.js";
+import { REQUEST_TIMEOUT_MS } from "./fetch-step.js";
 import { PageUnreadable, extractBody } from "./page.js";
 
 export interface EnrichOut extends PickOut {
@@ -38,7 +39,7 @@ export default async function enrichStep(ctx: StepContext): Promise<StepResult> 
   let done = 0;
 
   for (const [i, l] of need.entries()) {
-    let html = "";
+    let html: string;
     try {
       if (fixtureDir) {
         const path = join(fixtureDir, `msg-${l.id}.html`);
@@ -46,7 +47,7 @@ export default async function enrichStep(ctx: StepContext): Promise<StepResult> 
         html = readFileSync(path, "utf8");
       } else {
         if (i > 0 && gap > 0) await sleep(gap);
-        const res = await fetch(l.url, { headers: { "user-agent": "stem-cell/leads (+contact: the machine owner)" } });
+        const res = await fetch(l.url, { headers: { "user-agent": "stem-cell/leads (+contact: the machine owner)" }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         html = await res.text();
       }

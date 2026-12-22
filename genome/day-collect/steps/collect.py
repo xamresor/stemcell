@@ -12,7 +12,8 @@ never interpreted.
 import json
 import os
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 
 def answer(**kw):
@@ -24,6 +25,12 @@ def fail(message, needs_human=False):
     answer(ok=False, needsHuman=needs_human, error=message)
 
 
+def day_window(day, zone):
+    """Midnight to midnight on the owner's clock. Two midnights, not one plus 24 hours: twice a year the day is 23 or 25."""
+    first = date.fromisoformat(day)
+    return datetime.combine(first, time(), zone), datetime.combine(first + timedelta(days=1), time(), zone)
+
+
 def main():
     req = json.loads(sys.stdin.read())
     # config comes from the manifest's four config layers, input from the envelope payload.
@@ -32,6 +39,7 @@ def main():
     # input is what this particular tick asked for.
     cfg = req.get("config", {})
     inp = req.get("input", {})
+    zone = ZoneInfo(cfg.get("timezone") or "UTC")  # the organism's clock, config/organism.json
 
     # The offline path. Not a mock inside the code — a file this deployment points at, read through
     # the same protocol, so the suite exercises the real stdin/stdout contract without an account.
@@ -42,12 +50,12 @@ def main():
             fail(f"config.fixture points at nothing: {fixture}")
         with open(fixture, encoding="utf-8") as fh:
             data = json.load(fh)
-        data.setdefault("date", inp.get("date") or datetime.now(timezone.utc).date().isoformat())
+        data.setdefault("date", inp.get("date") or datetime.now(zone).date().isoformat())
         data.setdefault("notCovered", [])
         data["counts"] = {"meetings": len(data.get("meetings", [])), "mail": len(data.get("mail", []))}
         answer(ok=True, output=data)
 
-    creds_dir = cfg.get("credentialsDir")
+    creds_dir = os.path.expanduser(cfg.get("credentialsDir") or "")
     if not creds_dir:
         fail("config.credentialsDir is missing — it is declared in [health].config, so health should have caught this")
 
@@ -64,9 +72,8 @@ def main():
         fail(f"python client libraries unavailable: {exc}")
 
     creds = Credentials.from_authorized_user_file(token_path)
-    day = inp.get("date") or datetime.now(timezone.utc).date().isoformat()
-    start = datetime.fromisoformat(f"{day}T00:00:00+00:00")
-    end = start + timedelta(days=1)
+    day = inp.get("date") or datetime.now(zone).date().isoformat()
+    start, end = day_window(day, zone)
 
     calendar_items, mail_items, notes = [], [], []
 

@@ -20,7 +20,7 @@ export class Ledger implements BudgetPort {
   private readonly clock: ClockPort;
   private readonly watermark: ClockWatermark;
 
-  constructor(path: string, opts: { limitUsd?: number; clock?: ClockPort } = {}) {
+  constructor(path: string, opts: { limitUsd?: number; defaultLimitUsd?: number; clock?: ClockPort } = {}) {
     // The same gap the spool had: a brand-new cell has no out/ yet, the ledger is constructed before
     // the boot gate creates it, and SQLite will not create a missing directory. The first run of the
     // first cell the organism ever forged died exactly here.
@@ -37,11 +37,13 @@ export class Ledger implements BudgetPort {
     // nobody and authorize() starts refusing calls the organism can afford. Same repair as the spool.
     this.watermark = new ClockWatermark(this.db, [{ table: "holds", column: "expires_at" }]);
     if (opts.limitUsd !== undefined) this.setLimit(opts.limitUsd);
-    else this.db.prepare(`INSERT OR IGNORE INTO meta (k, v) VALUES ('limit', 0)`).run();
+    // Only a store that has never been given a limit takes the default: opening it to look must not change it.
+    else this.db.prepare(`INSERT OR IGNORE INTO meta (k, v) VALUES ('limit', ?)`).run(opts.defaultLimitUsd ?? 0);
   }
 
   /** One writer by convention: the allocator, or the human. Cells only read. */
   setLimit(usd: number): void {
+    if (!Number.isFinite(usd) || usd < 0) throw new Error(`budget: the limit must be a number of dollars, got ${usd} (STEM_CELL_BUDGET)`);
     this.db.prepare(`INSERT INTO meta (k, v) VALUES ('limit', ?) ON CONFLICT(k) DO UPDATE SET v = ?`).run(usd, usd);
   }
 

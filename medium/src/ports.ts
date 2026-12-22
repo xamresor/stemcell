@@ -38,7 +38,10 @@ export interface DeliveryPort {
   /** false when deduped: this (cell, idemKey) was already accepted */
   enqueue(toCell: string, msg: Wire): boolean;
   isDuplicate(toCell: string, idemKey: string): boolean;
-  claimNext(cell: string): Claimed | undefined;
+  /** How long a claim is good for. A holder that needs longer calls `renew` before this runs out. */
+  readonly leaseMs: number;
+  /** The oldest message ready to be worked on — or, with `idemKey`, that one message if it is ready. */
+  claimNext(cell: string, idemKey?: string): Claimed | undefined;
   /**
    * Settle a claim. `attempts` is the FENCE and it is not optional in spirit: pass what `claimNext` gave
    * you, and the store applies the update only if that is still the claim it is holding.
@@ -51,6 +54,14 @@ export interface DeliveryPort {
   complete(seq: number, attempts?: number): boolean;
   /** Same fence. `stale` means another copy owns this message now, so this failure is not news. */
   fail(seq: number, attempts?: number): "retry" | "dead" | "stale";
+  /** Still working: the lease starts again from now. False = another copy owns the message already. */
+  renew(seq: number, attempts: number): boolean;
+  /**
+   * Not now. The message goes back and is offered again after `delayMs`, and NO attempt is used: a cell
+   * that has reached its hourly limit or its budget did not fail, and work that waits its turn must never
+   * end up among the dead letters. Same fence as `complete`.
+   */
+  defer(seq: number, attempts: number, delayMs: number): boolean;
   /** pending + processing — backpressure reads this against queue_limit */
   depth(cell: string): number;
   deadCount(cell: string): number;

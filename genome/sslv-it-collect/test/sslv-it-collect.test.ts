@@ -2,14 +2,16 @@
 // cell through layer 2 in fixture mode — no network in either.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MemoryDelivery, MemoryJournal, Ledger, fixedClock } from "@stem-cell/medium";
-import { Cell, StaticRegistry, parseManifest } from "@stem-cell/cell";
+import { Cell, StaticRegistry, parseManifest, type StepContext } from "@stem-cell/cell";
 import { FeedUnreadable, bodyKindOf, onlyNew, parseFeed, textOf } from "../steps/rss.js";
 import { PageUnreadable, extractBody } from "../steps/page.js";
+import fetchStep from "../steps/fetch-step.js";
+import enrichStep from "../steps/enrich-step.js";
 
 const CELL_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const ORG_ROOT = join(CELL_ROOT, "..", "..");
@@ -175,4 +177,24 @@ test("a missing feed file is a named gap, not a silent zero", async () => {
   assert.equal(p.unreachable[0].feed, "no-such-feed");
   medium.budget.close();
   rmSync(root, { recursive: true, force: true });
+});
+
+test("both requests to ss.lv carry a time limit: a silent server is a named gap, not a hung scan", async () => {
+  const real = globalThis.fetch;
+  const limited: boolean[] = [];
+  globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+    limited.push(init?.signal instanceof AbortSignal);
+    throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+  }) as typeof fetch;
+  try {
+    const paths = { cellRoot: CELL_ROOT };
+    const feeds = await fetchStep({ config: { feeds: ["programmer"], minIntervalMs: 0 }, paths, state: {} } as unknown as StepContext);
+    assert.match(String(feeds.needsHuman), /unreachable: programmer \(.*timeout/);
+    const pick = { fresh: [{ id: "a", url: "https://example.org/a", bodyKind: "metadata-only" }] };
+    const pages = await enrichStep({ config: { minIntervalMs: 0 }, paths, state: { pick } } as unknown as StepContext);
+    assert.match((pages.output as { pagesFailed: { why: string }[] }).pagesFailed[0]!.why, /timeout/);
+    assert.deepEqual(limited, [true, true]);
+  } finally {
+    globalThis.fetch = real;
+  }
 });

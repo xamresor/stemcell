@@ -9,6 +9,7 @@ import { MemoryDelivery, MemoryJournal, Ledger, fixedClock } from "@stem-cell/me
 import { Cell, StaticRegistry, parseManifest } from "@stem-cell/cell";
 import type { Activity, Candidacy, Company, Person, Assignment } from "../../../contracts/crm.js";
 import { flags, render } from "../steps/flags.js";
+import { localDay } from "../steps/collect-step.js";
 
 const CELL_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const ORG_ROOT = join(CELL_ROOT, "..", "..");
@@ -105,7 +106,13 @@ async function open(cellCfg: Record<string, unknown>) {
   const clock = fixedClock(NOW);
   const medium = { delivery: new MemoryDelivery({ clock }), journal: new MemoryJournal(clock), budget: new Ledger(join(root, "out", "budget.sqlite"), { limitUsd: 1, clock }), clock };
   const cell = await Cell.open({ cellRoot: CELL_ROOT, orgRoot: ORG_ROOT, instanceRoot: root, medium, registry: REGISTRY });
-  return { cell, medium, cleanup: () => { medium.budget.close(); rmSync(root, { recursive: true, force: true }); } };
+  const redate = (id: string, date: string) => {
+    const path = join(dataDir, "activities.json");
+    const list = JSON.parse(readFileSync(path, "utf8")) as Activity[];
+    // only this promise is left open, so nothing else can explain the question
+    writeFileSync(path, JSON.stringify(list.map((a) => (a.id === id ? { ...a, follow_up_date: date } : { ...a, done: true }))));
+  };
+  return { cell, medium, redate, cleanup: () => { medium.budget.close(); rmSync(root, { recursive: true, force: true }); } };
 }
 const payloadOf = (c: { body: string } | undefined) => (c ? ((JSON.parse(c.body) as { metadata?: Record<string, Record<string, unknown>> }).metadata?.["stemcell.payload"] ?? {}) : {});
 
@@ -120,8 +127,18 @@ test("a daily tick tells the owner's chat once, and turns the overdue PROMISE in
   const d = payloadOf(f.medium.delivery.claimNext("human-inbox"));
   assert.deepEqual(d["options"], ["done", "snooze", "drop"]);
   assert.equal(d["dueHours"], 72);
-  assert.equal(f.medium.delivery.isDuplicate("human-inbox", "crm-followup:act_1"), true, "the same promise is asked once, not every morning");
+  assert.equal(f.medium.delivery.isDuplicate("human-inbox", `crm-followup:act_1:${daysAgo(5)}`), true, "the same promise is asked once, not every morning");
   assert.equal(f.medium.delivery.claimNext("human-inbox"), undefined, "an overdue NEXT ACTION is reported, not made a decision — the promise is the thing a person owns");
+  f.cleanup();
+});
+
+test("a promise moved to a new date is asked again when that date passes; the old question does not swallow it", async () => {
+  const f = await open({ ownerChatId: 4242 });
+  const asked = async (today: string, key: string) => (await f.cell.invoke({ today }, { type: "task.crm.review_due", idempotencyKey: key })).emitted.flatMap((e) => e.delivered).filter((d) => d === "human-inbox").length;
+  assert.equal(await asked(TODAY, "d1"), 1);
+  assert.equal(await asked(daysAgo(-1), "d2"), 0, "the next morning the same promise is not asked twice");
+  f.redate("act_1", daysAgo(-1));
+  assert.equal(await asked(daysAgo(-3), "d3"), 1);
   f.cleanup();
 });
 
@@ -142,4 +159,19 @@ test("a tick with nobody configured still leaves the list in the run record and 
   assert.equal(r.status, "ok", r.error ?? "");
   assert.deepEqual(r.emitted.flatMap((e) => e.delivered), ["human-inbox"]);
   f.cleanup();
+});
+
+test("today is the owner's day: after midnight in Riga it is no longer yesterday, whatever UTC says", () => {
+  const ms = Date.parse("2026-09-10T22:30:00Z");
+  assert.equal(localDay(ms, "Europe/Riga"), "2026-09-11");
+  assert.equal(localDay(ms, "Europe/London"), "2026-09-10");
+  assert.equal(localDay(ms, undefined), "2026-09-10", "no zone configured: UTC, as before");
+});
+
+test("render: a promise written as an essay is one line in the message, not the whole message", () => {
+  const long = book();
+  long.activities[0]!.body = "word ".repeat(2000);
+  const text = render(flags(long, TODAY, T), 15, TODAY);
+  assert.ok(text.length < 1500, `${text.length} characters`);
+  assert.match(text, /word…" was due/);
 });

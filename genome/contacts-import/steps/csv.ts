@@ -11,7 +11,7 @@ export function parseCsv(text: string): string[][] {
   let row: string[] = [];
   let field = "";
   let quoted = false;
-  const src = text.replace(/^﻿/, "");
+  const src = text.replace(/^\uFEFF/, "");
   for (let i = 0; i < src.length; i++) {
     const ch = src[i]!;
     if (quoted) {
@@ -47,23 +47,36 @@ const HEADERS: Record<string, keyof Row | "name"> = {
 const normHeader = (h: string): string => h.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 const MONTHS: Record<string, string> = { jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06", jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12" };
-/** "12 Mar 2024", "2024-03-12", "12/03/2024" (day first — the EU reading), "March 12, 2024" → ISO, else undefined */
-export function toIsoDate(v: string): string | undefined {
-  const s = v.trim();
-  let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+/** How a file writes 03/04/2024: day first (Europe) or month first (USA). The two look the same, so a person says which. */
+export type DateOrder = "dmy" | "mdy";
+
+/** The date as ISO, or undefined when the calendar has no such day: a 31 February is a misread date, not a date. */
+function isoOf(year: string, month: string | undefined, day: string): string | undefined {
+  if (!month) return undefined;
+  const iso = `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+  const t = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(t.getTime()) && t.toISOString().startsWith(iso) ? iso : undefined;
+}
+
+/** "12 Mar 2024", "2024-03-12", "March 12, 2024", "12.03.2024", "12/03/2024" (by `order`), a time after it ignored → ISO, else undefined */
+export function toIsoDate(v: string, order: DateOrder = "dmy"): string | undefined {
+  const s = v.trim().replace(/\s+\d{1,2}:\d{2}(:\d{2})?(\s*[AP]M)?$/i, "");
+  let m = /^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/.exec(s);
+  if (m) return isoOf(m[1]!, m[2], m[3]!);
   m = /^(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(\d{4})$/.exec(s);
-  if (m && MONTHS[m[2]!.toLowerCase()]) return `${m[3]}-${MONTHS[m[2]!.toLowerCase()]}-${m[1]!.padStart(2, "0")}`;
+  if (m) return isoOf(m[3]!, MONTHS[m[2]!.toLowerCase()], m[1]!);
   m = /^([A-Za-z]{3})[a-z]*\s+(\d{1,2}),?\s+(\d{4})$/.exec(s);
-  if (m && MONTHS[m[1]!.toLowerCase()]) return `${m[3]}-${MONTHS[m[1]!.toLowerCase()]}-${m[2]!.padStart(2, "0")}`;
-  m = /^(\d{1,2})[./](\d{1,2})[./](\d{4})$/.exec(s);
-  if (m) return `${m[3]}-${m[2]!.padStart(2, "0")}-${m[1]!.padStart(2, "0")}`;
-  return undefined;
+  if (m) return isoOf(m[3]!, MONTHS[m[1]!.toLowerCase()], m[2]!);
+  m = /^(\d{1,2})([./])(\d{1,2})\2(\d{4})$/.exec(s);
+  if (!m) return undefined;
+  // dots are the European form: nobody writes 03.25.2024
+  const monthFirst = m[2] === "/" && order === "mdy";
+  return monthFirst ? isoOf(m[4]!, m[1], m[3]!) : isoOf(m[4]!, m[3], m[1]!);
 }
 
 export interface Parsed { rows: Row[]; skipped: { line: number; why: string }[]; columns: string[]; headerLine: number }
 
-export function rowsFrom(text: string): Parsed | { error: string } {
+export function rowsFrom(text: string, order: DateOrder = "dmy"): Parsed | { error: string } {
   const table = parseCsv(text);
   const headerIdx = table.findIndex((r) => r.some((c) => HEADERS[normHeader(c)] !== undefined));
   if (headerIdx < 0) return { error: `no header row found — a column called one of: ${Object.keys(HEADERS).slice(0, 12).join(", ")}, …` };
@@ -86,7 +99,16 @@ export function rowsFrom(text: string): Parsed | { error: string } {
     }
     if (!first && !last) { skipped.push({ line: i + 1, why: "no name" }); continue; }
     const emails = get("emails").split(/[;,\s]+/).map((e) => e.trim().toLowerCase()).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
-    const last_contact = toIsoDate(get("last_contact"));
+    const written = get("last_contact");
+    const last_contact = toIsoDate(written, order);
+    if (!last_contact && /\d/.test(written)) {
+      const other = order === "dmy" ? "mdy" : "dmy";
+      // One impossible date shows the whole file is written the other way round, and the rows before it were
+      // misread without a sign. So nothing is imported: a matched card is never overwritten by a second try.
+      if (toIsoDate(written, other)) return { error: `line ${i + 1}: "${written}" is no date read ${order}. The file looks like ${other}: set \`dateOrder\` to "${other}" in out/config/cells/contacts-import.json and import again. Nothing was written` };
+      skipped.push({ line: i + 1, why: `unreadable date "${written}"` });
+      continue;
+    }
     const row: Row = {
       first_name: first,
       last_name: last,

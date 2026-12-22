@@ -8,8 +8,21 @@ which way this run goes:
   task.comms.mail_send_requested  send ONE message: {to, subject, text}
 
 Everything read is DATA. A body is copied into an envelope for task-intake to read; nothing here parses it
-for meaning. Mail from an address not in `allowedSenders` is not opened past its From header: counted,
-optionally marked seen, never emitted.
+for meaning. Mail from an address not in `allowedSenders` is not opened past its headers: counted, never
+emitted, and left unread as it was.
+
+WHAT THE SENDER LIST PROVES. The From header is text the sender typed, so the list keeps strangers and noise
+out and does not stop somebody who forges the owner's address. `config.authServer` adds a second check: the
+name the mailbox's own server signs its Authentication-Results header with (Google: mx.google.com). Then a
+mail passes only if that server wrote dmarc=pass. It is worth as much as that server's word: it says the mail
+came from the domain in From, not who was at the keyboard, and it is useless with a name the server does not
+use, because then a sender could write the header himself.
+
+ONE BAD MAIL COSTS ITSELF ONLY. A body in an unknown charset is decoded as far as it goes; a mail that cannot
+be parsed is still announced, saying so. If the connection drops half way, what was read is announced and the
+rest waits unread for the next poll. Mail is fetched with PEEK and flagged \\Seen only after that.
+Not covered: seen.json is written before the engine puts the envelopes on the wire. A machine that dies in
+that moment loses the batch from the wire; the mails are still in the mailbox.
 
 Offline: `config.fixture` names a JSON file `{"messages":[{message_id, from, from_name, subject, text, date}]}`
 and the worker reads it instead of a server; sending appends to out/outbox.jsonl. Dedupe is a `seen.json`
@@ -18,13 +31,19 @@ the same mail twice.
 """
 import email
 import email.utils
+import html
 import imaplib
 import json
 import os
+import re
 import smtplib
 import sys
 from email.header import decode_header, make_header
 from email.message import EmailMessage
+
+
+# A server that accepts the connection and never answers must fail the run, not hold the worker for ever.
+NETWORK_TIMEOUT_S = 30
 
 
 def answer(**kw):
@@ -70,43 +89,52 @@ def decode(s):
         return str(s)
 
 
+def part_text(part):
+    """One part's text. A charset nobody has heard of costs the odd characters, never the mail."""
+    payload = part.get_payload(decode=True)
+    if not payload:
+        return ""
+    try:
+        return payload.decode(part.get_content_charset() or "utf-8", errors="replace")
+    except LookupError:
+        return payload.decode("utf-8", errors="replace")
+
+
 def body_text(msg):
     """The plain-text part, or a crude strip of the HTML one. Copied, never interpreted."""
-    if msg.is_multipart():
-        for part in msg.walk():
-            if part.get_content_type() == "text/plain" and "attachment" not in str(part.get("Content-Disposition", "")):
-                return part.get_payload(decode=True).decode(part.get_content_charset() or "utf-8", errors="replace")
-        for part in msg.walk():
-            if part.get_content_type() == "text/html":
-                import re
-                html = part.get_payload(decode=True).decode(part.get_content_charset() or "utf-8", errors="replace")
-                return re.sub(r"<[^>]+>", " ", html)
-        return ""
-    payload = msg.get_payload(decode=True)
-    return payload.decode(msg.get_content_charset() or "utf-8", errors="replace") if payload else ""
+    if not msg.is_multipart():
+        return part_text(msg)
+    for part in msg.walk():
+        if part.get_content_type() == "text/plain" and "attachment" not in str(part.get("Content-Disposition", "")):
+            return part_text(part)
+    for part in msg.walk():
+        if part.get_content_type() == "text/html":
+            return re.sub(r"<[^>]+>", " ", part_text(part))
+    return ""
 
 
 def body_links(msg):
     """Every href in the HTML part, in order, unique. A notice's identity often lives only in a link
     (a marketplace's job id), and stripping tags for `text` would throw it away."""
-    import re
-    parts = msg.walk() if msg.is_multipart() else [msg]
-    out, seen = [], set()
-    for part in parts:
-        if part.get_content_type() != "text/html":
-            continue
-        html = part.get_payload(decode=True).decode(part.get_content_charset() or "utf-8", errors="replace")
-        for href in re.findall(r'href="([^"]+)"', html):
-            href = html_unescape(href)
-            if href not in seen:
-                seen.add(href)
-                out.append(href)
-    return out
+    links = []
+    for part in msg.walk():
+        if part.get_content_type() == "text/html":
+            links += [html.unescape(href) for href in re.findall(r'href="([^"]+)"', part_text(part))]
+    return list(dict.fromkeys(links))
 
 
-def html_unescape(s):
-    import html as _html
-    return _html.unescape(s)
+def vouched(head, server):
+    """Did the mailbox's own server write dmarc=pass? Only its header counts: a sender can add any other."""
+    for value in head.get_all("Authentication-Results", []):
+        name, _, results = str(value).partition(";")
+        if name.split()[:1] == [server]:
+            return re.search(r"\bdmarc\s*=\s*pass\b", results, re.IGNORECASE) is not None
+    return False
+
+
+def one_line(s):
+    """A header holds one line. A long subject arrives folded, and one with a line break cannot be sent."""
+    return " ".join(str(s).split())
 
 
 def as_message(raw_msg):
@@ -115,7 +143,7 @@ def as_message(raw_msg):
         "message_id": (raw_msg.get("Message-ID") or "").strip(),
         "from": addr.lower(),
         "from_name": name,
-        "subject": decode(raw_msg.get("Subject", "")),
+        "subject": one_line(decode(raw_msg.get("Subject", ""))),
         "text": body_text(raw_msg).strip(),
         "links": body_links(raw_msg),
         "date": raw_msg.get("Date", ""),
@@ -204,51 +232,86 @@ def poll(cfg, paths):
     if not password:
         fail("MAIL_PASSWORD is not in the environment — a person sets it once, in .env", needs_human=True)
 
+    auth_server = str(cfg.get("authServer", "")).strip()
+    to_flag, unreadable, unverified, interrupted = [], [], [], ""
     try:
-        box = imaplib.IMAP4_SSL(host, int(cfg.get("imapPort", 993)))
+        box = imaplib.IMAP4_SSL(host, int(cfg.get("imapPort", 993)), timeout=NETWORK_TIMEOUT_S)
         box.login(user, password)
         box.select(cfg.get("folder", "INBOX"))
         status, data = box.search(None, "UNSEEN")
         if status != "OK":
             fail(f"IMAP search failed: {status}")
         uids = data[0].split()
+    except (imaplib.IMAP4.error, OSError) as exc:
+        fail(f"IMAP: {exc}")
+
+    try:
         for uid in uids:
-            status, parts = box.fetch(uid, "(BODY.PEEK[HEADER.FIELDS (FROM MESSAGE-ID)])")
-            if status != "OK" or not parts or not parts[0]:
+            status, parts = box.fetch(uid, "(BODY.PEEK[HEADER.FIELDS (FROM MESSAGE-ID AUTHENTICATION-RESULTS)])")
+            if status != "OK" or not parts or not isinstance(parts[0], tuple):
                 continue
             head = email.message_from_bytes(parts[0][1])
-            _, addr = email.utils.parseaddr(decode(head.get("From", "")))
+            name, addr = email.utils.parseaddr(decode(head.get("From", "")))
+            addr = addr.lower()
             mid = (head.get("Message-ID") or f"<uid-{uid.decode()}@{host}>").strip()
             if mid in seen_set:
                 duplicates += 1
+                to_flag.append(uid)  # read before, and the flag did not stick
                 continue
-            if addr.lower() not in wanted:
+            if addr not in wanted:
                 # not ours to read: not fetched, not marked — it stays as it was for whoever the mailbox is for
                 dropped += 1
                 continue
+            if auth_server and not vouched(head, auth_server):
+                unverified.append(mid)
+                continue
             if taken >= limit:
                 break
-            status, full = box.fetch(uid, "(RFC822)")
-            if status != "OK" or not full or not full[0]:
+            status, full = box.fetch(uid, "(BODY.PEEK[])")
+            if status != "OK" or not full or not isinstance(full[0], tuple):
                 continue
-            m = as_message(email.message_from_bytes(full[0][1]))
-            m["message_id"] = m["message_id"] or mid
+            try:
+                m = as_message(email.message_from_bytes(full[0][1]))
+            except Exception as exc:  # noqa: BLE001 — whatever is wrong with this mail, the others are fine
+                unreadable.append(mid)
+                m = {"from": addr, "from_name": name, "subject": "(unreadable mail)", "text": f"[this mail could not be read: {exc}]"}
+            m["message_id"] = mid
             taken += 1
-            seen.append(m["message_id"])
-            seen_set.add(m["message_id"])
+            seen.append(mid)
+            seen_set.add(mid)
+            to_flag.append(uid)
             emit.append(envelope_for(m))
-            if cfg.get("markSeen", True):
-                box.store(uid, "+FLAGS", "\\Seen")
-        box.logout()
     except (imaplib.IMAP4.error, OSError) as exc:
-        fail(f"IMAP: {exc}")
+        if not emit:
+            fail(f"IMAP: {exc}")
+        interrupted = str(exc) or type(exc).__name__
+
+    if unverified and not emit:
+        # Said once per mail, and only when no real mail travels in this run: a run that ends in a question
+        # announces nothing. The mail itself stays unread in the mailbox.
+        save_seen(paths, seen + unverified)
+        fail(f"{len(unverified)} mail(s) carry an allowed sender's address but {auth_server} did not confirm them (no dmarc=pass): {', '.join(unverified[:5])}. Forged, or `authServer` names the wrong server; they were not read and stay in the mailbox", needs_human=True)
+
     save_seen(paths, seen)
-    answer(ok=True, output={"emit": emit, "read": taken, "dropped": dropped, "duplicates": duplicates, "source": "imap"})
+    if not interrupted:
+        try:
+            if cfg.get("markSeen", True):
+                for uid in to_flag:
+                    box.store(uid, "+FLAGS", "\\Seen")
+            box.logout()
+        except (imaplib.IMAP4.error, OSError) as exc:
+            interrupted = f"the mail was read but not flagged: {exc}"
+    answer(ok=True, output={
+        "emit": emit, "read": taken, "dropped": dropped, "duplicates": duplicates, "source": "imap",
+        **({"unreadable": unreadable} if unreadable else {}),
+        **({"unverified": unverified} if unverified else {}),
+        **({"interrupted": interrupted} if interrupted else {}),
+    })
 
 
 def send(cfg, paths, inp):
     to = str(inp.get("to", "")).strip()
-    subject = str(inp.get("subject", "")).strip() or "(no subject)"
+    subject = one_line(inp.get("subject", "")) or "(no subject)"
     text = str(inp.get("text", "")).strip()
     if not to or not text:
         fail("a mail needs somebody to send it to and something to say", needs_human=True)
@@ -267,16 +330,19 @@ def send(cfg, paths, inp):
     if not password:
         fail("MAIL_PASSWORD is not in the environment — a person sets it once, in .env", needs_human=True)
     msg = EmailMessage()
-    msg["From"], msg["To"], msg["Subject"] = user, to, subject
+    try:
+        msg["From"], msg["To"], msg["Subject"] = user, to, subject
+    except ValueError as exc:
+        fail(f"{to!r} is not an address a mail can be sent to: {exc}", needs_human=True)
     msg.set_content(text)
     try:
         port = int(cfg.get("smtpPort", 465))
         if port == 465:
-            with smtplib.SMTP_SSL(host, port, timeout=30) as s:
+            with smtplib.SMTP_SSL(host, port, timeout=NETWORK_TIMEOUT_S) as s:
                 s.login(user, password)
                 s.send_message(msg)
         else:
-            with smtplib.SMTP(host, port, timeout=30) as s:
+            with smtplib.SMTP(host, port, timeout=NETWORK_TIMEOUT_S) as s:
                 s.starttls()
                 s.login(user, password)
                 s.send_message(msg)

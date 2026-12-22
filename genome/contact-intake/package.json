@@ -1,6 +1,6 @@
 {
   "name": "@stem-cell/contact-intake",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "The картотека's one writer: a sentence from the owner becomes validated cards on disk — person, organisation, opportunity, activity — in the deployment's own vocabulary.",

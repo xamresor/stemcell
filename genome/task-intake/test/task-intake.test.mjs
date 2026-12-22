@@ -38,19 +38,19 @@ async function open(verdictText) {
     clock,
     model: saying(verdictText),
   };
-  const cell = await Cell.open({ cellRoot: CELL_ROOT, orgRoot: ORG_ROOT, instanceRoot: root, medium, registry: REGISTRY });
+  const cell = await Cell.open({ cellRoot: CELL_ROOT, orgRoot: ORG_ROOT, instanceRoot: root, medium, registry: REGISTRY, grants: ["corpus.egress"] });
   return { root, medium, cell, cleanup: () => { medium.budget.close(); rmSync(root, { recursive: true, force: true }); } };
 }
 
 const verdict = (o) => JSON.stringify({ intent: "other", key: null, summary: "", reply: "", ...o });
 
-test("the manifest carries the throttles its generative step demands, and asks for no effects", () => {
+test("the manifest carries the throttles its generative step demands, and declares the one effect it has", () => {
   const m = parseManifest(readFileSync(join(CELL_ROOT, "cell.toml"), "utf8"));
   assert.equal(m.steps.map((s) => `${s.name}:${s.executor}`).join(" → "), "classify:ai → route:code");
   assert.equal(m.queue_limit, 100);
   assert.equal(m.max_runs_per_hour, 60);
   assert.equal(m.budget.max_usd_per_run, 0.1);
-  assert.deepEqual(m.effects, [], "asking the gateway to reply is not this cell's effect — sending is the gateway's");
+  assert.deepEqual(m.effects, ["corpus.egress"], "a message goes to a model; sending the reply is the gateway's effect, not this cell's");
   assert.deepEqual(m.consumes, ["task.comms.telegram_message", "task.human.reply", "task.comms.mail_message"], "three inlets, one pipeline");
   assert.ok(m.produces.includes("task.crm.record_requested") && m.produces.includes("task.crm.query_requested"), "the картотека's two doors");
 });

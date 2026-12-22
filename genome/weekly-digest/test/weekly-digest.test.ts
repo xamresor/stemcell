@@ -9,8 +9,8 @@ import { MemoryDelivery, MemoryJournal, Ledger, fixedClock } from "@stem-cell/me
 import type { ModelCall, ModelPort, ModelResult } from "@stem-cell/medium";
 import { Cell, StaticRegistry, parseManifest } from "@stem-cell/cell";
 import type { Activity, Assignment, Candidacy, Company, Person } from "../../../contracts/crm.js";
-import { weekFacts } from "../steps/collect-step.js";
-import { inspectDigest, parseDigest } from "../steps/verify-step.js";
+import { localDay, weekFacts } from "../steps/collect-step.js";
+import { inspectDigest, strangersIn, parseDigest } from "../steps/verify-step.js";
 
 const CELL_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const ORG_ROOT = join(CELL_ROOT, "..", "..");
@@ -150,5 +150,30 @@ test("an empty week never calls the model", async () => {
   assert.equal(receipt.status, "ok", receipt.error ?? "");
   assert.equal(model.calls.length, 0);
   assert.equal(receipt.steps.find((s) => s.name === "reflect")?.status, "skipped");
+  cleanup();
+});
+
+test("today is the owner's day: after midnight in Riga it is no longer yesterday, whatever UTC says", () => {
+  const ms = Date.parse("2026-09-10T22:30:00Z");
+  assert.equal(localDay(ms, "Europe/Riga"), "2026-09-11");
+  assert.equal(localDay(ms, "Europe/London"), "2026-09-10");
+  assert.equal(localDay(ms, undefined), "2026-09-10", "no zone configured: UTC, as before");
+});
+
+test("a name in the text that the model did not list is pointed out to the owner", () => {
+  const f = weekFacts(book(), TODAY, O);
+  const strangers = (line: string) => strangersIn(`${GOOD}\n${line}`, f);
+  assert.deepEqual(strangers("Megan Moritz wants a call."), ["Megan Moritz"], "also as the first words of a line");
+  assert.deepEqual(strangers("Tell Anna about Megan Moritz."), ["Megan Moritz"]);
+  assert.deepEqual(strangers("Ask Anna Moritz."), ["Anna Moritz"]);
+  for (const honest of ["Three Things To Do: call Tom Reed.", "Send Anna Berg the deck — Write Ryan Baum.", "KPMG Partner Tom Reed waits.", "Напиши Anna Berg.", "On Monday Anna Berg expects the deck."]) assert.deepEqual(strangers(honest), [], honest);
+});
+
+test("through layer 2: a digest with an unexplained pair of capitals is sent with a warning, not thrown away", async () => {
+  const model = new ScriptedModel(JSON.stringify({ digest: `${GOOD}\nSend the deck before Christmas Eve.`, mentions: ["Anna Berg"] }));
+  const { receipt, root, cleanup } = await run(model);
+  assert.equal(receipt.status, "ok", receipt.error ?? "");
+  assert.equal(receipt.emitted.length, 2);
+  assert.match(readFileSync(join(root, "out", "cells", "weekly-digest", "digests", `${TODAY}.md`), "utf8"), /Not found in your cards.*Christmas Eve/);
   cleanup();
 });

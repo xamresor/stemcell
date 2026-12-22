@@ -29,6 +29,10 @@ export function vocabularyFrom(cfg: Record<string, unknown>): Vocabulary {
   };
 }
 
+/** The calendar day of a moment on this organism's clock (`timezone` in config/organism.json), not on UTC's. */
+export const localDay = (ms: number, timeZone: unknown): string =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: String(timeZone ?? "UTC"), year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
+
 export function resolveDataDir(cfg: Record<string, unknown>, cellRoot: string): string | undefined {
   const declared = String(cfg["dataDir"] ?? "").trim();
   if (!declared) return undefined;
@@ -59,7 +63,7 @@ export default async function briefStep(ctx: StepContext): Promise<StepResult> {
 
   const text = String(ctx.input["text"] ?? "").trim();
   const from = String(ctx.input["from"] ?? "owner");
-  const today = new Date(Date.now()).toISOString().slice(0, 10);
+  const today = localDay(Date.now(), cfg["timezone"]);
   const vocabulary = vocabularyFrom(cfg);
 
   const store = readStore(dataDir);

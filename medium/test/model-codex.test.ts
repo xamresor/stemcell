@@ -4,6 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 import { writeFileSync } from "node:fs";
 import type { spawn } from "node:child_process";
 import { CodexCliModel, codexJailArgs, parseEvents } from "../src/model-codex.js";
@@ -19,16 +20,16 @@ interface Scripted {
 function fakeSpawn(s: Scripted, seen: { args: string[][] }): typeof spawn {
   return ((cmd: string, args: string[]) => {
     seen.args.push([cmd, ...args]);
-    const child = new EventEmitter() as EventEmitter & { stdout: EventEmitter; stderr: EventEmitter; kill(): void };
-    child.stdout = new EventEmitter();
-    child.stderr = new EventEmitter();
+    const child = new EventEmitter() as EventEmitter & { stdout: PassThrough; stderr: PassThrough; kill(): void };
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
     child.kill = () => {};
     const o = args.indexOf("-o");
     setImmediate(() => {
       if (s.last !== undefined && o >= 0) writeFileSync(args[o + 1]!, s.last);
-      if (s.stdout) child.stdout.emit("data", s.stdout);
-      if (s.stderr) child.stderr.emit("data", s.stderr);
-      child.emit("close", s.code ?? 0);
+      child.stdout.on("end", () => child.emit("close", s.code ?? 0));
+      child.stderr.end(s.stderr ?? "");
+      child.stdout.end(s.stdout ?? "");
     });
     return child;
   }) as unknown as typeof spawn;

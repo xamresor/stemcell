@@ -14,7 +14,8 @@ export interface BriefListing {
 export interface BriefOut {
   text: string;
   sent: BriefListing[];
-  deferred: number;
+  /** listings over the cap: not judged, so named here for a person instead of being only counted */
+  deferred: { id: string; title: string; url: string }[];
   /** listings dropped before the model saw them, because this machine has already answered them */
   alreadyAnswered: string[];
   readAtIso: string;
@@ -46,7 +47,8 @@ export default async function briefStep(ctx: StepContext): Promise<StepResult> {
   const answered = new Set((cfg.alreadyAnswered ?? []).map((x) => x.trim()).filter(Boolean));
   const usable = fresh.filter((l) => String(l.id ?? "").trim().length > 0);
   const alreadyAnswered = usable.filter((l) => answered.has(String(l.id))).map((l) => String(l.id));
-  const take = usable.filter((l) => !answered.has(String(l.id))).slice(0, max);
+  const waiting = usable.filter((l) => !answered.has(String(l.id)));
+  const take = waiting.slice(0, max);
 
   const sent: BriefListing[] = take.map((l) => {
     // fullText is the advert's own page when a rail had to fetch it; body is what the feed gave.
@@ -78,7 +80,7 @@ export default async function briefStep(ctx: StepContext): Promise<StepResult> {
     output: {
       text: text || "(no listings)",
       sent,
-      deferred: Math.max(0, usable.length - sent.length - alreadyAnswered.length),
+      deferred: waiting.slice(max).map((l) => ({ id: String(l.id), title: String(l.title ?? "").trim(), url: String(l.url ?? "") })),
       alreadyAnswered,
       readAtIso: String(input.readAtIso ?? ""),
     } satisfies BriefOut,

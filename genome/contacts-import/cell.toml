@@ -22,7 +22,7 @@ name = "contacts-import"
 domain = "crm"
 workflow = "contacts-import"
 cell_contract_version = 1
-cell_version = "0.1.0"
+cell_version = "0.2.0"
 consumes = ["task.crm.import_requested"]
 produces = ["task.crm.imported", "task.crm.refresh_due", "task.comms.telegram_reply_requested", "task.comms.mail_send_requested"]
 

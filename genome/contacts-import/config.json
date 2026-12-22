@@ -1,10 +1,11 @@
 {
-  "_comment": "dataDir: the картотека (empty in the cartridge on purpose). importDir: where a file must sit to be read — relative to dataDir; nothing outside it is ever opened. retentionDays / defaultLegalBasis: as in contact-intake, for the cards this creates. defaultLastContact: the date written when the file has no connected/last-contact column (empty = the import day). maxRows: a file bigger than this is refused with the count, not read halfway.",
+  "_comment": "dataDir: the картотека (empty in the cartridge on purpose). importDir: where a file must sit to be read — relative to dataDir; nothing outside it is ever opened. retentionDays / defaultLegalBasis: as in contact-intake, for the cards this creates. defaultLastContact: the date written when the file has no connected/last-contact column (empty = the import day). dateOrder: how the file writes 03/04/2024 — \"dmy\" is 3 April, \"mdy\" is March 4 (an American export); dates with dots are always day first. maxRows: a file bigger than this is refused with the count, not read halfway.",
   "enabled": true,
   "dataDir": "",
   "importDir": "import",
   "retentionDays": 1095,
   "defaultLegalBasis": "legitimate_interest",
   "defaultLastContact": "",
+  "dateOrder": "dmy",
   "maxRows": 5000
 }

@@ -15,6 +15,7 @@ import { execFileSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Spool } from "../../medium/src/index.js";
+import { switchOff } from "../needs.js";
 
 // v3 has no boot.ts; this suite needs five flags and nothing more.
 const argv = process.argv.slice(2);
@@ -59,11 +60,9 @@ function smoke(pg: Playground): { pg: Playground; checks: Check[] } {
     )}\nproduces: ${pg.contract.produces.join(", ")}\n`,
   );
 
-  // This machine's say: nothing needing credentials or an external corpus runs in a playground. It is
-  // the target's own config layer doing it, which is the point — the artifact is not touched.
-  for (const off of ["telegram-gateway", "doc-search", "code-graph", "jira-spec-drafter", "day-brief", "cell-smith"]) {
-    writeFileSync(join(instance, "out", "config", "cells", `${off}.json`), JSON.stringify({ enabled: false, _why: `not part of ${pg.slug}` }, null, 2));
-  }
+  // This machine's say: nothing that needs a grant, a secret or a program of its own runs in a playground. It
+  // is the target's own config layer doing it, which is the point — the artifact is not touched.
+  switchOff(ROOT, instance);
 
   try {
     // "would every cell work here" — the same question the landing gate asks, in an instance that has
@@ -71,7 +70,7 @@ function smoke(pg: Playground): { pg: Playground; checks: Check[] } {
     execFileSync("npx", ["tsx", "scripts/stem-cell.ts", "health", "--instance", instance], { cwd: ROOT, stdio: "pipe", timeout: 180_000 });
     add("organism boots here", true, "stem-cell health");
   } catch (e) {
-    add("organism boots here", false, String((e as { stdout?: Buffer }).stdout ?? e).split("\n").slice(-2).join(" ").slice(0, 120));
+    add("organism boots here", false, (String((e as { stdout?: Buffer }).stdout ?? e).match(/❌.*\n.*✗.*/)?.[0] ?? String(e)).replace(/\s+/g, " ").slice(0, 160));
   }
   add("instance has its own state", existsSync(join(instance, "out")), instance);
 

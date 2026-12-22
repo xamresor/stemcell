@@ -16,7 +16,7 @@ name = "nurse"
 domain = "ops"
 workflow = "health-sweep"
 cell_contract_version = 1
-cell_version = "0.3.0"
+cell_version = "0.3.1"
 consumes = ["task.ops.sweep_due"]
 produces = [
   "task.ops.cell_unhealthy",

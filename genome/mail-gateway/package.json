@@ -1,6 +1,6 @@
 {
   "name": "@stem-cell/mail-gateway",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "The e-mail organ: the owner's mail in as envelopes (allowed senders only), the book's replies and digests out over SMTP; IMAP/SMTP from the Python standard library, zero LLM, fixture-driven offline.",

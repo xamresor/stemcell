@@ -23,18 +23,19 @@ name = "lead-triage"
 domain = "leads"
 workflow = "lead-triage"
 cell_contract_version = 1
-cell_version = "0.3.0"
+cell_version = "0.4.0"
 consumes = ["task.leads.collected"]
-produces = ["task.leads.judged"]
+produces = ["task.leads.judged", "task.human.decision_requested"]
 
 # THE CAP IS LOUD, NOT SILENT (2026-08-19). The first live run took 21 listings, judged 8 and put 13 on
 # the floor: `maxListingsPerRun` deferred them and nothing ever asked for them again. The first fix tried
 # to re-announce the remainder to this same cell — and layer 2 refused, correctly: a cell never feeds
 # itself its own output (routing.ts), because that is how a loop is born.
 #
-# So the cap does what a cap should: it judges what fits and then STOPS THE RUN for a person, naming what
-# was left and why. A batch that does not fit is a deployment question — raise the cap, or scan more
-# often — and a question is what a person gets, instead of a quietly shorter answer.
+# So the cap does what a cap should: it judges what fits, announces that, and asks a person about the rest,
+# naming each listing. The question travels beside the judgement (since 0.4.0): ending the run in
+# needs_human instead looked loud too, but such a run announces nothing, so the listings already judged and
+# paid for never reached the letter cell.
 
 concurrency = 1
 queue_limit = 20

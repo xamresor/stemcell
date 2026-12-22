@@ -2,13 +2,13 @@
 // at a time, exactly what the re-cut removed.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseManifest } from "@stem-cell/cell";
 import { asList, surveyCatalog } from "../steps/survey.js";
-import { inspectDraft, REQUIRED_FILES } from "../steps/verify.js";
+import { draftEnv, inspectDraft, REQUIRED_FILES } from "../steps/verify.js";
 
 const CELL_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const manifest = parseManifest(readFileSync(join(CELL_ROOT, "cell.toml"), "utf8"));
@@ -18,7 +18,7 @@ const cell = (name: string, consumes: string[], produces: string[]) =>
 
 test("the manifest is what it claims: three steps, the generative one in the middle, quotas present", () => {
   assert.equal(manifest.steps.map((s) => `${s.name}:${s.executor}`).join(" → "), "survey:code → draft:ai → verify:code");
-  assert.deepEqual(manifest.effects, ["territory.write"], "it writes cells into the source tree, and nothing else");
+  assert.deepEqual(manifest.effects, ["territory.write", "corpus.egress"], "it writes cells into the source tree, and the model that drafts them reads it");
   assert.ok(manifest.queue_limit && manifest.max_runs_per_hour, "invariant 9");
   assert.equal(manifest.budget!.max_usd_per_run, 5);
   // shipped OFF: a forge that runs unasked on somebody else's machine is what R7 exists to prevent
@@ -93,9 +93,32 @@ test("a draft with no tests is not a cell, and neither is one missing its manife
 
   const bare = mkdtempSync(join(tmpdir(), "forged-"));
   assert.match(inspectDraft(bare).problems.join(" "), /missing cell\.toml/);
-  // and the v2 list is NOT the v3 list: nothing here demands run.ts, cell.ts or a tsconfig
+  // and the v2 list is NOT the v3 list: nothing here demands run.ts or cell.ts
   assert.deepEqual(REQUIRED_FILES, ["cell.toml", "config.json", "package.json", "tsconfig.json"]);
 
   rmSync(dir, { recursive: true, force: true });
   rmSync(bare, { recursive: true, force: true });
+});
+
+test("the forge asks for nothing its own prompt forgot to name", () => {
+  // The prompt listed neither tsconfig.json nor the typecheck script, so a draft that followed it to the
+  // letter was always refused.
+  const p = manifest.steps[1]!.prompt!;
+  for (const f of REQUIRED_FILES) assert.match(p, new RegExp(`^  ${f.replace(".", "\\.")} `, "m"), `the prompt must ask for ${f}`);
+  assert.match(p, /"typecheck": "tsc --noEmit"/);
+  const tsconfig = /\{"compilerOptions"[\s\S]*?\]\}/.exec(p)![0];
+  assert.equal((JSON.parse(tsconfig) as { extends?: string }).extends, undefined, "a cell of this machine has no ../../tsconfig.base.json above it");
+});
+
+test("every worker this repository ships would pass the forge's own inspection — the example it recommends included", () => {
+  const genome = dirname(CELL_ROOT);
+  const refused = readdirSync(genome, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .flatMap((d) => inspectDraft(join(genome, d.name)).problems.map((p) => `${d.name}: ${p}`));
+  assert.deepEqual(refused, []);
+});
+
+test("a draft's tests run without the machine's secrets", () => {
+  const env = draftEnv({ PATH: "/usr/bin", HOME: "/home/x", TELEGRAM_BOT_TOKEN: "t", MAIL_PASSWORD: "p", NODE_TEST_CONTEXT: "child", NODE_OPTIONS: "--import x" });
+  assert.deepEqual(env, { PATH: "/usr/bin", HOME: "/home/x" });
 });

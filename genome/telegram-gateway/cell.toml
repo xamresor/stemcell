@@ -8,6 +8,9 @@
 # two would mean two cells sharing a token and a rate limit, which is two cells that must agree about a
 # third thing.
 #
+# WHOSE MESSAGES IT READS. Only chats in `allowedChats`; a bot is public, and a message from here is taken
+# for the owner's word downstream. Empty list = nobody, and a person is told once per batch.
+#
 # The `cycle` is gone: a gateway is triggered rather than self-driving (LAYERS §2). A tick is an ordinary
 # envelope, so "poll now" is something the pulse says, not something this cell decides on its own.
 
@@ -15,7 +18,7 @@ name = "telegram-gateway"
 domain = "comms"
 workflow = "telegram-bridge"
 cell_contract_version = 1
-cell_version = "0.3.0"
+cell_version = "0.4.0"
 consumes = ["task.comms.poll_due", "task.comms.telegram_reply_requested"]
 produces = ["task.comms.telegram_message"]
 

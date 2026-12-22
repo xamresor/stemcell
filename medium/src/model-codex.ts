@@ -32,6 +32,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ModelCall, ModelPort, ModelResult } from "./ports.js";
+import { collect } from "./process.js";
 
 export interface CodexJail {
   /** the real path of the codex binary */
@@ -150,25 +151,10 @@ export class CodexCliModel implements ModelPort {
     const spawnFn = this.o.spawnFn ?? spawn;
 
     try {
-      const { stdout, stderr, code } = await new Promise<{ stdout: string; stderr: string; code: number | null }>((resolve, reject) => {
-        const child = spawnFn(run, runArgs, { ...(jail === "off" && c.cwd ? { cwd: c.cwd } : {}), stdio: ["ignore", "pipe", "pipe"] });
-        let out = "";
-        let err = "";
-        const timer = setTimeout(() => {
-          child.kill("SIGKILL");
-          reject(new Error(`model call timed out after ${timeoutMs} ms`));
-        }, timeoutMs);
-        child.stdout?.on("data", (d) => (out += String(d)));
-        child.stderr?.on("data", (d) => (err += String(d)));
-        child.on("error", (e) => {
-          clearTimeout(timer);
-          reject(new Error(`${cmd} could not be started: ${e.message}`));
-        });
-        child.on("close", (cd) => {
-          clearTimeout(timer);
-          resolve({ stdout: out, stderr: err, code: cd });
-        });
-      });
+      const { stdout, stderr, code } = await collect(
+        spawnFn(run, runArgs, { ...(jail === "off" && c.cwd ? { cwd: c.cwd } : {}), stdio: ["ignore", "pipe", "pipe"] }),
+        { timeoutMs, label: `model call to ${cmd}` },
+      );
 
       const events = parseEvents(stdout);
       if (events.length === 0) {

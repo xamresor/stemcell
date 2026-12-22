@@ -25,7 +25,7 @@ export class Spool implements DeliveryPort {
   private readonly db: SqlDatabase;
   private readonly baseRetryMs: number;
   private readonly maxAttempts: number;
-  private readonly leaseMs: number;
+  readonly leaseMs: number;
   private readonly clock: ClockPort;
   private readonly watermark: ClockWatermark;
 
@@ -73,7 +73,7 @@ export class Spool implements DeliveryPort {
    * the reclaim counts as an attempt, so a poison message that keeps killing workers goes dead and
    * surfaces on the dead counter instead of looping forever.
    */
-  claimNext(cell: string): Claimed | undefined {
+  claimNext(cell: string, idemKey?: string): Claimed | undefined {
     const now = this.clock.now();
     this.db.exec("BEGIN IMMEDIATE");
     try {
@@ -84,12 +84,12 @@ export class Spool implements DeliveryPort {
         const row = this.db
           .prepare(
             `SELECT seq, to_cell, body, attempts, status FROM messages
-             WHERE to_cell = ? AND (
+             WHERE to_cell = ? AND (? IS NULL OR idem_key = ?) AND (
                (status = 'pending' AND next_retry_at <= ?)
                OR (status = 'processing' AND lease_until <= ?)
              ) ORDER BY seq LIMIT 1`,
           )
-          .get(cell, now, now) as { seq: number; to_cell: string; body: string; attempts: number; status: string } | undefined;
+          .get(cell, idemKey ?? null, idemKey ?? null, now, now) as { seq: number; to_cell: string; body: string; attempts: number; status: string } | undefined;
         if (!row) {
           this.db.exec("COMMIT");
           return undefined;
@@ -144,6 +144,20 @@ export class Spool implements DeliveryPort {
       .prepare(`UPDATE messages SET status = 'pending', attempts = ?, next_retry_at = ? WHERE seq = ?`)
       .run(next, this.clock.now() + delay, seq);
     return "retry";
+  }
+
+  renew(seq: number, attempts: number): boolean {
+    const res = this.db
+      .prepare(`UPDATE messages SET lease_until = ? WHERE seq = ? AND attempts = ? AND status = 'processing'`)
+      .run(this.clock.now() + this.leaseMs, seq, attempts);
+    return Number(res.changes) > 0;
+  }
+
+  defer(seq: number, attempts: number, delayMs: number): boolean {
+    const res = this.db
+      .prepare(`UPDATE messages SET status = 'pending', next_retry_at = ? WHERE seq = ? AND attempts = ? AND status = 'processing'`)
+      .run(this.clock.now() + delayMs, seq, attempts);
+    return Number(res.changes) > 0;
   }
 
   depth(cell: string): number {

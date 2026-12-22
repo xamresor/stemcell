@@ -53,7 +53,6 @@ export {
   CONSOLE_PORT_ENV,
   DEFAULT_CONSOLE_PORT,
   MAX_BODY_BYTES,
-  VIEW_DEBOUNCE_MS,
   consolePort,
   matchRoute,
   mountCell,
@@ -69,6 +68,7 @@ export {
   type ServeOptions,
   type Serving,
 } from "./serve.js";
+export { VIEW_DEBOUNCE_MS } from "./mount.js";
 export {
   CELL_CONFIG,
   LOCAL_CELL_CONFIG,

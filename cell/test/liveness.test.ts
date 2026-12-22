@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Liveness, MISSED_BEATS, judgeCopies, pidAlive, readHeartbeats, type Heartbeat } from "../src/liveness.js";
+import { BUSY_LIMIT_MS, Liveness, MISSED_BEATS, judgeCopies, pidAlive, readHeartbeats, type Heartbeat } from "../src/liveness.js";
 
 const fresh = (): { root: string; cleanup(): void } => {
   const root = mkdtempSync(join(tmpdir(), "sc3-live-"));
@@ -114,5 +114,22 @@ test("no heartbeat directory is an answer, not a crash", () => {
   const { root, cleanup } = fresh();
   assert.deepEqual(readHeartbeats(root), []);
   assert.equal(existsSync(join(root, "out", "heartbeat")), false);
+  cleanup();
+});
+
+test("a copy in the middle of a long model call is busy, not hung — until the limit", () => {
+  const { root, cleanup } = fresh();
+  let t = 1_000_000;
+  const l = new Liveness(root, "worker:1", "cell", 15_000, () => t);
+  const state = () => judgeCopies(readHeartbeats(root), t, () => true)[0]!.state;
+  l.busy();
+  t += 180_000;
+  assert.equal(state(), "alive", "three minutes is one model call");
+  t += BUSY_LIMIT_MS;
+  assert.equal(state(), "silent", "but not for ever");
+  l.beat(0);
+  t += 60_000;
+  assert.equal(state(), "silent", "and once the message is done the ordinary promise is back");
+  l.stop();
   cleanup();
 });

@@ -37,6 +37,8 @@ export interface Heartbeat {
   everyMs: number;
   /** work settled since it started — a copy that is alive and has moved nothing is a different problem */
   handled?: number;
+  /** it has taken a message and is running it: the loop is not turning, and that is what it should look like */
+  busy?: boolean;
 }
 
 export const heartbeatDir = (instanceRoot: string): string => join(instanceRoot, "out", "heartbeat");
@@ -56,6 +58,7 @@ export class Liveness {
   private readonly startedAt: string;
   private handled = 0;
   private lastWrite = 0;
+  private isBusy = false;
 
   constructor(
     private readonly instanceRoot: string,
@@ -75,10 +78,19 @@ export class Liveness {
     this.handled += done;
     // Writing on every pass of an idle loop is a write every two seconds forever; a beat is only news
     // once per interval. Work is always news, so it writes immediately.
-    if (done > 0 || this.now() - this.lastWrite >= this.everyMs) this.write();
+    if (done > 0 || this.isBusy || this.now() - this.lastWrite >= this.everyMs) this.write();
   }
 
-  private write(): void {
+  /**
+   * Call when a message has been taken. One model call can last three minutes, and without this the copy
+   * doing it looked hung after forty-five seconds: `supervise` reported it to a person once a minute.
+   */
+  busy(): void {
+    this.write(true);
+  }
+
+  private write(busy = false): void {
+    this.isBusy = busy;
     const beat: Heartbeat = {
       id: this.id,
       pid: process.pid,
@@ -87,6 +99,7 @@ export class Liveness {
       role: this.role,
       everyMs: this.everyMs,
       handled: this.handled,
+      ...(busy ? { busy } : {}),
     };
     try {
       writeFileSync(this.path, JSON.stringify(beat));
@@ -141,6 +154,9 @@ export interface CopyStatus {
 /** How many missed beats before a copy is called silent. Two is a beat lost to a slow disk; three is a fact. */
 export const MISSED_BEATS = 3;
 
+/** How long one message may take before the copy running it is called silent too. The lease stops there as well. */
+export const BUSY_LIMIT_MS = 30 * 60_000;
+
 /**
  * Judge every heartbeat this instance has left behind.
  *
@@ -153,7 +169,7 @@ export const MISSED_BEATS = 3;
 export function judgeCopies(beats: Heartbeat[], nowMs: number, alive: (pid: number) => boolean = pidAlive): CopyStatus[] {
   return beats.map((b) => {
     const ageMs = nowMs - Date.parse(b.beatAt);
-    const late = ageMs > b.everyMs * MISSED_BEATS;
+    const late = ageMs > (b.busy ? BUSY_LIMIT_MS : b.everyMs * MISSED_BEATS);
     const running = alive(b.pid);
     const unit = b.role === "cell" ? `stem-cell-cell@${b.id}` : b.role === "door" ? "stem-cell-door" : b.role === "console" ? "stem-cell-console" : undefined;
     const state: Liveliness = !running ? "gone" : late ? "silent" : "alive";
@@ -161,7 +177,7 @@ export function judgeCopies(beats: Heartbeat[], nowMs: number, alive: (pid: numb
       state === "gone"
         ? `pid ${b.pid} is not running — it died and left its heartbeat behind`
         : state === "silent"
-          ? `pid ${b.pid} is alive but has not beaten for ${Math.round(ageMs / 1000)}s (promises every ${Math.round(b.everyMs / 1000)}s) — hung, not dead`
+          ? `pid ${b.pid} is alive but has not beaten for ${Math.round(ageMs / 1000)}s (${b.busy ? "it was running a message" : `promises every ${Math.round(b.everyMs / 1000)}s`}) — hung, not dead`
           : `beating, ${Math.round(ageMs / 1000)}s ago, ${b.handled ?? 0} settled since ${b.startedAt}`;
     return { id: b.id, role: b.role, pid: b.pid, ageMs, state, ...(unit ? { unit } : {}), detail };
   });

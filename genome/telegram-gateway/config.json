@@ -1,7 +1,8 @@
 {
-  "_comment": "The token is NOT here and never will be — it lives in .env (invariant 8). pollSeconds is Telegram's long-poll window; maxPerBatch bounds one run's fan-out so a flood cannot become one enormous run.",
+  "_comment": "The token is NOT here and never will be — it lives in .env (invariant 8). pollSeconds is Telegram's long-poll window; maxPerBatch bounds one run's fan-out so a flood cannot become one enormous run. allowedChats: the chat ids whose messages become instructions — the owner's own (a private chat's id is the person's id, a group's is negative). Empty means nobody: the first message then asks a person and names the chat id to put here. It filters what comes IN; replies go where the envelope says.",
   "enabled": false,
   "_why_disabled": "no bot token on this machine; the target switches it on in out/config/cells/telegram-gateway.json",
   "pollSeconds": 25,
-  "maxPerBatch": 20
+  "maxPerBatch": 20,
+  "allowedChats": []
 }

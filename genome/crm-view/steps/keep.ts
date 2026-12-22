@@ -10,10 +10,11 @@
 //
 // A page that has never been sent anything says so. An empty table would read as "no candidates",
 // which is a different and much worse sentence than "nothing has been gathered yet".
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { StepContext, StepResult } from "@stem-cell/cell";
 import type { CrmState } from "../../../contracts/crm.js";
+import { writeJsonAtomic } from "./json-file.js";
 
 export const keptPath = (paths: StepContext["paths"]): string => join(paths.cellOut, "kept.json");
 
@@ -37,10 +38,9 @@ export function looksLikeState(v: unknown): v is CrmState {
 export default async function keep(ctx: StepContext): Promise<StepResult> {
   const path = keptPath(ctx.paths);
   const incoming = ctx.input as unknown;
-  mkdirSync(ctx.paths.cellOut, { recursive: true });
 
   if (looksLikeState(incoming)) {
-    writeFileSync(path, JSON.stringify(incoming, null, 2));
+    writeJsonAtomic(path, incoming);
     return { output: { ...incoming, fresh: true }, evidence: [path] };
   }
 

@@ -235,26 +235,11 @@ export function readPin(instanceRoot: string): Pin | undefined {
   return pin ?? undefined;
 }
 
-/** What changed since the release was pinned. An empty list is the whole point. */
-/**
- * Has anything changed since the landing?
- *
- * Three answers, and the third one had to be added: `modified`, `missing`, and **appeared**. The pin used
- * to walk only the files it had listed, which means a file that was never in the release was invisible to
- * it — a smuggled script is caught at landing by `verifyContents`, but one written afterwards was not
- * caught by anything at all. Measured 2026-08-02: `checkPin` reported an intact pin over a tree with a new
- * file in it.
- *
- * An appearance is not automatically wrong. A cell forged on this machine is a legitimate new file, and the
- * organism is supposed to be able to grow one. The difference is provenance: a locally forged cell carries
- * the INSTANCE's signature, so `appeared` splits into "vouched for by this instance" and "nobody vouched
- * for this", and only the second is drift. That is `docs/LAYERS.md` R6 doing its actual job — a signature
- * says where something came from; it never stops the owner of the machine from putting a file there.
- */
 /** What a release calls itself, so a pin can be told whether it is even about this tree. */
 export function releaseVersion(releaseRoot: string): string | undefined {
   for (const [file, read] of [
     ["package.json", (t: string) => (JSON.parse(t) as { version?: string }).version],
+    // releases before 3.28.0 carried their version in this file too
     ["VERSION", (t: string) => t.trim()],
   ] as const) {
     try {
@@ -278,6 +263,20 @@ export function releaseVersion(releaseRoot: string): string | undefined {
  *
  * So: when the tree being checked is a different release than the pin was written for, the answer is not
  * "drift", it is "this pin does not describe this tree".
+ *
+ * Has anything changed since the landing?
+ *
+ * Three answers, and the third one had to be added: `modified`, `missing`, and **appeared**. The pin used
+ * to walk only the files it had listed, which means a file that was never in the release was invisible to
+ * it — a smuggled script is caught at landing by `verifyContents`, but one written afterwards was not
+ * caught by anything at all. Measured 2026-08-02: `checkPin` reported an intact pin over a tree with a new
+ * file in it.
+ *
+ * An appearance is not automatically wrong. A cell forged on this machine is a legitimate new file, and the
+ * organism is supposed to be able to grow one. The difference is provenance: a locally forged cell carries
+ * the INSTANCE's signature, so `appeared` splits into "vouched for by this instance" and "nobody vouched
+ * for this", and only the second is drift. That is `docs/LAYERS.md` R6 doing its actual job — a signature
+ * says where something came from; it never stops the owner of the machine from putting a file there.
  */
 export function checkPin(instanceRoot: string, releaseRoot: string, opts: { walk?: (root: string) => string[]; localKeyId?: string } = {}): { pinned: boolean; version?: string; forVersion?: string; otherRelease?: boolean; drift: Drift[]; appeared: Appearance[] } {
   const pin = readPin(instanceRoot);

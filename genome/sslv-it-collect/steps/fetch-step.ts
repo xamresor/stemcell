@@ -20,6 +20,9 @@ export interface FetchOut {
   readAtIso: string;
 }
 
+/** A server that accepts the connection and never answers must cost one named gap, not the whole scan. */
+export const REQUEST_TIMEOUT_MS = 20_000;
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export default async function fetchStep(ctx: StepContext): Promise<StepResult> {
@@ -43,7 +46,7 @@ export default async function fetchStep(ctx: StepContext): Promise<StepResult> {
 
   for (const [i, feed] of feeds.entries()) {
     const t0 = Date.now();
-    let xml = "";
+    let xml: string;
     try {
       if (fixtureDir) {
         const path = join(fixtureDir, `${feed}.xml`);
@@ -53,6 +56,7 @@ export default async function fetchStep(ctx: StepContext): Promise<StepResult> {
         if (i > 0 && gap > 0) await sleep(gap); // one request at a time, with a gap: we are a guest here
         const res = await fetch(`${base}/${feed}/rss/`, {
           headers: { "user-agent": "stem-cell/leads (+contact: the machine owner)", accept: "application/rss+xml, text/xml" },
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         xml = await res.text();

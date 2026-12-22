@@ -3,9 +3,9 @@
 // Same order as the ss.lv rail, for the same reason: dedupe before reading pages (or every scan re-reads
 // every job), commit after (or a failed page loses a job already marked as announced). A closed job
 // (badge other than `Approved`) is not new work, whatever the seen-store says.
-import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { StepContext, StepResult } from "@stem-cell/cell";
+import { readJson } from "./json-file.js";
 import type { Card } from "./listing.js";
 import type { CollectConfig, FetchOut } from "./fetch-step.js";
 
@@ -26,7 +26,7 @@ export function seenFileOf(ctx: StepContext): string {
 }
 
 export function readSeen(file: string): string[] {
-  return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as string[]) : [];
+  return readJson<string[]>(file, []);
 }
 
 export default async function pickStep(ctx: StepContext): Promise<StepResult> {

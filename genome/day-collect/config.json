@@ -1,5 +1,5 @@
 {
-  "_comment": "Off until Google OAuth is completed once. A cartridge this instance ships but does not run — and note that `enabled` is a shipped DEFAULT: the target's out/config/cells/day-collect.json has the last word, which is what lets one signed package land on machines that disagree.",
+  "_comment": "Off until Google OAuth is completed once. A cartridge this instance ships but does not run — and note that `enabled` is a shipped DEFAULT: the target's out/config/cells/day-collect.json has the last word, which is what lets one signed package land on machines that disagree. The day collected is a day on the organism's clock (`timezone` in config/organism.json). credentialsDir may start with ~.",
   "enabled": false,
   "credentialsDir": "~/.config/stem-cell/google/credentials",
   "clientSecretPath": "~/.config/stem-cell/google/client_secret.json",

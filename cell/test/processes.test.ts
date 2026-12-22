@@ -193,3 +193,23 @@ test("with a console password every page asks for it — a browser's Basic dialo
     f.cleanup();
   }
 });
+
+test("closing a page hangs up inside the cell too", async () => {
+  const f = fixture();
+  const dir = f.write("worker", `${WORKER}\n[serve]\nsse = true\nroutes = [{ path = "/", kind = "artifact", file = "x.html" }]\n`, { "steps/do.mjs": "export default async () => ({ output: {} });\n" });
+  const cell = await Cell.open({ cellRoot: dir, orgRoot: f.root, instanceRoot: f.root, medium: f.medium });
+  const quiet = { log: () => {} };
+  const socket = await serveCellSocket(cell, { journal: f.medium.journal, clock: f.medium.clock, snapshot: false, socketPath: socketPathFor(f.root, "worker"), ...quiet });
+  const door = await serveDoor({ instanceRoot: f.root, cells: [{ name: "worker" }], port: 0, ...quiet });
+  const listening = socket.mounts[0]!.clients;
+
+  const page = new AbortController();
+  await fetch(`http://127.0.0.1:${door.port}/cell/worker/events`, { signal: page.signal });
+  assert.equal(listening.size, 1);
+  page.abort();
+  for (let i = 0; i < 100 && listening.size; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(listening.size, 0);
+  await door.close();
+  await socket.close();
+  f.cleanup();
+});

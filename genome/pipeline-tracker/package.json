@@ -1,6 +1,6 @@
 {
   "name": "@stem-cell/pipeline-tracker",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Who went quiet, what was promised and not done, what is overdue — from the cards, by date arithmetic, zero LLM; once a day and on request.",

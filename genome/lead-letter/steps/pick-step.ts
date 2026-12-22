@@ -11,7 +11,8 @@ export interface PickOut {
   /** the deployment's own house rules for a letter — its voice, what it never mentions, how it prices */
   styleText: string;
   sent: PickedListing[];
-  deferred: number;
+  /** kept listings over the cap: they get no letter, so they are named for a person */
+  deferred: { id: string; title: string; url: string }[];
   /** every word a letter is allowed to claim about the applicant, lowercased */
   vocabulary: string[];
 }
@@ -72,7 +73,7 @@ export default async function pickStep(ctx: StepContext): Promise<StepResult> {
       factsText,
       styleText,
       sent,
-      deferred: Math.max(0, keep.length - sent.length),
+      deferred: keep.slice(max).map((k) => ({ id: String(k.id), title: String(k.title ?? "").trim(), url: String(k.url ?? "") })),
       vocabulary: [...stack, ...facts].join(" ").toLowerCase().split(/[^a-zа-яēūīāšģķļņžčō0-9+#.]+/i).filter((w) => w.length > 1),
     } satisfies PickOut,
   };

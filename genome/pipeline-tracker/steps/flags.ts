@@ -76,15 +76,18 @@ export function flags(s: Store, todayIso: string, t: Thresholds): Flags {
   return { overdue, stalled, quiet, upcoming, counts: { overdue: overdue.length, stalled: stalled.length, quiet: quiet.length, upcoming: upcoming.length, people: s.people.length, open } };
 }
 
+/** A note can be pages long; the message needs enough of it to know which promise this is. The card has the rest. */
+const clip = (s: string, max = 160): string => { const one = s.replace(/\s+/g, " ").trim(); return one.length <= max ? one : `${one.slice(0, max - 1).trimEnd()}…`; };
+
 /** One message a person can act on from a phone. `max` per list; the rest is counted, never dropped silently. */
 export function render(f: Flags, max: number, todayIso: string): string {
   const line = (i: Item): string => {
     switch (i.kind) {
-      case "followup": return `• ${i.who} — "${i.what}" was due ${i.date} (${i.days}d ago)`;
-      case "next_action": return `• ${i.who} — ${i.what}, next action was ${i.date} (${i.days}d ago)`;
-      case "stalled": return `• ${i.who} — ${i.what}, nothing since ${i.date} (${i.days}d)`;
-      case "quiet": return `• ${i.who} — ${i.what}, last contact ${i.date} (${i.days}d)`;
-      case "upcoming": return `• ${i.days === 0 ? "today" : `in ${i.days}d`} · ${i.who} — ${i.what}${i.date ? ` (${i.date})` : ""}`;
+      case "followup": return `• ${i.who} — "${clip(i.what)}" was due ${i.date} (${i.days}d ago)`;
+      case "next_action": return `• ${i.who} — ${clip(i.what)}, next action was ${i.date} (${i.days}d ago)`;
+      case "stalled": return `• ${i.who} — ${clip(i.what)}, nothing since ${i.date} (${i.days}d)`;
+      case "quiet": return `• ${i.who} — ${clip(i.what)}, last contact ${i.date} (${i.days}d)`;
+      case "upcoming": return `• ${i.days === 0 ? "today" : `in ${i.days}d`} · ${i.who} — ${clip(i.what)}${i.date ? ` (${i.date})` : ""}`;
     }
   };
   const block = (title: string, items: Item[]): string[] => {

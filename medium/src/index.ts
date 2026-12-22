@@ -35,5 +35,6 @@ export {
   type Migration,
   type MigrateResult,
 } from "./migrate.js";
+export { collect, type Collected, type CollectOptions } from "./process.js";
 export { CliModel, type CliModelOptions } from "./model-cli.js";
 export { CodexCliModel, type CodexModelOptions, type CodexTokens } from "./model-codex.js";

@@ -22,7 +22,9 @@ export default async function parseStep(ctx: StepContext): Promise<StepResult> {
   if (rel.startsWith("..") || isAbsolute(rel)) return { output: null, needsHuman: `refused: ${asked} is outside the import folder (${importDir})` };
   if (!existsSync(file)) return { output: null, needsHuman: `no such file in the import folder: ${rel}` };
 
-  const parsed = rowsFrom(readFileSync(file, "utf8"));
+  const order = cfg["dateOrder"] ?? "dmy";
+  if (order !== "dmy" && order !== "mdy") return { output: null, needsHuman: `dateOrder is "${String(order)}" — it must be "dmy" or "mdy"` };
+  const parsed = rowsFrom(readFileSync(file, "utf8"), order);
   if ("error" in parsed) return { output: null, needsHuman: `${rel}: ${parsed.error}` };
   const max = Number(cfg["maxRows"] ?? 5000);
   if (parsed.rows.length > max) return { output: null, needsHuman: `${rel} has ${parsed.rows.length} rows and this deployment's maxRows is ${max} — split the file or raise the cap; nothing was imported` };

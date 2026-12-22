@@ -2,7 +2,11 @@
 // the shape the signals arrive in now — declared observations rather than files the cell opened itself.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { danglingConsumes, emissionsFor, sweepOnce, VERDICT_TYPES, type NurseSettings, type NurseState } from "../steps/sweep.js";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { StepContext } from "@stem-cell/cell";
+import runSweep, { danglingConsumes, emissionsFor, sweepOnce, VERDICT_TYPES, type NurseSettings, type NurseState } from "../steps/sweep.js";
 
 const SETTINGS: NurseSettings = { stallAfterMs: 10 * 60_000, complexityMax: 3, codifiabilityMin: 0.8 };
 const NOW = Date.parse("2026-08-02T12:00:00.000Z");
@@ -132,8 +136,8 @@ test("she never diagnoses herself, and says nothing about a healthy organism", (
 //
 // The rule, in Romans's words: a cell's job is to produce its artifacts and announce its event, and
 // nothing beyond that is its concern. So a cell nobody feeds is not broken — it is idle, and idle needs no
-// person's signature. The fact stays computable (`danglingConsumes`, printed by `npm run graph` and
-// carried in the organism view); what stopped is the verdict, the deadline and the question.
+// person's signature. The fact stays visible (`npm run graph`, and `waitsForNobody` in this cell's run
+// record); what stopped is the verdict, the deadline and the question.
 //
 // Both directions now read the same way: announcing a type nobody consumes was settled as normal on
 // 2026-08-02, and waiting for a type nobody announces joined it today.
@@ -167,4 +171,22 @@ test("a type nobody LISTENS to is deliberately not reported", () => {
   const talker = cell({ name: "talker", consumes: [], produces: ["task.nobody.wants_this"] });
   assert.deepEqual(danglingConsumes([talker]), []);
   assert.deepEqual(kinds(sweepOnce(fresh, [talker], [], SETTINGS, NOW).rows), []);
+});
+
+test("the sweep records who waits for nobody, and counts the schedule and her own verdicts as somebody", async () => {
+  const root = mkdtempSync(join(tmpdir(), "sc3-nurse-"));
+  const look = {
+    cells: [
+      cell({ name: "waiter", consumes: ["task.nobody.sends_this"], produces: [] }),
+      cell({ name: "timed", consumes: ["task.brief.due"], produces: [] }),
+      cell({ name: "inbox", consumes: [VERDICT_TYPES.diagnostic], produces: [] }),
+      cell({ name: "nurse", consumes: ["task.ops.sweep_due"], produces: [VERDICT_TYPES.diagnostic] }),
+    ],
+    scheduled: ["task.brief.due", "task.ops.sweep_due"],
+  };
+  const res = await runSweep({ cell: "nurse", config: {}, state: { look }, paths: { cellOut: root } } as unknown as StepContext);
+  const out = res.output as { waitsForNobody: unknown; emit: unknown[] };
+  assert.deepEqual(out.waitsForNobody, [{ cell: "waiter", type: "task.nobody.sends_this" }]);
+  assert.deepEqual(out.emit, [], "on the record, and still nothing for a person to sign");
+  rmSync(root, { recursive: true, force: true });
 });

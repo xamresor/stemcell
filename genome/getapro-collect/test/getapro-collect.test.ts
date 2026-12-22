@@ -50,9 +50,9 @@ test("the real listing parses: ten cards, the id and the link out of base64, the
   assert.equal(new Set(cards.map((c) => c.id)).size, cards.length);
 });
 
-test("a long page without cards is a broken layout, not an empty category", () => {
+test("a page without cards is a broken layout or a stub, long or short — never an empty category", () => {
   assert.throws(() => parseListing(IT, "<html>" + "x".repeat(6000) + "</html>"), ListingUnreadable);
-  assert.deepEqual(parseListing(IT, "<html><body>nothing</body></html>"), []);
+  assert.throws(() => parseListing(IT, "<html><body>Too many requests</body></html>"), ListingUnreadable);
 });
 
 test("the real job pages give the full text, the service, the start date and the city", () => {

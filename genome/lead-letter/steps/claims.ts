@@ -33,17 +33,48 @@ export const TECH_LEXICON = [
   "oracle certified", "cka", "ckad", "gcp certified", "prince2", "six sigma", "toefl", "ielts",
 ] as const;
 
+/**
+ * Lexicon entries that are also ordinary words. "I can start in spring" and "a safe migration" are honest
+ * sentences, so these count only when written as a name — and not where a sentence begins, because there
+ * every word is capitalised. "Spring Boot" as the first words of a sentence slips through; that is the
+ * trade this file already makes, a missed invention over a refused honest letter.
+ */
+const ALSO_A_WORD: Record<string, string> = {
+  safe: "SAFe", ...Object.fromEntries(
+    ["airflow", "backbone", "chef", "dynamics", "ember", "flask", "helm", "ionic", "looker", "perl", "pulsar", "puppet", "rails",
+      "react", "ruby", "rust", "scala", "snowflake", "spark", "spring", "swift", "travis", "unity", "unreal", "vertex"]
+      .map((w) => [w, w[0]!.toUpperCase() + w.slice(1)]),
+  ),
+};
+
 export interface ClaimCheck { unauthorised: string[]; checked: number }
 
+/** The words of a text as a person means them: without the full stop after "Laravel." and with both halves of "Laravel-darbs". */
+function wordsOf(text: string): string[] {
+  return text.toLowerCase().split(/[^\p{L}\p{N}+#._-]+/u).flatMap((raw) => {
+    const word = raw.replace(/[._-]+$/, "").replace(/^[_-]+/, "");
+    return [word, ...word.split(/[_-]/), word.replace(/\.js$/, "")];
+  }).filter((w) => w.length > 1);
+}
+
 function allowedVocabulary(vocabulary: string[], listingText: string, listingTitle: string): Set<string> {
-  const allowed = new Set<string>(vocabulary.map((v) => v.toLowerCase()));
-  for (const w of `${listingText} ${listingTitle}`.toLowerCase().split(/[^\p{L}\p{N}+#._-]+/u)) {
-    if (w.length > 1) allowed.add(w);
-  }
-  // multi-word phrases from the listing, so "power bi" in an advert authorises discussing it
-  const flat = `${listingText} ${listingTitle}`.toLowerCase();
-  for (const t of TECH_LEXICON) if (t.includes(" ") && flat.includes(t)) allowed.add(t);
+  const texts = [vocabulary.join(" "), listingText, listingTitle];
+  const allowed = new Set(texts.flatMap(wordsOf));
+  // phrases too, so "power bi" in an advert or in his own facts authorises discussing it
+  for (const t of TECH_LEXICON) if (t.includes(" ") && texts.some((x) => x.toLowerCase().includes(t))) allowed.add(t);
   return allowed;
+}
+
+/** The term as it stands in the letter, or undefined. Whole words only, in any alphabet. */
+function mention(term: string, letter: string): string | undefined {
+  const name = ALSO_A_WORD[term];
+  const source = (name ?? term).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(`(?<![\\p{L}\\p{N}_])${source}(?![\\p{L}\\p{N}_])`, name ? "gu" : "giu");
+  for (const m of letter.matchAll(pattern)) {
+    const opensSentence = /(?:^|[.!?:\n•])[\s"«“„(–—-]*$/.test(letter.slice(0, m.index));
+    if (!name || term === "safe" || !opensSentence) return m[0];
+  }
+  return undefined;
 }
 
 export function checkClaims(letter: string, vocabulary: string[], listingText: string, listingTitle: string): ClaimCheck {
@@ -51,14 +82,11 @@ export function checkClaims(letter: string, vocabulary: string[], listingText: s
   const found = new Set<string>();
   let checked = 0;
   for (const term of TECH_LEXICON) {
-    const pattern = term.includes(" ") || /[.#+]/.test(term)
-      ? term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-      : `\\b${term}\\b`;
     // matched against the letter as WRITTEN, so the report names what a person would search for
-    const hit = new RegExp(pattern, "iu").exec(letter);
+    const hit = mention(term, letter);
     if (!hit) continue;
     checked++;
-    if (!allowed.has(term)) found.add(hit[0]);
+    if (!allowed.has(term)) found.add(hit);
   }
   return { unauthorised: [...found], checked };
 }
@@ -66,7 +94,7 @@ export function checkClaims(letter: string, vocabulary: string[], listingText: s
 /** «12 gadus», «15 years», «20 лет» — a letter may not grow the applicant's career. */
 export function checkYears(letter: string, maxYears: number): string[] {
   const problems: string[] = [];
-  for (const m of letter.matchAll(/(\d{1,2})\s*(?:\+\s*)?(?:years?|gadus?|gadi|лет|года?)\b/giu)) {
+  for (const m of letter.matchAll(/(\d{1,2})\s*(?:\+\s*)?(?:years?|gadus?|gadi|лет|года?)(?!\p{L})/giu)) {
     const n = Number(m[1]);
     if (Number.isFinite(n) && n > maxYears) problems.push(`claims ${n} years of experience; the facts say at most ${maxYears}`);
   }
@@ -124,7 +152,8 @@ export function extractObjects(answer: string): { objects: Record<string, unknow
       else if (ch === '"') inString = false;
       continue;
     }
-    if (ch === '"') { inString = true; continue; }
+    // a quote in the prose around the objects opens nothing: `Here is the "letter: {…}` must still parse
+    if (ch === '"') { inString = depth > 0; continue; }
     if (ch === "{") { if (depth === 0) start = i; depth++; continue; }
     if (ch === "}") {
       depth--;
@@ -142,5 +171,6 @@ export function extractObjects(answer: string): { objects: Record<string, unknow
       continue;
     }
   }
+  if (depth > 0) problems.push(`an object cut off before its end (the answer was truncated): ${text.slice(start, start + 60)}`);
   return { objects, problems };
 }

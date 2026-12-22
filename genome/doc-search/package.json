@@ -5,7 +5,8 @@
   "type": "module",
   "description": "The librarian: a search console over the knowledge-index qmd collection. Zero LLM — the index does the retrieval.",
   "scripts": {
-    "test": "tsx --test test/*.test.ts"
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@stem-cell/cell": "*"

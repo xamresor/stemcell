@@ -60,11 +60,12 @@ const decisionCard = (d, nowMs) => {
 </div>`;
 };
 
-export function renderInbox(view, nowMs, decisions = []) {
+export function renderInbox(view, nowMs, decisions = [], lost = "") {
   const open = view?.open ?? [];
   const waitingOn = hanging(decisions);
   const overdue = waitingOn.filter((d) => d.state === "overdue").length;
   const body = `<h1>🖐 human-inbox <span class="muted">${open.length} застряло · ${waitingOn.length} решений${overdue ? ` (${overdue} просрочено)` : ""}</span></h1>
+${lost ? `<div class="card decision late"><b>${esc(lost)}</b></div>` : ""}
 ${waitingOn.length ? `<h2>решения — у каждого хозяин и срок</h2>${waitingOn.map((d) => decisionCard(d, nowMs)).join("")}` : ""}
 <h2>застряло — никто ничего не выбирает, надо чинить</h2>
 <div class="muted">каждая карточка = прогон needs_human, который никакой более поздний ok той же задачи ещё не закрыл</div>
@@ -128,7 +129,7 @@ export default async function draw(ctx) {
   mkdirSync(dir, { recursive: true });
   const page = join(dir, "inbox.html");
   const json = join(dir, "inbox.json");
-  writeFileSync(page, renderInbox(view, Date.now(), decisions));
+  writeFileSync(page, renderInbox(view, Date.now(), decisions, ctx.state.pending?.lost));
   // The JSON carries both, because a machine asking "what is this organism waiting for" wants the
   // decisions too — and a decision with an owner and a deadline is the answer it can act on.
   writeFileSync(json, JSON.stringify({ ...(view ?? { open: [], cells: [] }), decisions: hanging(decisions) }, null, 2));
@@ -137,6 +138,7 @@ export default async function draw(ctx) {
       waiting: view?.open?.length ?? 0,
       cells: view?.cells ?? [],
       decisions: hanging(decisions).length,
+      ...(ctx.state.pending?.lost ? { lost: ctx.state.pending.lost } : {}),
       ...(emit.length ? { emit } : {}),
     },
     evidence: [page, json],

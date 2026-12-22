@@ -360,6 +360,180 @@ export function parseWhen(expr: string): { path: string; op: string; value: numb
   return { path: m[1]!, op: m[2]!, value: Number(m[3]) };
 }
 
+/** What is wrong with one step, on its own terms. Rules about steps TOGETHER live in `validateManifest`. */
+function stepProblems(s: StepDef, m: Partial<CellManifest>): string[] {
+  const errs: string[] = [];
+  if (!EXECUTORS.includes(s.executor)) errs.push(`steps.${s.name}: executor must be one of ${EXECUTORS.join("|")}`);
+  if ((s.executor === "code" || s.executor === "shadow") && !s.module && !s.worker) {
+    errs.push(`steps.${s.name}: executor "${s.executor}" requires a module (in-process) or a worker (out-of-process)`);
+  }
+  if (s.module && s.worker) {
+    errs.push(`steps.${s.name}: module and worker are exclusive — in-process OR out-of-process, not both`);
+  }
+  if (s.worker !== undefined && (typeof s.worker !== "string" || !s.worker.trim())) {
+    errs.push(`steps.${s.name}: worker must be a non-empty command line`);
+  }
+  if (s.executor === "maintain") {
+    if (!s.action || !MAINTENANCE_ACTIONS.includes(s.action)) {
+      errs.push(`steps.${s.name}: executor "maintain" needs an action from the catalogue (${MAINTENANCE_ACTIONS.join(", ")}) — a housekeeping step cannot invent an operation`);
+    }
+    for (const forbidden of ["prompt", "module", "worker"] as const) {
+      if (s[forbidden]) errs.push(`steps.${s.name}: a maintain step has no ${forbidden} — the operation belongs to the medium, and only the policy is declared here`);
+    }
+    if (s.action === "delivery.prune") {
+      if (typeof s.retention_days !== "number" || !(s.retention_days > 0))
+        errs.push(`steps.${s.name}: delivery.prune needs retention_days > 0 — "forget everything" is not a default anyone should get by omission`);
+      for (const port of ["delivery", "clock"] as const) {
+        if (!(m.needs ?? []).includes(port)) errs.push(`steps.${s.name}: delivery.prune needs "${port}" in needs[] — the runtime binds what you declare`);
+      }
+    }
+  } else if (s.action !== undefined || s.retention_days !== undefined) {
+    errs.push(`steps.${s.name}: action/retention_days belong to executor "maintain" — this one is "${s.executor}"`);
+  }
+  if (s.shape_only !== undefined || s.approved_values !== undefined) {
+    if (!AI_BACKED.includes(s.executor))
+      errs.push(`steps.${s.name}: shape_only/approved_values describe what a PROMPT may see — this step is "${s.executor}" and has no prompt`);
+    if (s.approved_values !== undefined && (!Array.isArray(s.approved_values) || s.approved_values.some((v) => typeof v !== "string")))
+      errs.push(`steps.${s.name}: approved_values must be an array of exact strings a person approved`);
+    if (s.approved_values?.length && !s.shape_only)
+      errs.push(`steps.${s.name}: approved_values only means something under shape_only — without it, everything is already visible`);
+  }
+  if (s.executor === "observe") {
+    if (!s.view || !(OBSERVATION_VIEWS as readonly string[]).includes(s.view)) {
+      errs.push(`steps.${s.name}: executor "observe" needs a view from the catalogue (${OBSERVATION_VIEWS.join(", ")}) — an observer reads projections, not files`);
+    }
+    for (const forbidden of ["prompt", "module", "worker"] as const) {
+      if (s[forbidden]) errs.push(`steps.${s.name}: an observe step has no ${forbidden} — the projection is layer 2's, the drawing is the next step's`);
+    }
+    if (!(m.needs ?? []).includes("journal")) errs.push(`steps.${s.name}: an observer needs "journal" in needs[] — that is where every projection is computed from`);
+  } else if (s.view !== undefined) {
+    errs.push(`steps.${s.name}: view belongs to executor "observe" — this one is "${s.executor}"`);
+  }
+  if (s.tools !== undefined) {
+    if (!AI_BACKED.includes(s.executor) && !(s.canary ?? 0)) errs.push(`steps.${s.name}: tools are what a MODEL may use — this step is "${s.executor}" and calls no model`);
+    const bad = Array.isArray(s.tools) ? s.tools.filter((t) => !(MODEL_TOOLS as readonly string[]).includes(t)) : ["(not a list)"];
+    if (bad.length) errs.push(`steps.${s.name}: tools may only be ${MODEL_TOOLS.join(", ")} — not ${bad.join(", ")}. A model step reads; writing and running belong to code steps`);
+  }
+  if (s.files_to !== undefined) {
+    if (s.executor !== "ai") errs.push(`steps.${s.name}: files_to says where a MODEL's answer files go — this step is "${s.executor}"`);
+    if (typeof s.files_to !== "string" || !s.files_to.trim()) errs.push(`steps.${s.name}: files_to must be a folder`);
+  }
+  if (s.mcp_tools !== undefined) {
+    if (s.executor !== "ai") errs.push(`steps.${s.name}: mcp_tools are what a MODEL may call — this step is "${s.executor}"`);
+    const bad = Array.isArray(s.mcp_tools) ? s.mcp_tools.filter((t) => typeof t !== "string" || !/^mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_-]+$/.test(t)) : ["(not a list)"];
+    if (bad.length) errs.push(`steps.${s.name}: mcp_tools must be full tool names like mcp__server__tool, one by one — not ${bad.join(", ")}. A whole server cannot be allowed`);
+  }
+  if (s.read_dirs !== undefined) {
+    if (!s.tools?.length) errs.push(`steps.${s.name}: read_dirs widens what the read tools see — this step declares no tools`);
+    if (!Array.isArray(s.read_dirs) || s.read_dirs.some((d) => typeof d !== "string" || !d)) errs.push(`steps.${s.name}: read_dirs must be a list of paths`);
+  }
+  if (AI_BACKED.includes(s.executor) && !s.prompt) {
+    errs.push(`steps.${s.name}: executor "${s.executor}" requires a prompt`);
+  }
+  if (s.acceptance !== undefined) {
+    if (s.executor !== "code") errs.push(`steps.${s.name}: acceptance is for crystallized (code) steps — this one is "${s.executor}"`);
+    if (typeof s.acceptance !== "string" || !s.acceptance.trim()) errs.push(`steps.${s.name}: acceptance must be a non-empty command`);
+    if (s.acceptance_every !== undefined && (typeof s.acceptance_every !== "number" || s.acceptance_every < 1))
+      errs.push(`steps.${s.name}: acceptance_every must be >= 1`);
+  }
+  if (s.compare !== undefined) {
+    const c = s.compare as Partial<CompareSpec>;
+    if (s.executor !== "shadow" && !(s.executor === "code" && (s.canary ?? 0) > 0))
+      errs.push(`steps.${s.name}: compare says how two paths are judged — this step ("${s.executor}") runs only one. It belongs on a shadow step or a code step with a canary`);
+    if (c.format !== "jsonl" && c.format !== "json") errs.push(`steps.${s.name}: compare.format must be "jsonl" or "json"`);
+    if (!Array.isArray(c.equal) || c.equal.length === 0 || c.equal.some((f) => typeof f !== "string" || !f))
+      errs.push(`steps.${s.name}: compare.equal must name at least one field — a comparison of nothing agrees with everything`);
+    if (c.key !== undefined && (typeof c.key !== "string" || !c.key)) errs.push(`steps.${s.name}: compare.key must be a field name`);
+  }
+  if (s.canary !== undefined) {
+    if (s.executor !== "code") errs.push(`steps.${s.name}: canary is for crystallized (code) steps — this one is "${s.executor}"`);
+    if (typeof s.canary !== "number" || !(s.canary > 0) || s.canary > 1) errs.push(`steps.${s.name}: canary must be a fraction in (0, 1]`);
+    if (!s.prompt) errs.push(`steps.${s.name}: canary needs the step's prompt — there is nothing to compare the code path against`);
+  }
+  return errs;
+}
+
+function healthProblems(h: HealthDecl): string[] {
+  const errs: string[] = [];
+  if (typeof h !== "object" || Array.isArray(h)) {
+    errs.push("health: must be a table");
+  } else {
+    for (const k of ["env", "config", "paths", "writable", "commands"] as const) {
+      const v = h[k];
+      if (v !== undefined && (!Array.isArray(v) || v.some((s) => typeof s !== "string" || !s)))
+        errs.push(`health.${k}: must be an array of non-empty strings`);
+    }
+    if (h.max_backlog !== undefined && (typeof h.max_backlog !== "number" || h.max_backlog < 0))
+      errs.push("health.max_backlog: must be a non-negative number");
+    if (h.module !== undefined && (typeof h.module !== "string" || !h.module))
+      errs.push("health.module: must be a non-empty path relative to the cell root");
+    for (const key of h.env ?? []) {
+      // A secret's NAME is fine here; a secret's value would be a leak in a public artefact.
+      if (key.includes("=")) errs.push(`health.env.${key}: names only — a value in a manifest is a leaked secret`);
+    }
+  }
+  return errs;
+}
+
+function serveProblems(s: ServeDecl, m: Partial<CellManifest>): string[] {
+  const errs: string[] = [];
+  if (typeof s !== "object" || Array.isArray(s)) {
+    errs.push("serve: must be a table");
+  } else {
+    // A port in a cartridge is a machine's fact in a signed artefact. Refused rather than ignored, so
+    // that a cartridge written against the old shape fails loudly instead of listening nowhere.
+    if ((s as { port?: unknown }).port !== undefined)
+      errs.push("serve.port: a window does not choose a port — the organism has one front door (STEM_CELL_CONSOLE_PORT) and mounts this cell at /cell/<name>/");
+    const routes = s.routes ?? [];
+    if (!Array.isArray(routes) || routes.length === 0) errs.push("serve.routes: at least one route required — a window with no routes is a port held for nothing");
+    if (s.watch_seconds !== undefined && (typeof s.watch_seconds !== "number" || s.watch_seconds <= 0))
+      errs.push("serve.watch_seconds: must be a positive number of seconds");
+    // No rule about consumes[] here, deliberately. A page is not woken by the wire: the door runs its
+    // snapshot, its watch interval and its render routes with the reserved SELF_TYPE, so a cell that only
+    // draws itself consumes nothing at all — and six pages stopped listening to a generic tick.
+    const seen = new Set<string>();
+    for (const r of Array.isArray(routes) ? routes : []) {
+      const at = `serve.routes.${r?.path ?? "?"}`;
+      if (!r || typeof r.path !== "string" || !r.path.startsWith("/")) {
+        errs.push(`${at}: path must be a string starting with "/"`);
+        continue;
+      }
+      if (seen.has(r.path)) errs.push(`${at}: duplicate route path`);
+      seen.add(r.path);
+      if ((RESERVED_SERVE_PATHS as readonly string[]).includes(r.path))
+        errs.push(`${at}: reserved — layer 2 answers ${RESERVED_SERVE_PATHS.join(" and ")} itself`);
+      if (!SERVE_KINDS.includes(r.kind)) {
+        errs.push(`${at}: kind must be one of ${SERVE_KINDS.join("|")}`);
+        continue;
+      }
+      if (r.max_age_ms !== undefined) {
+        if (r.kind !== "render") errs.push(`${at}: max_age_ms is for kind "render" — an artifact route never runs, so there is nothing to skip`);
+        if (typeof r.max_age_ms !== "number" || !(r.max_age_ms > 0)) errs.push(`${at}: max_age_ms must be a positive number of milliseconds`);
+      }
+      if (r.kind === "artifact" || r.kind === "render") {
+        if (!r.file || typeof r.file !== "string") errs.push(`${at}: kind "${r.kind}" needs a file to send`);
+        if (r.dir) errs.push(`${at}: dir belongs to kind "static"`);
+      }
+      if (r.kind === "static") {
+        if (!r.dir || typeof r.dir !== "string") errs.push(`${at}: kind "static" needs a dir to send from`);
+        if (!r.path.endsWith("/")) errs.push(`${at}: a static route is a prefix — end the path with "/" so it cannot swallow a sibling path`);
+        if (r.file) errs.push(`${at}: file belongs to kind "artifact" or "render"`);
+      }
+      if (r.kind === "invoke") {
+        if (!r.type) errs.push(`${at}: kind "invoke" needs the envelope type it builds`);
+        else if (!(m.consumes ?? []).includes(r.type))
+          errs.push(`${at}: invokes "${r.type}", which this cell does not consume — a route cannot invent a wire (LAYERS R3)`);
+      }
+      if (r.kind === "emit") {
+        if (!r.type) errs.push(`${at}: kind "emit" needs the envelope type it puts on the wire`);
+        else if (!(m.produces ?? []).includes(r.type))
+          errs.push(`${at}: emits "${r.type}", which this cell does not produce — a window may only send what its cell declares (LAYERS R3)`);
+      }
+    }
+  }
+  return errs;
+}
+
 export function validateManifest(m: Partial<CellManifest>): string[] {
   const errs: string[] = [];
   for (const f of ["name", "domain", "workflow"] as const) {
@@ -373,93 +547,7 @@ export function validateManifest(m: Partial<CellManifest>): string[] {
     if (!s.name) errs.push("steps[]: every step needs a name");
     if (names.has(s.name)) errs.push(`steps.${s.name}: duplicate step name`);
     names.add(s.name);
-    if (!EXECUTORS.includes(s.executor)) errs.push(`steps.${s.name}: executor must be one of ${EXECUTORS.join("|")}`);
-    if ((s.executor === "code" || s.executor === "shadow") && !s.module && !s.worker) {
-      errs.push(`steps.${s.name}: executor "${s.executor}" requires a module (in-process) or a worker (out-of-process)`);
-    }
-    if (s.module && s.worker) {
-      errs.push(`steps.${s.name}: module and worker are exclusive — in-process OR out-of-process, not both`);
-    }
-    if (s.worker !== undefined && (typeof s.worker !== "string" || !s.worker.trim())) {
-      errs.push(`steps.${s.name}: worker must be a non-empty command line`);
-    }
-    if (s.executor === "maintain") {
-      if (!s.action || !MAINTENANCE_ACTIONS.includes(s.action)) {
-        errs.push(`steps.${s.name}: executor "maintain" needs an action from the catalogue (${MAINTENANCE_ACTIONS.join(", ")}) — a housekeeping step cannot invent an operation`);
-      }
-      for (const forbidden of ["prompt", "module", "worker"] as const) {
-        if (s[forbidden]) errs.push(`steps.${s.name}: a maintain step has no ${forbidden} — the operation belongs to the medium, and only the policy is declared here`);
-      }
-      if (s.action === "delivery.prune") {
-        if (typeof s.retention_days !== "number" || !(s.retention_days > 0))
-          errs.push(`steps.${s.name}: delivery.prune needs retention_days > 0 — "forget everything" is not a default anyone should get by omission`);
-        for (const port of ["delivery", "clock"] as const) {
-          if (!(m.needs ?? []).includes(port)) errs.push(`steps.${s.name}: delivery.prune needs "${port}" in needs[] — the runtime binds what you declare`);
-        }
-      }
-    } else if (s.action !== undefined || s.retention_days !== undefined) {
-      errs.push(`steps.${s.name}: action/retention_days belong to executor "maintain" — this one is "${s.executor}"`);
-    }
-    if (s.shape_only !== undefined || s.approved_values !== undefined) {
-      if (!AI_BACKED.includes(s.executor))
-        errs.push(`steps.${s.name}: shape_only/approved_values describe what a PROMPT may see — this step is "${s.executor}" and has no prompt`);
-      if (s.approved_values !== undefined && (!Array.isArray(s.approved_values) || s.approved_values.some((v) => typeof v !== "string")))
-        errs.push(`steps.${s.name}: approved_values must be an array of exact strings a person approved`);
-      if (s.approved_values?.length && !s.shape_only)
-        errs.push(`steps.${s.name}: approved_values only means something under shape_only — without it, everything is already visible`);
-    }
-    if (s.executor === "observe") {
-      if (!s.view || !(OBSERVATION_VIEWS as readonly string[]).includes(s.view)) {
-        errs.push(`steps.${s.name}: executor "observe" needs a view from the catalogue (${OBSERVATION_VIEWS.join(", ")}) — an observer reads projections, not files`);
-      }
-      for (const forbidden of ["prompt", "module", "worker"] as const) {
-        if (s[forbidden]) errs.push(`steps.${s.name}: an observe step has no ${forbidden} — the projection is layer 2's, the drawing is the next step's`);
-      }
-      if (!(m.needs ?? []).includes("journal")) errs.push(`steps.${s.name}: an observer needs "journal" in needs[] — that is where every projection is computed from`);
-    } else if (s.view !== undefined) {
-      errs.push(`steps.${s.name}: view belongs to executor "observe" — this one is "${s.executor}"`);
-    }
-    if (s.tools !== undefined) {
-      if (!AI_BACKED.includes(s.executor) && !(s.canary ?? 0)) errs.push(`steps.${s.name}: tools are what a MODEL may use — this step is "${s.executor}" and calls no model`);
-      const bad = Array.isArray(s.tools) ? s.tools.filter((t) => !(MODEL_TOOLS as readonly string[]).includes(t)) : ["(not a list)"];
-      if (bad.length) errs.push(`steps.${s.name}: tools may only be ${MODEL_TOOLS.join(", ")} — not ${bad.join(", ")}. A model step reads; writing and running belong to code steps`);
-    }
-    if (s.files_to !== undefined) {
-      if (s.executor !== "ai") errs.push(`steps.${s.name}: files_to says where a MODEL's answer files go — this step is "${s.executor}"`);
-      if (typeof s.files_to !== "string" || !s.files_to.trim()) errs.push(`steps.${s.name}: files_to must be a folder`);
-    }
-    if (s.mcp_tools !== undefined) {
-      if (s.executor !== "ai") errs.push(`steps.${s.name}: mcp_tools are what a MODEL may call — this step is "${s.executor}"`);
-      const bad = Array.isArray(s.mcp_tools) ? s.mcp_tools.filter((t) => typeof t !== "string" || !/^mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_-]+$/.test(t)) : ["(not a list)"];
-      if (bad.length) errs.push(`steps.${s.name}: mcp_tools must be full tool names like mcp__server__tool, one by one — not ${bad.join(", ")}. A whole server cannot be allowed`);
-    }
-    if (s.read_dirs !== undefined) {
-      if (!s.tools?.length) errs.push(`steps.${s.name}: read_dirs widens what the read tools see — this step declares no tools`);
-      if (!Array.isArray(s.read_dirs) || s.read_dirs.some((d) => typeof d !== "string" || !d)) errs.push(`steps.${s.name}: read_dirs must be a list of paths`);
-    }
-    if (AI_BACKED.includes(s.executor) && !s.prompt) {
-      errs.push(`steps.${s.name}: executor "${s.executor}" requires a prompt`);
-    }
-    if (s.acceptance !== undefined) {
-      if (s.executor !== "code") errs.push(`steps.${s.name}: acceptance is for crystallized (code) steps — this one is "${s.executor}"`);
-      if (typeof s.acceptance !== "string" || !s.acceptance.trim()) errs.push(`steps.${s.name}: acceptance must be a non-empty command`);
-      if (s.acceptance_every !== undefined && (typeof s.acceptance_every !== "number" || s.acceptance_every < 1))
-        errs.push(`steps.${s.name}: acceptance_every must be >= 1`);
-    }
-    if (s.compare !== undefined) {
-      const c = s.compare as Partial<CompareSpec>;
-      if (s.executor !== "shadow" && !(s.executor === "code" && (s.canary ?? 0) > 0))
-        errs.push(`steps.${s.name}: compare says how two paths are judged — this step ("${s.executor}") runs only one. It belongs on a shadow step or a code step with a canary`);
-      if (c.format !== "jsonl" && c.format !== "json") errs.push(`steps.${s.name}: compare.format must be "jsonl" or "json"`);
-      if (!Array.isArray(c.equal) || c.equal.length === 0 || c.equal.some((f) => typeof f !== "string" || !f))
-        errs.push(`steps.${s.name}: compare.equal must name at least one field — a comparison of nothing agrees with everything`);
-      if (c.key !== undefined && (typeof c.key !== "string" || !c.key)) errs.push(`steps.${s.name}: compare.key must be a field name`);
-    }
-    if (s.canary !== undefined) {
-      if (s.executor !== "code") errs.push(`steps.${s.name}: canary is for crystallized (code) steps — this one is "${s.executor}"`);
-      if (typeof s.canary !== "number" || !(s.canary > 0) || s.canary > 1) errs.push(`steps.${s.name}: canary must be a fraction in (0, 1]`);
-      if (!s.prompt) errs.push(`steps.${s.name}: canary needs the step's prompt — there is nothing to compare the code path against`);
-    }
+    errs.push(...stepProblems(s, m));
   }
 
   // Invariant 9 is code here, not prose: a cell that can reach the model carries the throttles.
@@ -508,23 +596,7 @@ export function validateManifest(m: Partial<CellManifest>): string[] {
   // landing gate would wave the cell through on a typo.
   const h = m.health;
   if (h !== undefined) {
-    if (typeof h !== "object" || Array.isArray(h)) {
-      errs.push("health: must be a table");
-    } else {
-      for (const k of ["env", "config", "paths", "writable", "commands"] as const) {
-        const v = h[k];
-        if (v !== undefined && (!Array.isArray(v) || v.some((s) => typeof s !== "string" || !s)))
-          errs.push(`health.${k}: must be an array of non-empty strings`);
-      }
-      if (h.max_backlog !== undefined && (typeof h.max_backlog !== "number" || h.max_backlog < 0))
-        errs.push("health.max_backlog: must be a non-negative number");
-      if (h.module !== undefined && (typeof h.module !== "string" || !h.module))
-        errs.push("health.module: must be a non-empty path relative to the cell root");
-      for (const key of h.env ?? []) {
-        // A secret's NAME is fine here; a secret's value would be a leak in a public artefact.
-        if (key.includes("=")) errs.push(`health.env.${key}: names only — a value in a manifest is a leaked secret`);
-      }
-    }
+    errs.push(...healthProblems(h));
   }
 
   // A serve block that is wrong must not parse. Every failure below is one v2 hit at runtime, in
@@ -532,60 +604,7 @@ export function validateManifest(m: Partial<CellManifest>): string[] {
   // matched everything, a POST inventing an envelope type nobody consumes.
   const s = m.serve;
   if (s !== undefined) {
-    if (typeof s !== "object" || Array.isArray(s)) {
-      errs.push("serve: must be a table");
-    } else {
-      // A port in a cartridge is a machine's fact in a signed artefact. Refused rather than ignored, so
-      // that a cartridge written against the old shape fails loudly instead of listening nowhere.
-      if ((s as { port?: unknown }).port !== undefined)
-        errs.push("serve.port: a window does not choose a port — the organism has one front door (STEM_CELL_CONSOLE_PORT) and mounts this cell at /cell/<name>/");
-      const routes = s.routes ?? [];
-      if (!Array.isArray(routes) || routes.length === 0) errs.push("serve.routes: at least one route required — a window with no routes is a port held for nothing");
-      if (s.watch_seconds !== undefined && (typeof s.watch_seconds !== "number" || s.watch_seconds <= 0))
-        errs.push("serve.watch_seconds: must be a positive number of seconds");
-      // No rule about consumes[] here, deliberately. A page is not woken by the wire: the door runs its
-      // snapshot, its watch interval and its render routes with the reserved SELF_TYPE, so a cell that only
-      // draws itself consumes nothing at all — and six pages stopped listening to a generic tick.
-      const seen = new Set<string>();
-      for (const r of Array.isArray(routes) ? routes : []) {
-        const at = `serve.routes.${r?.path ?? "?"}`;
-        if (!r || typeof r.path !== "string" || !r.path.startsWith("/")) {
-          errs.push(`${at}: path must be a string starting with "/"`);
-          continue;
-        }
-        if (seen.has(r.path)) errs.push(`${at}: duplicate route path`);
-        seen.add(r.path);
-        if ((RESERVED_SERVE_PATHS as readonly string[]).includes(r.path))
-          errs.push(`${at}: reserved — layer 2 answers ${RESERVED_SERVE_PATHS.join(" and ")} itself`);
-        if (!SERVE_KINDS.includes(r.kind)) {
-          errs.push(`${at}: kind must be one of ${SERVE_KINDS.join("|")}`);
-          continue;
-        }
-        if (r.max_age_ms !== undefined) {
-          if (r.kind !== "render") errs.push(`${at}: max_age_ms is for kind "render" — an artifact route never runs, so there is nothing to skip`);
-          if (typeof r.max_age_ms !== "number" || !(r.max_age_ms > 0)) errs.push(`${at}: max_age_ms must be a positive number of milliseconds`);
-        }
-        if (r.kind === "artifact" || r.kind === "render") {
-          if (!r.file || typeof r.file !== "string") errs.push(`${at}: kind "${r.kind}" needs a file to send`);
-          if (r.dir) errs.push(`${at}: dir belongs to kind "static"`);
-        }
-        if (r.kind === "static") {
-          if (!r.dir || typeof r.dir !== "string") errs.push(`${at}: kind "static" needs a dir to send from`);
-          if (!r.path.endsWith("/")) errs.push(`${at}: a static route is a prefix — end the path with "/" so it cannot swallow a sibling path`);
-          if (r.file) errs.push(`${at}: file belongs to kind "artifact" or "render"`);
-        }
-        if (r.kind === "invoke") {
-          if (!r.type) errs.push(`${at}: kind "invoke" needs the envelope type it builds`);
-          else if (!(m.consumes ?? []).includes(r.type))
-            errs.push(`${at}: invokes "${r.type}", which this cell does not consume — a route cannot invent a wire (LAYERS R3)`);
-        }
-        if (r.kind === "emit") {
-          if (!r.type) errs.push(`${at}: kind "emit" needs the envelope type it puts on the wire`);
-          else if (!(m.produces ?? []).includes(r.type))
-            errs.push(`${at}: emits "${r.type}", which this cell does not produce — a window may only send what its cell declares (LAYERS R3)`);
-        }
-      }
-    }
+    errs.push(...serveProblems(s, m));
   }
   // A tab is a link to a window. Declaring one without the other is a link to nothing.
   if ((m.ui as { port?: unknown } | undefined)?.port !== undefined) {

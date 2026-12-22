@@ -16,8 +16,9 @@ const ORG_ROOT = join(CELL_ROOT, "..", "..");
 const NOW = Date.parse("2026-08-18T10:00:00Z");
 
 const REGISTRY = new StaticRegistry([
-  { name: "lead-triage", domain: "leads", workflow: "lead-triage", consumes: ["task.leads.collected"], produces: ["task.leads.judged"], cell_contract_version: 1 },
+  { name: "lead-triage", domain: "leads", workflow: "lead-triage", consumes: ["task.leads.collected"], produces: ["task.leads.judged", "task.human.decision_requested"], cell_contract_version: 1 },
   { name: "lead-letter", domain: "leads", workflow: "lead-letter", consumes: ["task.leads.judged"], produces: ["task.human.decision_requested"], cell_contract_version: 1 },
+  { name: "human-inbox", domain: "escalation", workflow: "human-inbox", consumes: ["task.human.decision_requested"], produces: [], cell_contract_version: 1 },
 ]);
 
 class ScriptedModel implements ModelPort {
@@ -175,8 +176,9 @@ test("a cartridge with no floor stated does not invent one", async () => {
 test("a batch bigger than the cap is said out loud, and the part that was judged still travels", async () => {
   // The loss this replaces: the first live run took 21 listings, judged 8 and put 13 on the floor
   // (2026-08-19). The first fix tried to re-announce the remainder to this same cell; layer 2 refused,
-  // correctly — a cell never feeds itself, or a loop is born. So the cap stops the run for a person
-  // instead of quietly shortening the answer.
+  // correctly — a cell never feeds itself, or a loop is born. The second fix ended the run in needs_human,
+  // and such a run announces nothing: the judged part was paid for and never left. So both are checked
+  // where they land, on the wire: the judgement, and a question naming what was left.
   const root = mkdtempSync(join(tmpdir(), "sc3-triage-cap-"));
   const model = new ScriptedModel(
     ["aaa", "bbb"].map((id) => JSON.stringify({ id, fit: "keep", why: "backend work", pay: "unknown", role: "x" })).join("\n"),
@@ -198,10 +200,13 @@ test("a batch bigger than the cap is said out loud, and the part that was judged
     { idempotencyKey: "judge:cap" },
   );
 
-  assert.equal(receipt.status, "needs_human", receipt.error ?? "");
-  assert.match(String(receipt.error), /3 listing\(s\) did not fit/);
-  assert.match(String(receipt.error), /ccc/);
-  assert.match(String(receipt.error), /NOT lost/);
+  assert.equal(receipt.status, "ok", receipt.error ?? "");
+  const payload = (to: string) => JSON.parse(medium.delivery.claimNext(to)!.body).metadata["stemcell.payload"];
+  assert.deepEqual(payload("lead-letter").keep.map((k: { id: string }) => k.id), ["aaa", "bbb"]);
+  const asked = payload("human-inbox");
+  assert.match(asked.title, /3 listing\(s\) did not fit/);
+  for (const id of ["ccc", "ddd", "eee"]) assert.ok(asked.detail.includes(`T ${id}`), `${id} is named, not only counted`);
+  assert.ok(asked.options.length >= 2, "human-inbox refuses a question with one option");
   medium.budget.close();
   rmSync(root, { recursive: true, force: true });
 });

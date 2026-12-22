@@ -27,7 +27,9 @@ function stepRow(st, promptChars) {
   const how = st.module ? `module <code>${esc(st.module)}</code>` : st.worker ? `worker <code>${esc(st.worker)}</code>` : st.view ? `view <code>${esc(st.view)}</code>` : st.action ? `action <code>${esc(st.action)}</code>` : st.executor === "ai" ? "the model" : "";
   const flags = [st.when ? `when <code>${esc(st.when)}</code>` : "", st.record ? `record → ${esc(st.record)}` : "", st.shapeOnly ? "shape-only" : ""].filter(Boolean).join(" · ");
   const prompt = st.prompt
-    ? `<details class="prompt"><summary>prompt · ${st.prompt.length} chars</summary><pre>${esc(st.prompt)}</pre></details>`
+    ? st.prompt.length <= promptChars
+      ? `<pre>${esc(st.prompt)}</pre>`
+      : `<pre>${esc(st.prompt.slice(0, promptChars))}…</pre><details class="prompt"><summary>prompt · ${st.prompt.length} chars</summary><pre>${esc(st.prompt)}</pre></details>`
     : "";
   return `<tr><td><b>${esc(st.name)}</b></td><td><span class="ex ex-${esc(st.executor)}">${esc(st.executor)}</span></td><td>${how}${flags ? `<div class="muted">${flags}</div>` : ""}${prompt}</td></tr>`;
 }

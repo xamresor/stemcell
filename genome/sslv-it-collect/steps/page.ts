@@ -15,15 +15,15 @@ export class PageUnreadable extends Error {}
 export function innerHtmlById(html: string, id: string): string | null {
   const open = new RegExp(`<div[^>]*id="${id}"[^>]*>`, "i").exec(html);
   if (!open) return null;
-  let i = open.index + open[0].length;
+  const start = open.index + open[0].length;
   let depth = 1;
   const tag = /<\/?div\b[^>]*>/gi;
-  tag.lastIndex = i;
+  tag.lastIndex = start;
   for (let m = tag.exec(html); m; m = tag.exec(html)) {
     depth += m[0].startsWith("</") ? -1 : 1;
-    if (depth === 0) return html.slice(i, m.index);
+    if (depth === 0) return html.slice(start, m.index);
   }
-  return html.slice(i); // unterminated: give what there is rather than nothing
+  return html.slice(start); // unterminated: give what there is rather than nothing
 }
 
 export function extractBody(html: string): string {

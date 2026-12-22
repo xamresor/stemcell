@@ -106,3 +106,56 @@ test("a range goes as «Nepieciešams vairāk informācijas» with CostFrom–Co
   const f = formOf("488674", "tok", 360, "Labdien", "04/11/2026");
   assert.deepEqual([f.get("IsMoreDetailsRequired"), f.get("CostFrom"), f.get("CostTo"), f.get("Cost")], ["false", "0", "0", "360"]);
 });
+
+/** a run of one message: the engine gives every retry of it the same key, and another press another one */
+const runOf = (ctx: StepContext, messageKey: string): StepContext => ({ ...ctx, messageKey });
+
+test("the bid landed and only the look at it failed: that is a success without a number, not a failed bid", async () => {
+  const { ctx, cleanup } = ctxOf({ jobId: "486797", cost: 200, message: "Labdien!" });
+  const { http, calls } = site([fx("view-486797-form.html")]);
+  let gets = 0;
+  const flaky: Http = { ...http, async get(url) { if (++gets > 1) throw new Error("socket hang up"); return http.get(url); } };
+  const e = outcome(await send(runOf(ctx, "send:1"), flaky, NOW));
+  assert.equal(e.payload["ok"], true);
+  assert.equal(e.payload["position"], undefined);
+  assert.equal(calls.filter((c) => c.method === "POST").length, 1);
+  cleanup();
+});
+
+test("the POST landed but its answer was lost: the retry finds its own bid and says so, without a second POST", async () => {
+  const { ctx, cleanup } = ctxOf({ jobId: "486797", cost: 200, message: "Labdien!" });
+  const first = site([fx("view-486797-form.html")]);
+  const cut: Http = { ...first.http, async post() { throw new Error("The operation was aborted due to timeout"); } };
+  await assert.rejects(() => send(runOf(ctx, "send:1"), cut, NOW));
+
+  const retry = site([fx("view-486562-bid.html")]);
+  const e = outcome(await send(runOf(ctx, "send:1"), retry.http, NOW + 60_000));
+  assert.equal(e.payload["ok"], true, String(e.payload["why"]));
+  assert.equal(e.payload["position"], 13);
+  assert.ok(!retry.calls.some((c) => c.method === "POST"));
+
+  // a NEW press on the same job is still refused — the owner is told the bid is there already
+  const pressed = site([fx("view-486562-bid.html")]);
+  assert.equal(outcome(await send(runOf(ctx, "send:2"), pressed.http, NOW + 120_000)).payload["ok"], false);
+  cleanup();
+});
+
+test("a retry after everything was recorded repeats the same outcome under the same key", async () => {
+  const { ctx, cleanup } = ctxOf({ jobId: "486797", cost: 200, message: "Labdien!" });
+  const key = (r: Awaited<ReturnType<typeof send>>) => (r.output as { emit: { idempotency_key: string }[] }).emit[0]!.idempotency_key;
+  const one = await send(runOf(ctx, "send:1"), site([fx("view-486797-form.html"), fx("view-486562-bid.html")]).http, NOW);
+  const two = await send(runOf(ctx, "send:1"), site([fx("view-486562-bid.html")]).http, NOW + 60_000);
+  assert.equal(outcome(two).payload["ok"], true);
+  assert.equal(key(two), key(one), "the wire drops the repeat, so the owner hears it once");
+  cleanup();
+});
+
+test("a bid somebody else placed is not claimed, even when our first try died before posting", async () => {
+  const { ctx, cleanup } = ctxOf({ jobId: "486797", cost: 200, message: "Labdien!" });
+  const dead: Http = { async get() { throw new Error("getaddrinfo EAI_AGAIN"); }, async post() { throw new Error("never"); } };
+  await assert.rejects(() => send(runOf(ctx, "send:1"), dead, NOW));
+  const e = outcome(await send(runOf(ctx, "send:1"), site([fx("view-486562-bid.html")]).http, NOW));
+  assert.equal(e.payload["ok"], false);
+  assert.match(String(e.payload["why"]), /already there/);
+  cleanup();
+});

@@ -5,7 +5,8 @@
   "type": "module",
   "description": "The same journal the console reads, drawn as a pixel-art office where the workers are cells. No event, no animation.",
   "scripts": {
-    "test": "tsx --test test/*.test.ts"
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@stem-cell/cell": "*"

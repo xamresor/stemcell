@@ -1,6 +1,6 @@
 {
   "name": "@stem-cell/getapro-bid-send",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "Post one GetaPro bid from the tradesman's session after the owner pressed send, and report how it went.",

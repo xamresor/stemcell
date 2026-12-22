@@ -18,6 +18,7 @@
 // honest division of labour rather than a comforting one.
 import { spawn } from "node:child_process";
 import { MODEL_TOOLS, type ModelCall, type ModelPort, type ModelResult } from "./ports.js";
+import { collect } from "./process.js";
 
 export interface CliModelOptions {
   /** the binary. Default: claude */
@@ -29,7 +30,6 @@ export interface CliModelOptions {
   /** for tests: run this instead of spawning anything */
   spawnFn?: typeof spawn;
 }
-
 
 export class CliModel implements ModelPort {
   readonly name: string;
@@ -66,25 +66,7 @@ export class CliModel implements ModelPort {
     const timeoutMs = c.timeoutMs ?? this.o.timeoutMs ?? 180_000;
     const spawnFn = this.o.spawnFn ?? spawn;
 
-    const { stdout, stderr, code } = await new Promise<{ stdout: string; stderr: string; code: number | null }>((resolve, reject) => {
-      const child = spawnFn(cmd, args, { cwd: c.cwd, stdio: ["ignore", "pipe", "pipe"] });
-      let out = "";
-      let err = "";
-      const timer = setTimeout(() => {
-        child.kill("SIGKILL");
-        reject(new Error(`model call timed out after ${timeoutMs} ms`));
-      }, timeoutMs);
-      child.stdout?.on("data", (d) => (out += String(d)));
-      child.stderr?.on("data", (d) => (err += String(d)));
-      child.on("error", (e) => {
-        clearTimeout(timer);
-        reject(new Error(`${cmd} could not be started: ${e.message}`));
-      });
-      child.on("close", (cd) => {
-        clearTimeout(timer);
-        resolve({ stdout: out, stderr: err, code: cd });
-      });
-    });
+    const { stdout, stderr, code } = await collect(spawnFn(cmd, args, { cwd: c.cwd, stdio: ["ignore", "pipe", "pipe"] }), { timeoutMs, label: `model call to ${cmd}` });
 
     if (code !== 0) throw new Error(`${cmd} exited ${code}: ${stderr.trim().slice(0, 400) || "no stderr"}`);
 

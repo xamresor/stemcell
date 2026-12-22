@@ -5,8 +5,9 @@
 //   task.revision.audited     the rows were audited → keep verdicts + proposals
 //   task.human.decided        a person chose on a decision `revision:<v>:<n>` → keep the choice
 // A render (no envelope) changes nothing.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { writeJsonAtomic } from "./json-file.mjs";
 
 export const storePath = (paths) => join(paths.cellOut, "state.json");
 const EMPTY = { version: 0, text: "", by: "", rows: [], problems: [], redactions: [], audit: null, decisions: {} };
@@ -50,9 +51,6 @@ export default async function remember(ctx) {
     }
   }
 
-  if (changed) {
-    mkdirSync(ctx.paths.cellOut, { recursive: true });
-    writeFileSync(path, JSON.stringify(s, null, 2));
-  }
+  if (changed) writeJsonAtomic(path, s);
   return { output: { ...s, changed }, ...(changed ? { evidence: [path] } : {}) };
 }

@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { MemoryDelivery, MemoryJournal, Ledger, fixedClock } from "@stem-cell/medium";
 import { Cell, StaticRegistry, parseManifest } from "@stem-cell/cell";
 import { parseCsv, rowsFrom, toIsoDate } from "../steps/csv.js";
-import { merge } from "../steps/write-step.js";
+import { localDay, merge } from "../steps/write-step.js";
 import { readStore } from "../steps/store.js";
 
 const CELL_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -38,7 +38,7 @@ test("the manifest: zero LLM, writes into the client's territory, one door for a
 });
 
 test("csv: quotes, doubled quotes, CRLF and a BOM", () => {
-  const rows = parseCsv('﻿a,b\r\n"x, y","he said ""hi"""\r\n');
+  const rows = parseCsv('\uFEFFa,b\r\n"x, y","he said ""hi"""\r\n');
   assert.deepEqual(rows, [["a", "b"], ["x, y", 'he said "hi"']]);
   assert.equal(toIsoDate("12 Mar 2024"), "2024-03-12");
   assert.equal(toIsoDate("March 3, 2024"), "2024-03-03");
@@ -119,6 +119,45 @@ test("through layer 2: a path outside the import folder is refused unread", asyn
   const r = await f.cell.invoke({ file: "../../secret.csv", source: "tg:2" }, { type: "task.crm.import_requested", idempotencyKey: "imp:2" });
   assert.equal(r.status, "needs_human");
   assert.match(r.error ?? "", /outside the import folder/);
+  assert.equal(readStore(f.dataDir).people.length, 0);
+  f.cleanup();
+});
+
+test("today is the owner's day: after midnight in Riga it is no longer yesterday, whatever UTC says", () => {
+  const ms = Date.parse("2026-09-10T22:30:00Z");
+  assert.equal(localDay(ms, "Europe/Riga"), "2026-09-11");
+  assert.equal(localDay(ms, "Europe/London"), "2026-09-10");
+  assert.equal(localDay(ms, undefined), "2026-09-10", "no zone configured: UTC, as before");
+});
+
+test("dates: a day the calendar does not have is not a date; the American order is a setting, never a guess", () => {
+  for (const bad of ["2024-02-31", "31 Feb 2024", "February 30, 2024", "32.01.2026", "2024-13-01"]) assert.equal(toIsoDate(bad), undefined, bad);
+  assert.equal(toIsoDate("29 Feb 2024"), "2024-02-29");
+  assert.equal(toIsoDate("03/04/2024"), "2024-04-03");
+  assert.equal(toIsoDate("03/04/2024", "mdy"), "2024-03-04");
+  assert.equal(toIsoDate("05.01.2026", "mdy"), "2026-01-05", "dots are day first everywhere");
+  assert.equal(toIsoDate("03/25/2024 10:22", "mdy"), "2024-03-25");
+});
+
+test("rows: an impossible day-first date stops the whole file; a broken one costs its own row and says why", () => {
+  const american = "Name,Last Contact\nAnna Berg,03/04/2024\nTom Reed,03/25/2024";
+  assert.match((rowsFrom(american) as { error: string }).error, /line 3: "03\/25\/2024".*dateOrder/, "the row above it was misread too, and nothing shows it");
+  const read = rowsFrom(american, "mdy");
+  assert.ok(!("error" in read));
+  assert.deepEqual(read.rows.map((r) => r.last_contact), ["2024-03-04", "2024-03-25"]);
+
+  const broken = rowsFrom("Name,Last Contact\nAnna Berg,31/02/2024\nTom Reed,n/a");
+  assert.ok(!("error" in broken));
+  assert.deepEqual(broken.skipped, [{ line: 2, why: 'unreadable date "31/02/2024"' }]);
+  assert.equal(broken.rows.length, 1, "«n/a» is an empty cell in words");
+});
+
+test("through layer 2: an American file writes nothing and asks for the setting", async () => {
+  const f = await open();
+  writeFileSync(join(f.dataDir, "import", "usa.csv"), "Name,Last Contact\nAnna Berg,03/04/2024\nTom Reed,03/25/2024");
+  const r = await f.cell.invoke({ file: "usa.csv", source: "tg:3" }, { type: "task.crm.import_requested", idempotencyKey: "imp:3" });
+  assert.equal(r.status, "needs_human");
+  assert.match(r.error ?? "", /dateOrder/);
   assert.equal(readStore(f.dataDir).people.length, 0);
   f.cleanup();
 });

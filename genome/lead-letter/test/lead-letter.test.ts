@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { MemoryDelivery, MemoryJournal, Ledger, fixedClock } from "@stem-cell/medium";
 import type { ModelCall, ModelPort, ModelResult } from "@stem-cell/medium";
 import { Cell, StaticRegistry, parseManifest } from "@stem-cell/cell";
-import { checkClaims, checkLetter, extractObjects } from "../steps/claims.js";
+import { checkClaims, checkLetter, checkYears, extractObjects } from "../steps/claims.js";
 
 const CELL_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const ORG_ROOT = join(CELL_ROOT, "..", "..");
@@ -263,4 +263,55 @@ test("the price: the model says the market, code takes 10% off and rounds; a sum
   assert.deepEqual(sumsIn("Pirmais posms par 150 EUR, likme 50 EUR/h."), [150]);
   assert.deepEqual(sumsIn("Cena no 25 000 € līdz 54 000 €"), [25000, 54000]);
   assert.deepEqual(sumsIn("Likme 50 €/h, rēķins pēc padarītā."), []);
+});
+
+test("a full stop after a word in the listing or in the facts does not turn it into an invention", () => {
+  const c = checkClaims("I know Shopify and Kubernetes and React.", ["kubernetes."], "We need Shopify. Also React.js, please", "E-shop");
+  assert.deepEqual(c.unauthorised, []);
+  assert.deepEqual(checkClaims("Work on Google Cloud.", ["google", "cloud"], "", "").unauthorised, [], "a two-word name in his own facts counts");
+  assert.deepEqual(checkClaims("I write C# and .NET.", [], "a .NET/C# shop.", "").unauthorised, []);
+});
+
+test("an ordinary word is not a technology: spring, safe, react, rust stay plain words until written as names", () => {
+  const honest = "I can start in spring. Spring is close. A safe migration, and I react fast. The database may swift through, no rust. Unity of the team matters.";
+  assert.deepEqual(checkClaims(honest, VOCAB, "", "").unauthorised, []);
+  const invented = checkClaims("I built services in Spring and React, and hold a SAFe certificate.", VOCAB, "", "").unauthorised;
+  assert.deepEqual([...invented].sort(), ["React", "SAFe", "Spring"]);
+  assert.deepEqual(checkClaims("see planet.network or example.networks", [], "", "").unauthorised, [], ".net is a name, not a piece of an address");
+});
+
+test("years are read in Russian too — a Cyrillic word has an end as well", () => {
+  assert.equal(checkYears("Работаю с PHP 25 лет.", 13).length, 1);
+  assert.equal(checkYears("Strādāju 25 gadus.", 13).length, 1);
+  assert.deepEqual(checkYears("Работаю с PHP 12 лет.", 13), []);
+});
+
+test("an odd quote in the prose does not swallow the answer, and a cut-off object is reported", () => {
+  const odd = extractObjects('He said: 5" screen\n{"id":"a","letter":"x"}');
+  assert.equal(odd.objects.length, 1);
+  const cut = extractObjects('{"id":"a","letter":"x"}\n{"id":"b","letter":"Labd');
+  assert.equal(cut.objects.length, 1);
+  assert.ok(cut.problems.some((p) => p.includes("cut off")), cut.problems.join("; "));
+});
+
+test("a kept listing without a letter — over the cap or missing from the answer — reaches a person by name", async () => {
+  const root = mkdtempSync(join(tmpdir(), "sc3-letter-left-"));
+  const model = new ScriptedModel(JSON.stringify({ id: "a1", subject: "Laravel API", letter: REAL_LETTER }));
+  const { receipt, medium } = await run(root, model, { keep: ["a1", "a2", "a3", "a4", "a5", "a6"].map((id) => ({ ...kept(id), title: `Job ${id}` })) });
+  assert.equal(receipt.status, "ok", receipt.error ?? "");
+  const asked: { id: string; detail: string; options: string[] }[] = [];
+  for (let c = medium.delivery.claimNext("human-inbox"); c; c = medium.delivery.claimNext("human-inbox")) asked.push(JSON.parse(c.body).metadata["stemcell.payload"]);
+  assert.equal(asked.length, 2, "the letter, and one question about the rest");
+  const left = asked.find((a) => a.id.startsWith("unwritten-"))!;
+  for (const id of ["a2", "a3", "a4", "a5", "a6"]) assert.ok(left.detail.includes(`Job ${id}`), id);
+  assert.match(left.detail, /no letter came back/);
+  assert.match(left.detail, /over the cap/);
+  assert.ok(left.options.length >= 2);
+  medium.budget.close();
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("the shipped length limit is the marketplace's own: a letter that passes here is not refused at the send", () => {
+  const read = (cell: string) => JSON.parse(readFileSync(join(ORG_ROOT, "genome", cell, "config.json"), "utf8")) as Record<string, number>;
+  assert.ok(read("lead-letter")["maxChars"]! <= read("getapro-bid-send")["maxMessageChars"]!);
 });

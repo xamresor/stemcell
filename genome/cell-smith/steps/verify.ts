@@ -13,8 +13,9 @@
 // the draft before it is allowed in — otherwise the forge would happily reintroduce, one cartridge at a
 // time, exactly what the re-cut removed.
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { join, relative } from "node:path";
+import { promisify } from "node:util";
 import { checkCell, linkEngine, loadManifest, type StepContext, type StepResult } from "@stem-cell/cell";
 
 /**
@@ -80,13 +81,30 @@ export function inspectDraft(targetDir: string): DraftProblems {
   return { problems, testFiles };
 }
 
-function run(bin: string, args: string[], cwd: string, timeoutMs = 5 * 60_000): { ok: boolean; output: string } {
-  // Scrub the test runner's own environment before spawning. Inside a test process NODE_TEST_CONTEXT
-  // leaks into the child, the nested runner reports UP to the parent instead of failing, and it exits 0
-  // — a red cell would be accepted as green, and the VERIFIER would be the thing lying.
-  const { NODE_TEST_CONTEXT: _ctx, NODE_OPTIONS: _opts, ...env } = process.env;
-  const res = spawnSync(bin, args, { cwd, encoding: "utf8", timeout: timeoutMs, env });
-  return { ok: res.status === 0, output: `${res.stdout ?? ""}${res.stderr ?? ""}` };
+/**
+ * What a draft's tests may see of our environment: enough to start Node, and no secret.
+ *
+ * A model wrote this code minutes ago and nobody has read it, while this process holds the machine's .env —
+ * bot tokens, a mail password, a marketplace session. So the names are listed rather than the bad ones
+ * removed. It is not a jail: the tests still run as this user and can read files.
+ *
+ * NODE_TEST_CONTEXT must stay out for another reason: with it the nested runner reports UP to the parent
+ * instead of failing and exits 0, and a red cell would be accepted as green.
+ */
+export function draftEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const names = ["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "TZ"];
+  return Object.fromEntries(names.flatMap((n) => (env[n] === undefined ? [] : [[n, env[n]]])));
+}
+
+/** Asynchronous on purpose: a blocking call would stop the timer that keeps this run's message ours. */
+async function run(bin: string, args: string[], cwd: string, timeoutMs = 5 * 60_000): Promise<{ ok: boolean; output: string }> {
+  try {
+    const { stdout, stderr } = await promisify(execFile)(bin, args, { cwd, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, env: draftEnv(process.env) });
+    return { ok: true, output: `${stdout}${stderr}` };
+  } catch (e) {
+    const { stdout = "", stderr = "", message } = e as Error & { stdout?: string; stderr?: string };
+    return { ok: false, output: `${stdout}${stderr}` || message };
+  }
 }
 
 export default async function verify(ctx: StepContext): Promise<StepResult> {
@@ -119,7 +137,7 @@ export default async function verify(ctx: StepContext): Promise<StepResult> {
   // do its tests pass? A drafted cell has no node_modules of its own; borrow the organism's loader
   // rather than installing one per draft and making every forge a minute slower.
   if (!existsSync(tsx)) return { needsHuman: `cannot run the draft's tests: no loader at ${tsx} (run npm install at the organism root)` };
-  const tests = run(tsx, ["--test", ...testFiles.map((f) => join("test", f))], targetDir);
+  const tests = await run(tsx, ["--test", ...testFiles.map((f) => join("test", f))], targetDir);
   if (!tests.ok) return { needsHuman: `the drafted cell's own tests fail:\n${tests.output.split("\n").slice(-25).join("\n")}` };
 
   // would the organism call it healthy? Declared effects granted, step modules present, declared paths

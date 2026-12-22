@@ -5,9 +5,9 @@
 // listing page. Fetching pages before dedupe would mean a request per listing per scan, forever; and
 // committing the seen-store before the pages are read would mean losing the text of anything whose page
 // failed. So: dedupe here without writing, read pages next, commit last.
-import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { StepContext, StepResult } from "@stem-cell/cell";
+import { readJson } from "./json-file.js";
 import { onlyNew, type Listing } from "./rss.js";
 import type { FetchOut } from "./fetch-step.js";
 
@@ -27,7 +27,7 @@ export function seenFileOf(ctx: StepContext): string {
 }
 
 export function readSeen(file: string): string[] {
-  return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as string[]) : [];
+  return readJson<string[]>(file, []);
 }
 
 export default async function pickStep(ctx: StepContext): Promise<StepResult> {

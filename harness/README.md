@@ -52,7 +52,7 @@ Three rules keep the mutation suite from flattering us:
   not evidence that stripping would be caught.
 - **a control run first.** The health mutations need a cartridge switched on, and a switched-on
   cartridge can be red for reasons that have nothing to do with the mutation. If an undamaged release
-  is not healthy on this machine, the health mutations are reported as unjudgeable rather than green.
+  is not healthy on this machine, the health mutations are reported as unjudgeable and the run fails.
 
 **stress** refuses to prove that the organism survives a bad machine — nothing survives a full disk.
 It proves that each failure is LOUD and BOUNDED: an error reaches a caller, no message is reported as

@@ -129,3 +129,62 @@ test("feeds alone are enough to read a mailbox — an instance may have no owner
   assert.equal(r.status, "ok", r.error ?? "");
   f.cleanup();
 });
+
+// ── the IMAP half, against a mailbox that misbehaves ─────────────────────────
+interface Answer { ok: boolean; needsHuman?: boolean; error?: string; flagged: number; timeout: number | null; output?: { emit: { payload: Record<string, unknown> }[]; [k: string]: unknown } }
+
+/** test/fake_imap.py runs the worker's own poll() with a fake server; one answer for each poll. */
+function imap(scenario: Record<string, unknown>): Answer[] {
+  const out = mkdtempSync(join(tmpdir(), "sc3-imap-"));
+  const p = spawnSync("python3", [join(CELL_ROOT, "test", "fake_imap.py"), JSON.stringify(scenario), out], { encoding: "utf8", timeout: 20_000 });
+  rmSync(out, { recursive: true, force: true });
+  assert.equal(p.status, 0, p.stderr);
+  return p.stdout.trim().split("\n").map((l) => JSON.parse(l) as Answer);
+}
+const ids = (a: Answer) => (a.output?.emit ?? []).map((e) => String(e.payload["message_id"]));
+
+test("the connection drops half way: what was read is announced, the rest comes with the next poll", { skip }, () => {
+  const [first, second] = imap({ mails: [{ id: 1 }, { id: 2 }, { id: 3 }], dieAt: 2, polls: 2 });
+  assert.equal(first!.ok, true, first!.error);
+  assert.deepEqual(ids(first!), ["<1@x>"]);
+  assert.match(String(first!.output!["interrupted"]), /connection reset/);
+  assert.deepEqual(ids(second!), ["<2@x>", "<3@x>"], "nothing lost, nothing twice");
+  assert.equal(second!.flagged, 3, "the mail of the broken poll is flagged by the next one");
+  assert.equal(first!.timeout, 30, "and a silent server cannot hold the worker for ever");
+});
+
+test("a mail in a charset nobody knows arrives, and so do its neighbours", { skip }, () => {
+  const [a] = imap({ mails: [{ id: 1 }, { id: 2, charset: "x-unknown" }, { id: 3 }] });
+  assert.equal(a!.ok, true, a!.error);
+  assert.deepEqual(ids(a!), ["<1@x>", "<2@x>", "<3@x>"]);
+  assert.equal(a!.output!.emit[1]!.payload["text"], "hi 2");
+});
+
+test("markSeen: false leaves the mailbox as it was — reading a body does not flag it", { skip }, () => {
+  const [a] = imap({ mails: [{ id: 1 }], config: { markSeen: false } });
+  assert.deepEqual(ids(a!), ["<1@x>"]);
+  assert.equal(a!.flagged, 0);
+});
+
+test("with authServer set, the owner's address is not enough: that server must have written dmarc=pass", { skip }, () => {
+  const config = { authServer: "mx.example.org" };
+  const pass = "mx.example.org; spf=pass smtp.mailfrom=example.org; dmarc=pass header.from=example.org";
+  const forged = [{ id: 1, auth: "mx.example.org; dmarc=fail header.from=example.org" }, { id: 2, auth: "mx.attacker.example; dmarc=pass" }, { id: 3 }];
+  const [mixed] = imap({ mails: [...forged, { id: 4, auth: pass }], config });
+  assert.deepEqual(ids(mixed!), ["<4@x>"]);
+  assert.deepEqual(mixed!.output!["unverified"], ["<1@x>", "<2@x>", "<3@x>"]);
+
+  const [alone, again] = imap({ mails: forged, config, polls: 2 });
+  assert.equal(alone!.needsHuman, true, "a forged owner is worth telling the owner about");
+  assert.equal(alone!.flagged, 0, "unread, so a person can look");
+  assert.equal(again!.ok, true, "and it is said once, not on every poll");
+});
+
+test("a subject with a line break is one header line, not a crash", { skip }, async () => {
+  const f = await open({ allowedSenders: ["owner@example.org"] });
+  const r = await f.cell.invoke({ to: "owner@example.org", subject: "Re: note\nBcc: everyone@example.org", text: "ok" }, { type: "task.comms.mail_send_requested", idempotencyKey: "send:nl" });
+  assert.equal(r.status, "ok", r.error ?? "");
+  const sent = JSON.parse(readFileSync(join(f.root, "out", "cells", "mail-gateway", "outbox.jsonl"), "utf8")) as { subject: string };
+  assert.equal(sent.subject, "Re: note Bcc: everyone@example.org");
+  f.cleanup();
+});

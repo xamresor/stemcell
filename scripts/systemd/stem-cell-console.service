@@ -12,6 +12,8 @@ Type=simple
 WorkingDirectory=@TARGET@/current
 Environment=STEM_CELL_INSTANCE=@TARGET@/state
 Environment=STEM_CELL_CONSOLE_PORT=@PORT@
+# this machine's secrets and switches, when the file is there; it lives with the state, never in a release
+EnvironmentFile=-@TARGET@/state/.env
 # Uncomment on a machine that is not just yours: it locks `emit` and `invoke` — the two routes that DO
 # something — behind a shared secret, while the read-only pages stay open. A token is a secret, so it lives
 # here or in an EnvironmentFile, never in a config file (invariant 8).

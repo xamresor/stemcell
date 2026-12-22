@@ -9,7 +9,12 @@ WorkingDirectory=@TARGET@/current
 Environment=STEM_CELL_INSTANCE=@TARGET@/state
 # the pool for the whole organism, in dollars. Two cells cannot promise one euro (invariant 9).
 Environment=STEM_CELL_BUDGET=@BUDGET@
-ExecStart=/bin/sh -c 'while :; do npx tsx scripts/stem-cell.ts pump --max 50 || true; sleep 5; done'
+# this machine's secrets and switches, when the file is there; it lives with the state, never in a release
+EnvironmentFile=-@TARGET@/state/.env
+# `cd` on every pass: `current` is a link, and a shell keeps the folder it started in. Without it the loop runs
+# the OLD release after a landing, and when that folder is cleaned away it fails forever while systemd says
+# "active". Five failures in a row end the loop, so the unit itself fails and says so. ($$ is systemd's $.)
+ExecStart=/bin/sh -c 'n=0; while [ $$n -lt 5 ]; do if cd "@TARGET@/current" && npx tsx scripts/stem-cell.ts pump --max 50; then n=0; else n=$$((n+1)); fi; sleep 5; done; exit 1'
 Restart=always
 RestartSec=5s
 NoNewPrivileges=true

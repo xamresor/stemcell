@@ -96,6 +96,9 @@ export function humanInbox(journal: JournalPort, since?: string): InboxItem[] {
  */
 export const VIEW_STEP = "view";
 
+/** The step name for "this cell waits for money" and "it has money again". A fact about the cell, not a run. */
+export const MONEY_STEP = "money";
+
 /**
  * How many runs of a cell started within the last hour — the throttle invariant 9 demands.
  *
@@ -107,6 +110,6 @@ export function runsInLastHour(journal: JournalPort, cell: string, nowMs: number
   const cutoff = new Date(nowMs - 3_600_000).toISOString();
   const seen = new Set<string>();
   // the cutoff goes to the store, not to a filter over everything it has ever held
-  for (const e of journal.read({ cell, since: cutoff })) if (e.step !== VIEW_STEP) seen.add(e.runId);
+  for (const e of journal.read({ cell, since: cutoff })) if (e.step !== VIEW_STEP && e.step !== MONEY_STEP) seen.add(e.runId);
   return seen.size;
 }

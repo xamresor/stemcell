@@ -2,10 +2,12 @@
 // presses turn into. No wire, no Telegram.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseManifest, type StepContext } from "@stem-cell/cell";
+import { MemoryDelivery, MemoryJournal, Ledger, fixedClock } from "@stem-cell/medium";
+import { Cell, StaticRegistry, parseManifest, type StepContext } from "@stem-cell/cell";
 import { commandOf, costOf, emptyStore, statusText } from "../steps/desk.js";
 import { desk } from "../steps/desk-step.js";
 
@@ -119,4 +121,42 @@ test("an offer with a range: shown with how it was reached, /send sends the rang
   store.pending["488674"]!.state = "waiting";
   const one = press("/send_488674_30000", 2).emit[0]!.payload as { cost: number; costTo?: number };
   assert.deepEqual([one.cost, one.costTo], [30000, undefined], "one number from the owner is one price, not a new low end");
+});
+
+test("through the queue: a send that failed can be pressed again with the same command, and it arrives", async () => {
+  const root = mkdtempSync(join(tmpdir(), "sc3-desk-"));
+  const clock = fixedClock(Date.parse(NOW));
+  const medium = { delivery: new MemoryDelivery({ clock }), journal: new MemoryJournal(clock), budget: new Ledger(join(root, "out", "budget.sqlite"), { limitUsd: 1, clock }), clock };
+  const registry = new StaticRegistry([
+    { name: "tg-desk", domain: "leads", workflow: "tg-desk", consumes: ["task.human.decision_requested", "task.comms.telegram_message", "task.leads.collected", "task.leads.bid_sent"], produces: ["task.comms.telegram_reply_requested", "task.leads.bid_send_requested"], cell_contract_version: 1 },
+    { name: "getapro-bid-send", domain: "leads", workflow: "send", consumes: ["task.leads.bid_send_requested"], produces: [], cell_contract_version: 1 },
+  ]);
+  mkdirSync(join(root, "out", "config", "cells"), { recursive: true });
+  writeFileSync(join(root, "out", "config", "cells", "tg-desk.json"), JSON.stringify({ enabled: true, ownerChatId: OWNER }));
+  const cell = await Cell.open({ cellRoot: CELL_ROOT, orgRoot: join(CELL_ROOT, "..", ".."), instanceRoot: root, medium, registry });
+  const tell = async (type: string, payload: Record<string, unknown>, key: string) => {
+    const r = await cell.invoke(payload, { type, idempotencyKey: key });
+    assert.equal(r.status, "ok", r.error ?? "");
+    return r.emitted.flatMap((e) => e.delivered);
+  };
+  const press = (update_id: number) => tell("task.comms.telegram_message", { chat_id: OWNER, text: "/send_486562", update_id }, `tg:${update_id}`);
+
+  await tell("task.human.decision_requested", DECISION, "ask:1");
+  assert.deepEqual(await press(1), ["getapro-bid-send"]);
+  await tell("task.leads.bid_sent", { jobId: "486562", ok: false, why: "the GetaPro session cookie is dead" }, "sent:1");
+  assert.deepEqual(await press(2), ["getapro-bid-send"], "the second press is a new request, not a repeat the wire may drop");
+
+  medium.budget.close();
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("the same press run twice by the engine asks for the same send again, under the same key", () => {
+  // The store is written before the request reaches the wire. A crash in between must not leave the job
+  // «sending» with nobody sending it.
+  const store = emptyStore();
+  desk(ctxOf("task.human.decision_requested", DECISION), store, NOW);
+  const press = () => desk(ctxOf("task.comms.telegram_message", { chat_id: OWNER, text: "/send_486562", update_id: 7 }), store, NOW);
+  const [one, two] = [press(), press()];
+  assert.equal(two.emit[0]!.type, "task.leads.bid_send_requested");
+  assert.equal(two.emit[0]!.idempotency_key, one.emit[0]!.idempotency_key);
 });

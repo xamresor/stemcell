@@ -14,11 +14,12 @@
 //
 // What changed: the signals arrive as data. v2's nurse read the event log, the spool and each cell's
 // budget ledger by path; here `look` and `codes` are declared observations and layer 2 computes them.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { StepContext, StepResult } from "@stem-cell/cell";
 import { advise, type Advisory, type CheckResult } from "./advise.js";
 import { initialRecord, judge, type CellRecord, type JudgeSettings, type Transition } from "./judge.js";
+import { writeJsonAtomic } from "./json-file.js";
 import { promotionReady } from "./maturation.js";
 
 export interface NurseSettings extends JudgeSettings {
@@ -82,7 +83,6 @@ interface OrganismSummary {
   stability?: { step: string; executor: string; measured?: number; shadow?: { judged: number; matched: number } }[];
 }
 
-/** Pure: the whole verdict pass, so a test needs neither a disk nor a clock. */
 /**
  * Which cells wait for a type nobody in this organism announces — a FACT, computed from the manifests.
  *
@@ -92,8 +92,8 @@ interface OrganismSummary {
  * it is idle, and idle is a legitimate state. The symmetric case was settled the same way on 2026-08-02:
  * announcing a type nobody consumes is normal too.
  *
- * The number stays visible where facts live — the wiring map (`npm run graph`) and the organism view — and
- * stops arriving as a decision with an owner and a deadline. A nurse who asks a person to sign for a cell
+ * The fact stays visible where facts live — the wiring map (`npm run graph`) and this cell's own run record
+ * (`waitsForNobody`) — and stops arriving as a decision with an owner and a deadline. A nurse who asks a person to sign for a cell
  * sitting quietly is a nurse people stop reading.
  */
 export function danglingConsumes(cells: OrganismSummary[], announcedElsewhere: string[] = []): { cell: string; type: string }[] {
@@ -105,6 +105,7 @@ export function danglingConsumes(cells: OrganismSummary[], announcedElsewhere: s
   return cells.flatMap((c) => (c.consumes ?? []).filter((t) => !announced.has(t)).map((t) => ({ cell: c.name, type: t })));
 }
 
+/** Pure: the whole verdict pass, so a test needs neither a disk nor a clock. */
 export function sweepOnce(
   state: NurseState,
   cells: OrganismSummary[],
@@ -113,19 +114,10 @@ export function sweepOnce(
   nowMs: number,
   /** the pool is organism-wide: when it is spent, every cell is in anabiosis, not just one */
   poolExhausted = false,
-  /**
-   * Types announced by something outside `cells`: the schedule's occasions, and the nurse's own
-   * produces[] — she is filtered out of the list she sweeps (she does not diagnose herself), and
-   * without this every consumer of her verdicts would read as waiting for a message nobody sends.
-   */
-  announcedElsewhere: string[] = [],
 ): { rows: SweepRow[]; nextState: NurseState } {
   const sweepIdx = state.sweep + 1;
   const rows: SweepRow[] = [];
   const records: Record<string, CellRecord> = { ...state.cells };
-  // Computed over the WHOLE organism, once: a wire is a fact about two cells, not about one. Kept as a
-  // FACT and no longer raised as a verdict (2026-08-19) — see danglingConsumes for the rule.
-  const wiringFacts = danglingConsumes(cells, announcedElsewhere);
 
   for (const c of cells) {
     const obs = {
@@ -175,12 +167,8 @@ export function sweepOnce(
         });
       }
     }
-    // Wiring is always on, and for the same reason as diagnostics: a cell waiting for a type nobody
-    // sends is not a threshold anybody would want to tune, it is a fact about the map.
-    // No wiring verdict is raised here any more. A cell waiting for work nobody sends is idle, not faulty,
-    // and idleness does not need a person's signature. The fact itself is not lost: `danglingConsumes` is
-    // what the wiring map prints and what the organism view carries.
-    // a wire somebody has since connected drops its latch, so a later break can speak again
+    // No wiring verdict is raised here (2026-08-19): a cell waiting for work nobody sends is idle, not
+    // faulty, and idleness does not need a person's signature. The step below records it as a fact.
     // Latches left by the old verdict are cleared once, so an organism upgraded from an older release
     // stops repeating a question that is no longer asked.
     for (const key of Object.keys(next.commands)) {
@@ -260,21 +248,22 @@ export default async function sweep(ctx: StepContext): Promise<StepResult> {
   const path = statePath(ctx);
   const state = readState(path);
   const totals = view?.totals;
+  // She does not diagnose herself.
+  const swept = (view?.cells ?? []).filter((c) => c.name !== ctx.cell);
   const { rows, nextState } = sweepOnce(
     state,
-    // She does not diagnose herself — but a wire is a fact about the whole organism, so her own
-    // produces[] must still count as announced or every consumer of her verdicts reads as broken.
-    (view?.cells ?? []).filter((c) => c.name !== ctx.cell),
+    swept,
     codes,
     settings,
     Date.now(),
     Boolean(totals && totals.limitUsd > 0 && totals.spentUsd >= totals.limitUsd),
-    // the schedule's occasions, plus her own verdicts — see the parameter's note
-    [...(view?.scheduled ?? []), ...((view?.cells ?? []).find((c) => c.name === ctx.cell)?.produces ?? [])],
   );
+  // A wire is a fact about the whole organism: the schedule's occasions and her own verdicts count as
+  // announced too, or every scheduled cell and every reader of hers would look like nobody feeds it.
+  const ownTypes = (view?.cells ?? []).find((c) => c.name === ctx.cell)?.produces ?? [];
+  const waitsForNobody = danglingConsumes(swept, [...(view?.scheduled ?? []), ...ownTypes]);
 
-  mkdirSync(ctx.paths.cellOut, { recursive: true });
-  writeFileSync(path, JSON.stringify(nextState, null, 2));
+  writeJsonAtomic(path, nextState);
 
   const emit = emissionsFor(rows);
   return {
@@ -283,6 +272,7 @@ export default async function sweep(ctx: StepContext): Promise<StepResult> {
       sweep: nextState.sweep,
       looked: rows.length,
       said: emit.length,
+      waitsForNobody,
       rows: rows.filter((r) => r.transition || r.advisories.length),
     },
     evidence: [path],

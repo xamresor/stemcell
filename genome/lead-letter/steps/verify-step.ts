@@ -2,8 +2,10 @@
 //
 // It parses the drafts, checks each one against the listing it answers, writes the survivors to disk as
 // evidence, and turns each into ONE decision for a person: send it, rewrite it, or drop it. A draft that
-// fails a check is not quietly fixed and not quietly published — it is reported, and if none survive the
-// run asks for a human instead of announcing success.
+// fails a check is not quietly fixed and not quietly published. Every listing that ends without a letter —
+// refused, missing from the answer, or over the cap — goes to a person in one question; if no letter
+// survives at all, the run itself stops for a human instead of announcing success.
+import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { StepContext, StepResult } from "@stem-cell/cell";
@@ -53,7 +55,7 @@ export default async function verifyStep(ctx: StepContext): Promise<StepResult> 
   const rules = {
     vocabulary: picked.vocabulary,
     minChars: cfg.minChars ?? 350,
-    maxChars: cfg.maxChars ?? 2200,
+    maxChars: cfg.maxChars ?? 2000,
     floorEurPerHour: cfg.floorEurPerHour ?? 50,
     maxYears: cfg.maxYears ?? 13,
   };
@@ -108,19 +110,50 @@ export default async function verifyStep(ctx: StepContext): Promise<StepResult> 
     });
   }
 
+  const answered = new Set(drafts.map((d) => d.id));
+  for (const l of picked.sent) if (!answered.has(l.id)) rejected.push({ id: l.id, problems: ["no letter came back for it"] });
+
   const out: LetterOut = {
     drafted,
     rejected: [...rejected, ...(problems.length ? [{ id: "(answer)", problems }] : [])],
-    counts: { asked: picked.sent.length, drafted: drafted.length, rejected: rejected.length + (problems.length ? 1 : 0), deferred: picked.deferred },
+    counts: { asked: picked.sent.length, drafted: drafted.length, rejected: rejected.length + (problems.length ? 1 : 0), deferred: picked.deferred.length },
     emit,
   };
 
   if (drafted.length === 0) {
     return {
       output: { ...out, emit: [] },
-      needsHuman: `no draft survived the checks: ${[...rejected.map((r) => `${r.id}: ${r.problems.join("; ")}`), ...problems].slice(0, 3).join(" | ")}`,
+      needsHuman: `no draft survived the checks: ${[...rejected.map((r) => `${r.id}: ${r.problems.join("; ")}`), ...problems].slice(0, 3).join(" | ")}${picked.deferred.length ? ` — and over the cap, never tried: ${picked.deferred.map((l) => l.id).join(", ")}` : ""}`,
       ...(evidence.length ? { evidence } : {}),
     };
   }
+  if (rejected.length + picked.deferred.length > 0) emit.push(askAboutUnwritten(rejected, picked));
   return { output: out, evidence };
+}
+
+/** One question about every kept listing that has no letter. Its identity is the set of ids, so a rerun asks once. */
+function askAboutUnwritten(rejected: LetterOut["rejected"], picked: PickOut): NonNullable<LetterOut["emit"]>[number] {
+  const listing = new Map([...picked.sent, ...picked.deferred].map((l) => [l.id, l]));
+  const left = [
+    ...rejected.map((r) => ({ id: r.id, why: r.problems.join("; ") })),
+    ...picked.deferred.map((l) => ({ id: l.id, why: `over the cap of ${picked.sent.length} letters a run` })),
+  ];
+  // not `letter-…`: that prefix belongs to a real letter, and the desk and the ledger read it that way
+  const id = `unwritten-${createHash("sha256").update(left.map((l) => l.id).sort().join("\n")).digest("hex").slice(0, 12)}`;
+  return {
+    type: "task.human.decision_requested",
+    idempotency_key: id,
+    payload: {
+      id,
+      title: `${left.length} kept listing(s) have no letter`,
+      detail: [
+        ...left.map((l) => `- ${listing.get(l.id)?.title || l.id} (${l.id}) ${listing.get(l.id)?.url ?? ""}\n  ${l.why}`),
+        "",
+        "Neither answer starts a new draft: write to the ones worth it by hand.",
+      ].join("\n"),
+      options: ["reviewed", "ignore"],
+      askedBy: "lead-letter",
+      subject: { listings: left.map((l) => l.id) },
+    },
+  };
 }

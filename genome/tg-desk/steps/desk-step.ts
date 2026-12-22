@@ -6,12 +6,13 @@
 //   task.leads.collected           → counted, so «статус» can say when new jobs last appeared
 //   task.leads.bid_sent            → the outcome of a send, told to the owner
 // The store is this cell's own file; nothing here reads another cell's out/.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { StepContext, StepResult } from "@stem-cell/cell";
 import { HELP, commandOf, costOf, dayOf, emptyStore, offerText, priceText, statusText, type Store } from "./desk.js";
+import { readJson, writeJsonAtomic } from "./json-file.js";
 
-interface Config { ownerChatId?: number; timeZone?: string }
+/** `timezone` is the organism's (config/organism.json); `timeZone` is this cell's own older key and wins. */
+interface Config { ownerChatId?: number; timeZone?: string; timezone?: string }
 
 type Emit = { type: string; payload: Record<string, unknown>; idempotency_key: string };
 
@@ -22,7 +23,7 @@ export function storeFile(ctx: StepContext): string {
 export function desk(ctx: StepContext, store: Store, nowIso: string): { emit: Emit[]; note: string } {
   const cfg = ctx.config as Config;
   const owner = Number(cfg.ownerChatId);
-  const tz = cfg.timeZone ?? "Europe/Riga";
+  const tz = cfg.timeZone ?? cfg.timezone ?? "Europe/Riga";
   const input = ctx.input;
   const say = (text: string, key: string): Emit => ({ type: "task.comms.telegram_reply_requested", payload: { chat_id: owner, text }, idempotency_key: `desk:${key}` });
 
@@ -99,10 +100,14 @@ export function desk(ctx: StepContext, store: Store, nowIso: string): { emit: Em
       // the owner's own number replaces the offer whole: «/send_1_900» is one price, not the low end of the old range
       const costTo = cmd.cost !== undefined ? cmd.costTo : p.costTo;
       if (cost === null) return { emit: [say(`В письме нет цены — пришли /send_${p.id}_<цена>, например /send_${p.id}_200.`, key)], note: `no price for ${p.id}` };
-      if (p.state === "sending") return { emit: [say(`«${p.title}» уже отправляется, жду ответа GetaPro.`, key)], note: `already sending ${p.id}` };
+      // Keyed by the PRESS, not by the job and the price: after a failed send the owner presses the same
+      // command again, and a key without the press would be dropped on the wire as a repeat of the first.
+      const sendKey = `send:${p.id}:${cost}:${costTo ?? ""}:${String(input["update_id"] ?? nowIso)}`;
+      if (p.state === "sending" && p.sendKey !== sendKey) return { emit: [say(`«${p.title}» уже отправляется, жду ответа GetaPro.`, key)], note: `already sending ${p.id}` };
       p.state = "sending";
+      p.sendKey = sendKey;
       return {
-        emit: [{ type: "task.leads.bid_send_requested", payload: { jobId: p.id, cost, ...(costTo !== undefined ? { costTo } : {}), message: p.letter, title: p.title, url: p.url }, idempotency_key: `send:${p.id}:${cost}:${costTo ?? ""}` }],
+        emit: [{ type: "task.leads.bid_send_requested", payload: { jobId: p.id, cost, ...(costTo !== undefined ? { costTo } : {}), message: p.letter, title: p.title, url: p.url }, idempotency_key: sendKey }],
         note: `send ${p.id} for ${priceText(cost, costTo)}`,
       };
     }
@@ -114,9 +119,8 @@ export default async function deskStep(ctx: StepContext): Promise<StepResult> {
   const owner = Number((ctx.config as Config).ownerChatId);
   if (!Number.isFinite(owner) || owner === 0) return { needsHuman: "config.ownerChatId is not set — the desk does not know whose chat it is" };
   const file = storeFile(ctx);
-  const store = existsSync(file) ? { ...emptyStore(), ...(JSON.parse(readFileSync(file, "utf8")) as Store) } : emptyStore();
+  const store: Store = { ...emptyStore(), ...readJson<Partial<Store>>(file, {}) };
   const { emit, note } = desk(ctx, store, new Date().toISOString());
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, JSON.stringify(store, null, 1));
+  writeJsonAtomic(file, store);
   return { output: { emit, note }, evidence: [file] };
 }

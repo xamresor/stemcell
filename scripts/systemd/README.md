@@ -8,15 +8,17 @@ They are **user units** deliberately: no root, no system-wide install, and every
 instance directory the landing already created.
 
 ```bash
+# read them first, then fill the three placeholders: where it landed, the port, the budget in dollars
 mkdir -p ~/.config/systemd/user
-sed "s|@TARGET@|$HOME/stem-cell|g" *.service *.timer > /dev/null   # read them first
-cp stem-cell-*.service stem-cell-*.timer ~/.config/systemd/user/
-# edit the three @-placeholders in the copies: @TARGET@, @PORT@, @BUDGET@
+for unit in stem-cell*.service stem-cell*.timer stem-cell.target; do
+  sed "s|@TARGET@|$HOME/stem-cell|g; s|@PORT@|8899|g; s|@BUDGET@|5|g" "$unit" > ~/.config/systemd/user/"$unit"
+done
 systemctl --user daemon-reload
 # one process for everything (a workstation):
-systemctl --user enable --now stem-cell-console.service stem-cell-pump.service stem-cell-due.timer
+systemctl --user enable --now stem-cell-console.service stem-cell-pump.service \
+  stem-cell-due.timer stem-cell-supervise.timer
 # …or a process per cell copy (a server):
-systemctl --user enable --now stem-cell-door.service stem-cell-due.timer \
+systemctl --user enable --now stem-cell-door.service stem-cell-due.timer stem-cell-supervise.timer \
   'stem-cell-cell@dashboard' 'stem-cell-cell@task-intake:1' 'stem-cell-cell@task-intake:2'
 systemctl --user enable --now stem-cell.target
 loginctl enable-linger "$USER"   # so the organism survives logout
@@ -73,6 +75,16 @@ npx tsx scripts/stem-cell.ts supervise --restart  # …and bring back the ones t
 It is also exported: `stemcell_copy_state{copy,role,state}`, `stemcell_copy_heartbeat_age_seconds` and
 `stemcell_copies_not_beating` on `/_metrics`, so a monitoring system notices without anybody typing.
 
+## After a landing
+
+A process that is already running keeps the old release. The pump notices by itself: it looks up `current` on
+every pass. The door, the console and the cells do not, so give the landing a hook it will run:
+
+```bash
+printf '#!/bin/sh\nsystemctl --user try-restart "stem-cell-*.service"\n' > ~/stem-cell/state/reload
+chmod +x ~/stem-cell/state/reload
+```
+
 ## What these units do NOT do
 
 They do not restart a red release, and they do not decide whether it is healthy — the landing does that
@@ -123,7 +135,7 @@ call; `STEM_CELL_CODEX_JAIL=off` switches it off on purpose.
 mail: every route but `/_health` then asks for it (the browser's own dialog, or `Authorization: Bearer`).
 Without it the pages are open to everything that reaches loopback on the box.
 
-**A cell keeps only its own secrets.** One `.env` feeds every unit, but a cell's process drops, at start,
+**A cell keeps only its own secrets.** One `.env` (`<target>/state/.env`) feeds the units that run workers or pages, but a cell's process drops, at start,
 every name that only other cells declare in `[health] env`, and the engine's signing key. A secret that no
 manifest declares is not dropped, so declare what a cell needs. `pump` and `run` hold several cells in one
 process and cannot do this.

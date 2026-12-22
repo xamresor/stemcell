@@ -122,3 +122,17 @@ test("through layer 2: the signed decision actually reaches cell-smith, and nobo
   medium.budget.close();
   rmSync(root, { recursive: true, force: true });
 });
+
+test("an answer saved but not announced is announced by the retry; the same button pressed later is not", async () => {
+  const root = mkdtempSync(join(tmpdir(), "sc3-visa-retry-"));
+  await pending(ctxFor(root, "task.ops.wiring_broken", VERDICT));
+  const press = (messageKey, chose = "forge") => pending({ ...ctxFor(root, "task.human.decision_requested", { decide: { id: "wiring:waiter:task.nobody.sends_this", chose, who: "Romans" } }), messageKey });
+  const keys = (r) => (r.output.emit ?? []).map((e) => e.idempotency_key);
+
+  const first = await press("answer:1");
+  assert.equal(keys(first).length, 2);
+  // the process died before the engine sent anything: the engine runs the same message again
+  assert.deepEqual(keys(await press("answer:1")), keys(first));
+  assert.deepEqual(keys(await press("answer:2")), [], "another press is not a retry");
+  rmSync(root, { recursive: true, force: true });
+});

@@ -7,12 +7,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MemoryDelivery, MemoryJournal, Ledger, fixedClock, type Medium } from "@stem-cell/medium";
 import { Cell } from "../src/runtime.js";
 import { parseManifest } from "../src/manifest.js";
-import { serveCell, matchRoute, safeJoin, MAX_BODY_BYTES, type Serving } from "../src/serve.js";
+import { serveCell, serveDoor, matchRoute, safeJoin, MAX_BODY_BYTES, type Serving } from "../src/serve.js";
+import { followJournal, fromAnotherSite } from "../src/http.js";
 
 interface Fixture {
   root: string;
@@ -226,6 +229,21 @@ test("a POST becomes an envelope and goes through the queue — not a private pa
   assert.equal(again.status, 429);
   assert.match(JSON.stringify(await again.json()), /already seen/);
 
+  await s.close();
+  f.cleanup();
+});
+
+test("work that has to wait is answered as accepted: told refused, the caller would send it twice", async () => {
+  const f = fixture();
+  f.write("gate", GATE.replace("queue_limit = 5", "queue_limit = 5\nmax_runs_per_hour = 1"), { "steps/keep.mjs": KEEP_MJS });
+  const { s, url } = await open(f, "gate", { snapshot: false });
+  const post = async () => {
+    const res = await fetch(`${url}/submit`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    return [res.status, ((await res.json()) as { status: string }).status];
+  };
+  assert.deepEqual(await post(), [202, "ok"]);
+  assert.deepEqual(await post(), [202, "deferred"]);
+  assert.equal(f.medium.delivery.depth("gate"), 1, "it is in the queue and will run");
   await s.close();
   f.cleanup();
 });
@@ -573,4 +591,74 @@ test("a machine that is not just yours can lock the routes that DO something", a
     await s.close();
     f.cleanup();
   }
+});
+
+/** One raw request: `fetch` tidies an address up before sending it, and the untidy ones are the point here. */
+const raw = (port: number, path: string, headers = ""): Promise<string> =>
+  new Promise((done) => {
+    let answer = "";
+    const socket = connect(port, "127.0.0.1", () => socket.write(`GET ${path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n${headers}\r\n`));
+    socket.on("data", (d) => (answer += String(d)));
+    socket.on("error", () => {});
+    socket.on("close", () => done(answer.split("\r\n")[0] ?? ""));
+  });
+
+// Found 2026-12-22: `GET //` ended the process, before the password was asked for.
+test("no address can take a door down, with or without the password", async () => {
+  const f = fixture();
+  f.write("viewer", VIEWER, { "steps/render.mjs": RENDER_MJS });
+  const { s } = await open(f, "viewer", { snapshot: false, readPassword: "secret" });
+  const door = await serveDoor({ instanceRoot: f.root, cells: [{ name: "viewer" }], port: 0, readPassword: "secret", log: () => {} });
+  for (const port of [s.port, door.port]) {
+    for (const path of ["//", "/cell/%/", "/%zz", "http://", "/cell/viewer/%"]) assert.match(await raw(port, path), /^HTTP\/1\.1 400 /, path);
+    assert.match(await raw(port, "/_cells"), / 401 /, "still up, still locked");
+  }
+  await door.close();
+  await s.close();
+  f.cleanup();
+});
+
+test("on an unlocked machine a page of another site still cannot press the buttons", async () => {
+  const f = fixture();
+  f.write("viewer", VIEWER.replace('{ path = "/fresh"', '{ path = "/submit", kind = "invoke", type = "task.demo.tick" },\n  { path = "/fresh"'), { "steps/render.mjs": RENDER_MJS });
+  const { s, url } = await open(f, "viewer", { snapshot: false });
+  const post = async (headers: Record<string, string>) => (await fetch(`${url}/submit`, { method: "POST", body: "{}", headers })).status;
+  assert.equal(await post({ origin: "https://evil.example" }), 403);
+  assert.equal(await post({ origin: "null" }), 403);
+  assert.equal(await post({ origin: `http://127.0.0.1:${s.port}` }), 202, "its own page");
+  assert.equal(await post({}), 202, "a script");
+  assert.equal(fromAnotherSite({ headers: { "sec-fetch-site": "cross-site" } } as unknown as IncomingMessage), true);
+  assert.equal(fromAnotherSite({ headers: { "sec-fetch-site": "same-origin", origin: "https://console.example", host: "127.0.0.1" } } as unknown as IncomingMessage), false, "behind a proxy that renames the host");
+  await s.close();
+  f.cleanup();
+});
+
+test("a port that is taken is an error the caller gets", async () => {
+  const f = fixture();
+  f.write("viewer", VIEWER, { "steps/render.mjs": RENDER_MJS });
+  const { s } = await open(f, "viewer", { snapshot: false });
+  await assert.rejects(() => open(f, "viewer", { snapshot: false, port: s.port }), /EADDRINUSE/);
+  await s.close();
+  f.cleanup();
+});
+
+test("the event feed sends each event once, also when many share a millisecond", async () => {
+  const clock = fixedClock();
+  const journal = new MemoryJournal(clock);
+  const note = (n: string) => journal.append({ runId: n, cell: "c", step: "s", executor: "code", ms: 0, outputHash: "" });
+  note("before");
+  const got: string[] = [];
+  const page = { write: (t: string) => got.push(...[...t.matchAll(/"runId":"(\w+)"/g)].map((m) => m[1]!)) } as unknown as ServerResponse;
+  const stop = followJournal(journal, 5, () => [page]);
+  const settle = () => new Promise((r) => setTimeout(r, 30));
+  note("a");
+  note("b");
+  await settle();
+  note("c");
+  await settle();
+  clock.advance(1);
+  note("d");
+  await settle();
+  stop();
+  assert.deepEqual(got, ["a", "b", "c", "d"]);
 });

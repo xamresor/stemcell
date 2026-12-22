@@ -9,19 +9,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 import type { spawn } from "node:child_process";
 import { CliModel } from "../src/model-cli.js";
 
 function fakeSpawn(seen: { args: string[][] }): typeof spawn {
   return ((cmd: string, args: string[]) => {
     seen.args.push([cmd, ...args]);
-    const child = new EventEmitter() as EventEmitter & { stdout: EventEmitter; stderr: EventEmitter; kill(): void };
-    child.stdout = new EventEmitter();
-    child.stderr = new EventEmitter();
+    const child = new EventEmitter() as EventEmitter & { stdout: PassThrough; stderr: PassThrough; kill(): void };
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
     child.kill = () => {};
     setImmediate(() => {
-      child.stdout.emit("data", JSON.stringify({ result: "ok", total_cost_usd: 0.01 }));
-      child.emit("close", 0);
+      child.stdout.on("end", () => child.emit("close", 0));
+      child.stdout.end(JSON.stringify({ result: "ok", total_cost_usd: 0.01 }));
     });
     return child;
   }) as unknown as typeof spawn;

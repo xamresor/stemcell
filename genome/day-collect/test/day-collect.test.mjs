@@ -97,3 +97,26 @@ test(
     rmSync(root, { recursive: true, force: true });
   },
 );
+
+/** Ask the worker's own module, in its own language. The Google libraries are imported late, so none are needed. */
+const python = (code, env = {}) => {
+  const p = spawnSync("python3", ["-B", "-c", `import sys; sys.path.insert(0, ${JSON.stringify(join(CELL_ROOT, "steps"))})\nimport collect\nfrom zoneinfo import ZoneInfo\n${code}`], { encoding: "utf8", env: { ...process.env, ...env } });
+  assert.equal(p.status, 0, p.stderr);
+  return p.stdout.trim();
+};
+const skip = hasPython ? false : "no python3 on this machine";
+
+test("the day asked of the calendar is the owner's day, also when the clocks change", { skip }, () => {
+  const day = (d, zone) => python(`print(*(t.isoformat() for t in collect.day_window("${d}", ZoneInfo("${zone}"))))`).split(" ");
+  assert.deepEqual(day("2026-08-01", "Europe/Riga"), ["2026-08-01T00:00:00+03:00", "2026-08-02T00:00:00+03:00"]);
+  assert.deepEqual(day("2026-10-25", "Europe/Riga"), ["2026-10-25T00:00:00+03:00", "2026-10-26T00:00:00+02:00"], "a day of 25 hours is still one day");
+});
+
+test("a credentials folder under ~ is found: the person is told which real file is missing", { skip }, () => {
+  const home = mkdtempSync(join(tmpdir(), "sc3-home-"));
+  const p = spawnSync("python3", ["-B", join(CELL_ROOT, "steps", "collect.py")], { encoding: "utf8", env: { ...process.env, HOME: home }, input: JSON.stringify({ config: { credentialsDir: "~/.config/google", timezone: "Europe/Riga" }, input: {} }) });
+  const said = JSON.parse(p.stdout);
+  assert.equal(said.needsHuman, true);
+  assert.ok(said.error.includes(join(home, ".config/google", "credentials.json")), said.error);
+  rmSync(home, { recursive: true, force: true });
+});

@@ -27,16 +27,37 @@ export interface Claim {
   question?: string | null;
 }
 
+const record = (v: unknown): Record<string, unknown> | undefined => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined);
+/** A field as text. A model may answer `"title": 5`; a list or an object is not a value and counts as absent. */
+const text = (v: unknown): string | null => (typeof v === "string" || typeof v === "number" ? String(v).trim() || null : null);
+
+function personFrom(v: unknown): ClaimPerson[] {
+  const p = record(v);
+  const name = text(p?.["name"]);
+  if (!p || !name) return [];
+  const email = text(p["email"]);
+  return [{ name, title: text(p["title"]), organisation: text(p["organisation"]), email: email?.includes("@") ? email : null, relationship: text(p["relationship"]) }];
+}
+
 /** The model's answer, or undefined when it is not a claim at all. Tolerates prose around the object. */
 export function parseClaim(answer: string): Claim | undefined {
   const stripped = answer.replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/i, "").trim();
   const body = stripped.startsWith("{") ? stripped : (stripped.match(/\{[\s\S]*\}/) ?? [""])[0];
   if (!body) return undefined;
   try {
-    const v = JSON.parse(body) as Partial<Claim>;
-    if (!v || typeof v !== "object" || typeof v.understood !== "boolean") return undefined;
-    const people = Array.isArray(v.people) ? v.people.filter((p) => p && typeof p.name === "string" && p.name.trim()) : [];
-    return { ...v, understood: v.understood, people } as Claim;
+    const v = record(JSON.parse(body));
+    if (typeof v?.["understood"] !== "boolean") return undefined;
+    const opp = record(v["opportunity"]);
+    const act = record(v["activity"]);
+    // Every field is read as the type the rest of this file relies on: one odd value must not cost the note.
+    return {
+      understood: v["understood"],
+      people: Array.isArray(v["people"]) ? v["people"].flatMap(personFrom) : [],
+      opportunity: opp ? { title: text(opp["title"]) ?? "", type: text(opp["type"]) ?? "", stage: text(opp["stage"]) ?? "", person: text(opp["person"]) } : null,
+      activity: act ? { type: text(act["type"]) ?? "", body: text(act["body"]) ?? "", date: text(act["date"]), follow_up_date: text(act["follow_up_date"]) } : null,
+      reply: text(v["reply"]) ?? "",
+      question: text(v["question"]),
+    };
   } catch {
     return undefined;
   }

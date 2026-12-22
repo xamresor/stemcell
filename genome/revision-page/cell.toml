@@ -11,7 +11,7 @@ name = "revision-page"
 domain = "revision"
 workflow = "revision-page"
 cell_contract_version = 1
-cell_version = "0.1.0"
+cell_version = "0.1.1"
 consumes = ["task.revision.manifested", "task.revision.audited", "task.human.decided"]
 produces = ["task.revision.submitted"]
 

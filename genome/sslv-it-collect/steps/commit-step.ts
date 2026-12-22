@@ -3,10 +3,9 @@
 // It records the ids we are ABOUT to announce, so a crash before this point costs one wasted scan and
 // never a lost listing. The store is trimmed: a rail that runs for a year should not carry a megabyte of
 // ids for vacancies that expired in spring.
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
 import type { StepContext, StepResult } from "@stem-cell/cell";
 import type { Listing } from "./rss.js";
+import { writeJsonAtomic } from "./json-file.js";
 import { readSeen } from "./pick-step.js";
 import type { EnrichOut } from "./enrich-step.js";
 
@@ -26,8 +25,7 @@ export default async function commitStep(ctx: StepContext): Promise<StepResult> 
   if (!e) return { output: null, needsHuman: "the enrich step produced nothing — nothing to commit" };
   const keep = (ctx.config as { seenKeep?: number }).seenKeep ?? 4000;
 
-  mkdirSync(dirname(e.seenFile), { recursive: true });
-  writeFileSync(e.seenFile, JSON.stringify([...e.fresh.map((l) => l.id), ...readSeen(e.seenFile)].slice(0, keep)));
+  writeJsonAtomic(e.seenFile, [...e.fresh.map((l) => l.id), ...readSeen(e.seenFile)].slice(0, keep));
 
   const out: Collected = {
     source: "ss.lv",

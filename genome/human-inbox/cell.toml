@@ -40,7 +40,7 @@ name = "human-inbox"
 domain = "escalation"
 workflow = "human-inbox"
 cell_contract_version = 1
-cell_version = "0.2.0"
+cell_version = "0.3.0"
 # One type, and only one: somebody asking for a decision. This is still not a page woken by a generic
 # tick — the six pages that listened to `task.ops.tick` are the reason that is a rule — it is a cell
 # being handed a specific question that a specific person must answer.

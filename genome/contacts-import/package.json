@@ -1,6 +1,6 @@
 {
   "name": "@stem-cell/contacts-import",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "A CSV of contacts (LinkedIn, Google, any) becomes cards in the book, once — matched by e-mail then name, never overwriting what is already there, zero LLM.",

@@ -88,7 +88,7 @@ export function migrate(db: SqlDatabase, ladder: Migration[], opts: { target?: n
       db.exec("COMMIT");
     } catch (e) {
       db.exec("ROLLBACK");
-      throw new Error(`migrate(${label}): up to ${v} failed — ${(e as Error).message}`);
+      throw new Error(`migrate(${label}): up to ${v} failed — ${(e as Error).message}`, { cause: e });
     }
     applied.push(v);
   }
@@ -103,7 +103,7 @@ export function migrate(db: SqlDatabase, ladder: Migration[], opts: { target?: n
       db.exec("COMMIT");
     } catch (e) {
       db.exec("ROLLBACK");
-      throw new Error(`migrate(${label}): down from ${v} failed — ${(e as Error).message}`);
+      throw new Error(`migrate(${label}): down from ${v} failed — ${(e as Error).message}`, { cause: e });
     }
     applied.push(v - 1);
   }

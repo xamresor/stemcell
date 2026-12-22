@@ -18,6 +18,8 @@ export interface Pending {
   basis?: string;
   askedAt: string;
   state: "waiting" | "sending";
+  /** which press is being sent — so a retry of that press asks again, and another press does not */
+  sendKey?: string;
 }
 
 export interface SentRow { id: string; title: string; cost: number; costTo?: number; at: string; position?: number; total?: number }

@@ -6,7 +6,8 @@
 # one workflow — and the envelope's TYPE tells the worker which way a run is going.
 #
 # WHOSE MAIL IT READS. Only the owner's: a message from anybody not in `allowedSenders` is dropped unread,
-# counted, never parsed. A contact book that took notes from any e-mail address would let a stranger write
+# counted, never parsed. The list reads the From header, which can be forged; `authServer` adds the mail
+# server's own dmarc verdict (steps/bridge.py says what that is worth). A contact book that took notes from any e-mail address would let a stranger write
 # into it by writing to it (invariant 10 — what comes from the world is data, and here it is not even that).
 # Bodies are copied, never interpreted; interpreting is task-intake's job, one envelope later.
 #
@@ -23,7 +24,7 @@ name = "mail-gateway"
 domain = "comms"
 workflow = "mail-bridge"
 cell_contract_version = 1
-cell_version = "0.1.0"
+cell_version = "0.2.0"
 consumes = ["task.comms.mail_poll_due", "task.comms.mail_send_requested"]
 # Two kinds of mail leave here under two names, and the difference is who may act on them:
 #   task.comms.mail_message — the OWNER's mail (allowedSenders): an instruction, read by task-intake.

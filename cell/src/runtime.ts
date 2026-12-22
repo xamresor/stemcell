@@ -16,18 +16,19 @@ import { existsSync, mkdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import type { EffectClass } from "./manifest.js";
 import { loadManifest, type CellManifest, type MediumPort } from "./manifest.js";
-import type { Medium } from "@stem-cell/medium";
+import type { Claimed, Medium } from "@stem-cell/medium";
 import { loadLayeredConfig, loadDeploymentGrants, loadPolicy, loadTrustCarry, configLayers, type ConfigLayers, type Policy } from "./config.js";
 import { makeAiExecutor, makeCodeExecutor, makeMaintainExecutor, BudgetRefused, type ModuleLoader } from "./executors.js";
-import { runSteps, type RunOutcome, type StepContext, type StepOutcome } from "./steps.js";
+import { runSteps, type EngineOptions, type Executors, type RunOutcome, type StepContext, type StepOutcome } from "./steps.js";
 import { writeRunRecord } from "./records.js";
 import { fanOut, type FanOut } from "./routing.js";
 import { StaticRegistry, type AnyRegistry } from "./registry.js";
 import { low, worst, type TrustLabel } from "./trust.js";
 import { makeEnvelope, payloadOf, idemOf, traceOf, trustOf, typeOf, type Envelope, type Evidence } from "./envelope.js";
-import { runsInLastHour } from "./projections.js";
+import { MONEY_STEP, runsInLastHour } from "./projections.js";
 import { makeObserveExecutor } from "./observe.js";
 import type { Quarantine } from "./canary.js";
+import { BUSY_LIMIT_MS } from "./liveness.js";
 import { loadScheduledTypes } from "./schedule.js";
 
 export interface OpenOptions {
@@ -67,6 +68,14 @@ export interface OpenOptions {
  */
 export const SELF_TYPE = "serve.self";
 
+/** How long a message that met a limit waits before it is offered again. */
+const DEFER_MS = 60_000;
+
+/** The longest one run may keep renewing its lease. Past this it counts as hung and another copy may take over. */
+export const MAX_HOLD_MS = BUSY_LIMIT_MS;
+
+type Claim = Pick<Claimed, "seq" | "attempts">;
+
 export interface Receipt {
   runId: string;
   /** `refused` is not a failure: the cell was asked for something it will not do right now */
@@ -78,6 +87,8 @@ export interface Receipt {
   emitted: FanOut[];
   /** the label this run ended with, which is what its messages carry */
   trust?: TrustLabel;
+  /** refused for now: the message is back in the queue, no attempt used */
+  deferred?: boolean;
   /** the lease expired while this ran: another copy owns the message, so nothing was announced */
   staleClaim?: boolean;
   error?: string;
@@ -283,66 +294,149 @@ export class Cell {
     });
     const offered = this.offer(env);
     if (!offered.accepted) {
-      return {
-        runId: idemOf(env),
-        status: "refused",
-        steps: [],
-        evidence: [],
-        costUsd: 0,
-        emitted: [],
-        ...(offered.reason !== undefined ? { error: offered.reason } : {}),
-      };
+      return this.refusal(idemOf(env), offered.reason ?? "refused");
     }
-    const done = await this.pump(1);
-    return (
-      done[0] ?? { runId: idemOf(env), status: "refused", steps: [], evidence: [], costUsd: 0, emitted: [], error: "nothing was claimable" }
-    );
+    // This caller's own message, not the oldest one: the answer below goes back to whoever asked, and with a
+    // backlog the oldest message is somebody else's work.
+    const claimed = this.medium.delivery.claimNext(this.manifest.name, idemOf(env));
+    if (!claimed) return this.refusal(idemOf(env), "nothing was claimable");
+    return this.work(claimed);
   }
 
-  /** Work the queue: claim, run, settle. Returns a receipt per message actually handled. */
-  async pump(max = 1): Promise<Receipt[]> {
+  /** Work the queue: claim, run, settle. `max` counts the work done; a message put back for later is not work. */
+  async pump(max = 1, o: { onClaim?: () => void } = {}): Promise<Receipt[]> {
     const out: Receipt[] = [];
-    for (let i = 0; i < max; i++) {
+    let done = 0;
+    while (done < max) {
       const claimed = this.medium.delivery.claimNext(this.manifest.name);
       if (!claimed) break;
-      const env = JSON.parse(claimed.body) as Envelope;
-      out.push(await this.deliver(env, claimed.attempts, claimed));
+      o.onClaim?.();
+      const receipt = await this.work(claimed);
+      out.push(receipt);
+      if (!receipt.deferred) done++;
+      // Switched off or over the hourly limit stops every message, so leave the rest where they are. No money
+      // stops only this one: the next may not need the model, and it must not wait behind the one that does.
+      else if (this.notNow()) break;
     }
     return out;
+  }
+
+  /** Run one claimed message, renewing its lease while the work goes on. */
+  private async work(claimed: Claimed): Promise<Receipt> {
+    const { delivery, clock } = this.medium;
+    const startedAt = clock.now();
+    // A model call may take three minutes and a lease lasts two: without this a second copy would take the
+    // message over and do the same work, paid twice. It stops after MAX_HOLD_MS, so a step that never
+    // returns loses its message in the end.
+    const renewal = setInterval(() => {
+      if (clock.now() - startedAt > MAX_HOLD_MS) return;
+      try {
+        delivery.renew(claimed.seq, claimed.attempts);
+      } catch {
+        /* a busy store: the next tick tries again, and the fence decides who owns the message anyway */
+      }
+    }, delivery.leaseMs / 3);
+    renewal.unref();
+    try {
+      return await this.deliver(JSON.parse(claimed.body) as Envelope, claimed.attempts, claimed);
+    } finally {
+      clearInterval(renewal);
+    }
+  }
+
+  private refusal(runId: string, error: string, extra: Partial<Receipt> = {}): Receipt {
+    return { runId, status: "refused", steps: [], evidence: [], costUsd: 0, emitted: [], error, ...extra };
+  }
+
+  /** No money for the model: say so to a person once, and put the message back. */
+  private waitForMoney(env: Envelope, runId: string, reason: string, claim?: Claim): Receipt {
+    if (!this.moneyIsShort()) this.noteMoney("needs_human", `${reason} — work waits in the queue until there is money for it`);
+    return this.postpone(env, runId, reason, claim);
+  }
+
+  /** Has a person been told that this cell waits for money, and not yet that it is over? */
+  private moneyIsShort(): boolean {
+    return this.medium.journal.read({ cell: this.manifest.name, step: MONEY_STEP }).at(-1)?.status === "needs_human";
+  }
+
+  private canPay(): boolean {
+    return this.medium.budget.remaining() >= (this.manifest.budget?.max_usd_per_run ?? 0);
+  }
+
+  private noteMoney(status: "ok" | "needs_human", note: string): void {
+    const cell = this.manifest.name;
+    this.medium.journal.append({ runId: `money:${cell}:${this.medium.clock.now()}`, cell, step: MONEY_STEP, executor: "code", ms: 0, outputHash: "", status, note });
+  }
+
+  /**
+   * Did this very run already stop for lack of money? Then its first steps have run, and running them again
+   * every minute until somebody pays would repeat their work, and any effect they have, for nothing. A message
+   * that has not been tried is let through: it may turn out not to need the model at all.
+   */
+  private stillShortOfMoney(runId: string): string | undefined {
+    if (!this.manifest.budget || !this.moneyIsShort()) return undefined;
+    if (this.canPay()) {
+      this.noteMoney("ok", "there is money again");
+      return undefined;
+    }
+    if (!this.medium.journal.read({ cell: this.manifest.name }).some((e) => e.runId === runId)) return undefined;
+    return `budget refused: still less than $${this.manifest.budget.max_usd_per_run} left`;
+  }
+
+  /**
+   * Not now: switched off, over the hourly limit, or no money. The message goes back without using an
+   * attempt. It used to be left claimed, so every expired lease counted as an attempt and five of them —
+   * ten minutes — buried work that only had to wait (found 2026-12-22).
+   *
+   * A redraw is the exception: nobody waits for a page that was asked for a minute ago.
+   */
+  private postpone(env: Envelope, runId: string, reason: string, claim?: Claim): Receipt {
+    if (!claim) return this.refusal(runId, reason);
+    if (typeOf(env) === SELF_TYPE) {
+      this.medium.delivery.complete(claim.seq, claim.attempts);
+      return this.refusal(runId, reason);
+    }
+    this.medium.delivery.defer(claim.seq, claim.attempts, DEFER_MS);
+    return this.refusal(runId, reason, { deferred: true });
+  }
+
+  /** Why this cell will not run anything right now, if there is a reason. */
+  private notNow(): string | undefined {
+    const name = this.manifest.name;
+    if (!this.enabled) return `${name} is disabled in this deployment`;
+    const perHour = this.manifest.max_runs_per_hour;
+    if (perHour !== undefined && runsInLastHour(this.medium.journal, name, this.medium.clock.now()) >= perHour) {
+      return `max_runs_per_hour reached (${perHour}) — anabiosis, not overdraft`;
+    }
+    return undefined;
   }
 
   /**
    * The one place a run happens, whichever door the envelope came through.
    *
-   * When a `claim` is given, settling happens HERE and BEFORE the emission — because a copy whose lease
-   * expired while it worked does not own this message any more, and a result it announces would be a second
-   * answer to a question somebody else is already answering. It says so instead.
+   * With a `claim`, the order at the end is: confirm the message is still ours, announce, settle. A copy
+   * whose lease expired while it worked does not own the message any more, and a result it announces would
+   * be a second answer to a question somebody else is already answering — so it says so instead. And a
+   * process that dies between announcing and settling runs again and announces the same keys, which the wire
+   * drops; settling first would have lost the announcement for good.
    */
-  async deliver(env: Envelope, attempt = 0, claim?: { seq: number; attempts: number }): Promise<Receipt> {
+  async deliver(env: Envelope, attempt = 0, claim?: Claim): Promise<Receipt> {
     const name = this.manifest.name;
     const type = typeOf(env);
     if (type !== SELF_TYPE && !this.manifest.consumes.includes(type) && !this.opts.allowOrphan) {
-      return { runId: idemOf(env), status: "refused", steps: [], evidence: [], costUsd: 0, emitted: [], error: `${name} does not consume ${type}` };
+      // No later attempt will change this answer, so it goes the way of any failure: retried, then buried.
+      if (claim) this.medium.delivery.fail(claim.seq, claim.attempts);
+      return this.refusal(idemOf(env), `${name} does not consume ${type}`);
     }
-    if (!this.enabled) {
-      return { runId: idemOf(env), status: "refused", steps: [], evidence: [], costUsd: 0, emitted: [], error: `${name} is disabled in this deployment` };
-    }
-    const perHour = this.manifest.max_runs_per_hour;
-    if (perHour !== undefined && runsInLastHour(this.medium.journal, name, this.medium.clock.now()) >= perHour) {
-      return {
-        runId: idemOf(env),
-        status: "refused",
-        steps: [],
-        evidence: [],
-        costUsd: 0,
-        emitted: [],
-        error: `max_runs_per_hour reached (${perHour}) — anabiosis, not overdraft`,
-      };
-    }
+    const reason = this.notNow();
+    if (reason) return this.postpone(env, idemOf(env), reason, claim);
 
     const runId = attempt > 0 ? `${idemOf(env)}:${attempt}` : idemOf(env);
+    const short = this.stillShortOfMoney(runId);
+    if (short) return this.postpone(env, runId, short, claim);
     const ctx: StepContext = {
       runId,
+      messageKey: idemOf(env),
       spent: 0, // the engine keeps this current as steps run (steps.ts)
       cell: name,
       workflow: this.manifest.workflow,
@@ -354,115 +448,37 @@ export class Cell {
       paths: this.paths,
     };
 
-    const capUsd = this.manifest.budget?.max_usd_per_run ?? 0;
-    const model = this.medium.model;
     const t0 = this.medium.clock.now();
     let outcome: RunOutcome;
     try {
-      outcome = await runSteps(
-        this.manifest,
-        {
-          ai: model
-            ? makeAiExecutor({
-                model,
-                budget: this.medium.budget,
-                capUsd,
-                cellName: name,
-                cwd: this.paths.cellRoot,
-                ...(typeof this.config.model === "string" ? { modelName: this.config.model } : {}),
-                ...(this.manifest.effects.includes("territory.write") ? { territoryRoot: join(this.paths.instanceRoot, "genome") } : {}),
-                ...(existsSync(join(this.paths.instanceRoot, "out", "config", "mcp", `${name}.json`))
-                  ? { mcpConfig: join(this.paths.instanceRoot, "out", "config", "mcp", `${name}.json`) }
-                  : {}),
-              })
-            : async () => {
-                throw new Error(`${name}: this medium has no model, and a step asked for one`);
-              },
-          code: makeCodeExecutor(this.paths.cellRoot, this.opts.loadModule),
-          maintain: makeMaintainExecutor({ delivery: this.medium.delivery, clock: this.medium.clock }),
-          observe: makeObserveExecutor({
-            journal: this.medium.journal,
-            delivery: this.medium.delivery,
-            budget: this.medium.budget,
-            registry: this.registry,
-            now: () => this.medium.clock.now(),
-            policy: this.policy,
-            scheduledTypes: this.scheduledTypes,
-            isEnabled: (name) => this.deploymentRuns(name),
-            ...(this.opts.orgRoot ? { orgRoot: this.opts.orgRoot } : {}),
-            instanceRoot: this.paths.instanceRoot,
-            recordsRoot: join(this.paths.instanceRoot, "out", "cells"),
-          }),
-        },
-        ctx,
-        {
-          journal: this.medium.journal,
-          clock: this.medium.clock,
-          acceptanceCwd: this.paths.cellRoot,
-          ...(this.opts.quarantine !== undefined ? { quarantine: this.opts.quarantine } : {}),
-          // the instance's policy, unless this run was explicitly told otherwise (a test, a replay)
-          confirmAfter: this.opts.confirmAfter ?? this.policy.confirmAfter,
-          ...(this.opts.replayPath !== undefined ? { replayPath: this.opts.replayPath } : {}),
-        },
-      );
+      outcome = await runSteps(this.manifest, this.executors(), ctx, this.engineOptions());
     } catch (e) {
-      // A budget refusal is not a failure of the work — it is the brake working. It must not consume
-      // an attempt, so the message goes back for later rather than towards the dead letters.
-      if (e instanceof BudgetRefused) {
-        return { runId, status: "refused", steps: [], evidence: [], costUsd: 0, emitted: [], error: e.message };
-      }
+      // A budget refusal is not a failure of the work — it is the brake working.
+      if (e instanceof BudgetRefused) return this.waitForMoney(env, runId, e.message, claim);
       throw e;
     }
 
-    const trust = this.carriesTrust ? ctx.trust! : worst(ctx.trust!, low(`not-carried:${name}`));
-    const recordPath = writeRunRecord(
-      this.paths.cellRuns,
-      {
-        cell: name,
-        task: String(ctx.input.task ?? idemOf(env)),
-        workflow: this.manifest.workflow,
-        outcome: outcome.status,
-        costUsd: outcome.costUsd,
-        durationMs: this.medium.clock.now() - t0,
-        body: [
-          `# ${name} · ${type}`,
-          "",
-          `steps: ${outcome.steps.map((s) => `${s.name}(${s.executor}/${s.status})`).join(" → ")}`,
-          `trust: ${trust.level}${trust.reasons.length ? ` (${trust.reasons.join(", ")})` : ""}`,
-          ...(outcome.evidence.length ? ["", "evidence:", ...outcome.evidence.map((e) => `- ${e}`)] : []),
-          ...(outcome.error ? ["", `error: ${outcome.error}`] : []),
-        ].join("\n"),
-      },
-      runId,
-      this.medium.clock.now(),
-    );
-
-    // Settle first when we are working a claim. A stale claim means another copy reclaimed this message
-    // while we were slow, and it — not us — will answer for it.
-    let stale = false;
-    if (claim) {
-      if (outcome.status === "failed") {
-        const verdict = this.medium.delivery.fail(claim.seq, claim.attempts);
-        stale = verdict === "stale";
-      } else {
-        // refused settles as done too: it is not this message's fault, and retrying it forever is worse
-        stale = !this.medium.delivery.complete(claim.seq, claim.attempts);
-      }
-      if (stale) {
-        this.medium.journal.append({
-          runId,
-          cell: name,
-          step: "claim",
-          executor: "code",
-          ms: 0,
-          outputHash: "",
-          status: "ok",
-          note: `lease expired while working — another copy owns ${claim.seq} now, so this result is not announced`,
-        });
+    // What to announce is decided before anything is settled: a step that names an undeclared type is a
+    // failed run, and it has to be one while the message can still be retried and seen.
+    let requests: EmitRequest[] = [];
+    if (outcome.status === "ok") {
+      try {
+        requests = this.emissions(outcome, ctx.state);
+      } catch (e) {
+        const error = e instanceof Error ? e.message : String(e);
+        outcome = { ...outcome, status: "failed", error };
+        this.note(runId, "emit", "failed", error.slice(0, 200));
       }
     }
 
-    const emitted = outcome.status === "ok" && !stale ? this.emit(env, outcome, ctx.state, trust) : [];
+    const trust = this.carriesTrust ? ctx.trust! : worst(ctx.trust!, low(`not-carried:${name}`));
+    const recordPath = this.record(env, ctx, outcome, trust, this.medium.clock.now() - t0);
+
+    const stale = claim !== undefined && !this.stillOwns(claim, outcome, type);
+    if (stale) this.note(runId, "claim", "ok", `lease expired while working — another copy owns ${claim.seq} now, so this result is not announced`);
+    const emitted = stale ? [] : requests.map((r) => this.emit(env, r, outcome, trust));
+    if (claim && !stale && (outcome.status !== "failed" || type === SELF_TYPE)) this.medium.delivery.complete(claim.seq, claim.attempts);
+
     return {
       runId,
       status: outcome.status,
@@ -478,11 +494,101 @@ export class Cell {
   }
 
   /**
+   * A failed run gives the message back here; any other outcome only confirms it is still ours.
+   *
+   * A failed redraw is not given back: nobody waits for it, and where only the console runs nobody would
+   * ever retry it. Five of them filled the queue, and the page then refused to draw for good.
+   */
+  private stillOwns(claim: Claim, outcome: RunOutcome, type: string): boolean {
+    const { delivery } = this.medium;
+    if (outcome.status === "failed" && type !== SELF_TYPE) return delivery.fail(claim.seq, claim.attempts) !== "stale";
+    return delivery.renew(claim.seq, claim.attempts);
+  }
+
+  /** One journal line about the run itself rather than about one of its steps. */
+  private note(runId: string, step: string, status: "ok" | "failed", note: string): void {
+    this.medium.journal.append({ runId, cell: this.manifest.name, step, executor: "code", ms: 0, outputHash: "", status, note });
+  }
+
+  private executors(): Executors {
+    const { model, budget, delivery, clock, journal } = this.medium;
+    const name = this.manifest.name;
+    const mcpConfig = join(this.paths.instanceRoot, "out", "config", "mcp", `${name}.json`);
+    return {
+      ai: model
+        ? makeAiExecutor({
+            model,
+            budget,
+            capUsd: this.manifest.budget?.max_usd_per_run ?? 0,
+            cellName: name,
+            cwd: this.paths.cellRoot,
+            ...(typeof this.config.model === "string" ? { modelName: this.config.model } : {}),
+            ...(this.manifest.effects.includes("territory.write") ? { territoryRoot: join(this.paths.instanceRoot, "genome") } : {}),
+            ...(existsSync(mcpConfig) ? { mcpConfig } : {}),
+          })
+        : async () => {
+            throw new Error(`${name}: this medium has no model, and a step asked for one`);
+          },
+      code: makeCodeExecutor(this.paths.cellRoot, this.opts.loadModule),
+      maintain: makeMaintainExecutor({ delivery, clock }),
+      observe: makeObserveExecutor({
+        journal,
+        delivery,
+        budget,
+        registry: this.registry,
+        now: () => clock.now(),
+        policy: this.policy,
+        scheduledTypes: this.scheduledTypes,
+        isEnabled: (cell) => this.deploymentRuns(cell),
+        ...(this.opts.orgRoot ? { orgRoot: this.opts.orgRoot } : {}),
+        instanceRoot: this.paths.instanceRoot,
+        recordsRoot: join(this.paths.instanceRoot, "out", "cells"),
+      }),
+    };
+  }
+
+  private engineOptions(): EngineOptions {
+    return {
+      journal: this.medium.journal,
+      clock: this.medium.clock,
+      acceptanceCwd: this.paths.cellRoot,
+      ...(this.opts.quarantine !== undefined ? { quarantine: this.opts.quarantine } : {}),
+      // the instance's policy, unless this run was explicitly told otherwise (a test, a replay)
+      confirmAfter: this.opts.confirmAfter ?? this.policy.confirmAfter,
+      ...(this.opts.replayPath !== undefined ? { replayPath: this.opts.replayPath } : {}),
+    };
+  }
+
+  private record(env: Envelope, ctx: StepContext, outcome: RunOutcome, trust: TrustLabel, durationMs: number): string {
+    return writeRunRecord(
+      this.paths.cellRuns,
+      {
+        cell: ctx.cell,
+        task: String(ctx.input.task ?? idemOf(env)),
+        workflow: ctx.workflow,
+        outcome: outcome.status,
+        costUsd: outcome.costUsd,
+        durationMs,
+        body: [
+          `# ${ctx.cell} · ${ctx.type}`,
+          "",
+          `steps: ${outcome.steps.map((s) => `${s.name}(${s.executor}/${s.status})`).join(" → ")}`,
+          `trust: ${trust.level}${trust.reasons.length ? ` (${trust.reasons.join(", ")})` : ""}`,
+          ...(outcome.evidence.length ? ["", "evidence:", ...outcome.evidence.map((e) => `- ${e}`)] : []),
+          ...(outcome.error ? ["", `error: ${outcome.error}`] : []),
+        ].join("\n"),
+      },
+      ctx.runId,
+      this.medium.clock.now(),
+    );
+  }
+
+  /**
    * What the cell produced, as declared. One produced type takes the last step's output; a cell that
    * produces several requires the step to say which by returning `emit`. Emitting an undeclared type
    * throws — a wire nobody could have drawn from the manifests is not a wire, it is a surprise.
    */
-  private emit(cause: Envelope, outcome: RunOutcome, state: Record<string, unknown>, trust: TrustLabel): FanOut[] {
+  private emissions(outcome: RunOutcome, state: Record<string, unknown>): EmitRequest[] {
     const produces = this.manifest.produces;
     if (!produces.length) return [];
     // A cell's conclusion is its LAST step. If that step did not run — its declared precondition did not
@@ -512,26 +618,28 @@ export class Cell {
       requests.push({ type: produces[0]!, payload: (lastOutput && typeof lastOutput === "object" ? (lastOutput as Record<string, unknown>) : { output: lastOutput }) });
     }
 
-    const out: FanOut[] = [];
     for (const req of requests) {
       if (!produces.includes(req.type)) {
         throw new Error(`${this.manifest.name}: step emitted "${req.type}", which is not in produces[] — declare it or do not send it`);
       }
-      const env = makeEnvelope({
-        type: req.type,
-        payload: req.payload ?? {},
-        source: this.manifest.name,
-        // derived from the cause, so a re-run of the same work does not double-apply downstream —
-        // unless the step named the domain's own identity for it (see EmitRequest.idempotency_key)
-        idempotencyKey: req.idempotency_key?.trim() || `${idemOf(cause)}→${req.type}`,
-        trace: traceOf(cause),
-        trust,
-        outcome: "ok",
-        evidence: req.evidence ?? outcome.evidence.map((ref) => ({ kind: "file", ref })),
-        now: () => this.medium.clock.now(),
-      });
-      out.push(fanOut(this.medium.delivery, this.registry, this.manifest.name, env));
     }
-    return out;
+    return requests;
+  }
+
+  private emit(cause: Envelope, req: EmitRequest, outcome: RunOutcome, trust: TrustLabel): FanOut {
+    const env = makeEnvelope({
+      type: req.type,
+      payload: req.payload ?? {},
+      source: this.manifest.name,
+      // derived from the cause, so a re-run of the same work does not double-apply downstream —
+      // unless the step named the domain's own identity for it (see EmitRequest.idempotency_key)
+      idempotencyKey: req.idempotency_key?.trim() || `${idemOf(cause)}→${req.type}`,
+      trace: traceOf(cause),
+      trust,
+      outcome: "ok",
+      evidence: req.evidence ?? outcome.evidence.map((ref) => ({ kind: "file", ref })),
+      now: () => this.medium.clock.now(),
+    });
+    return fanOut(this.medium.delivery, this.registry, this.manifest.name, env);
   }
 }

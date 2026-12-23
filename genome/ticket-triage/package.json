@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "A written spec from a one-line complaint, plus a structural flag: a ticket the draft step could not understand is unclear on disk, not merely claimed to be.",
+  "description": "Writes a task description from a one-line complaint, and marks it unclear on disk when the draft step could not understand it.",
   "scripts": {
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit"

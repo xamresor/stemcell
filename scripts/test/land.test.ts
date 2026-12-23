@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlink
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isLocked, takeLock } from "@stem-cell/medium";
 import { hashFile, signManifest, type LandingManifest } from "../../cell/src/landing.js";
 import { land, LandingStopped, type LandOptions } from "../land.js";
 
@@ -81,7 +82,7 @@ test("a healthy package becomes live, keeps its state outside, and is pinned", (
   assert.equal(r.live(), "hello");
   assert.equal(readlinkSync(join(dir, "out")), join(r.target, "state", "out"));
   assert.equal((JSON.parse(readFileSync(join(r.target, "state", "out", "pin.json"), "utf8")) as { release: string }).release, basename(dir));
-  assert.equal(existsSync(join(r.target, ".landing.lock")), false);
+  assert.equal(isLocked(join(r.target, ".landing.lock")), false);
 });
 
 test("the live release survives a broken second copy of itself", (t) => {
@@ -138,9 +139,10 @@ test("a version that is a path, a missing key and a running landing all stop bef
   const o = r.pack({ signed: true });
   assert.throws(() => land({ ...o, keyPath: "/no/such/key", allowUnsigned: true }), /no public key/);
   mkdirSync(r.target, { recursive: true });
-  writeFileSync(join(r.target, ".landing.lock"), String(process.pid));
+  const letGo = takeLock(join(r.target, ".landing.lock"))!;
   assert.throws(() => land(o), /another landing is running/);
-  writeFileSync(join(r.target, ".landing.lock"), String(0x7fff_fffe)); // a landing that was killed
+  letGo();
+  writeFileSync(join(r.target, ".landing.lock"), String(process.pid)); // what a killed landing of an older release left
   land(o);
   assert.equal(r.live(), "hello");
 });

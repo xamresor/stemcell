@@ -8,7 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Case } from "./cases.js";
 import type { CellManifest, StepDef } from "./manifest.js";
-import { judge, type StepContext, type StepFn } from "./steps.js";
+import type { CompareWords } from "./compare.js";
+import { judge, type StepContext, type StepFn, type StepResult } from "./steps.js";
 
 export interface Rehearsed {
   at: string;
@@ -27,15 +28,22 @@ export interface RehearsalOptions {
   paths: StepContext["paths"];
 }
 
+/** What the code path gave for one case, against what the model had answered then. */
+export function verdictOn(step: StepDef, c: Case, r: StepResult, words?: CompareWords): Pick<Rehearsed, "said" | "note"> {
+  if (r.askModel !== undefined) return { said: "not sure", note: r.askModel };
+  if (r.needsHuman) return { said: "differed", note: `the draft gives it to a person: ${r.needsHuman}` };
+  const { matched, note } = judge(step, c.output, r.output, words);
+  return { said: matched === undefined ? "not compared" : matched ? "agreed" : "differed", ...(note ? { note } : {}) };
+}
+
 export async function rehearse(o: RehearsalOptions): Promise<Rehearsed[]> {
   const { step, manifest } = o;
-  if (!step.module && !step.worker) throw new Error(`${manifest.name}/${step.name} has no code path to try: write the draft first (module or worker beside the prompt)`);
   if (step.once !== undefined) throw new Error(`${manifest.name}/${step.name} acts outside (once), so it cannot be rehearsed`);
   const aside = mkdtempSync(join(tmpdir(), "rehearsal-"));
   const out: Rehearsed[] = [];
   try {
     for (const c of o.cases) {
-      const row = (said: Rehearsed["said"], note?: string): void => void out.push({ at: c.at, runId: c.runId, said, ...(note ? { note: note.slice(0, 200) } : {}) });
+      const row = ({ said, note }: Pick<Rehearsed, "said" | "note">): void => void out.push({ at: c.at, runId: c.runId, said, ...(note ? { note: note.slice(0, 200) } : {}) });
       const ctx: StepContext = {
         runId: `rehearsal:${c.runId}`,
         spent: 0,
@@ -49,15 +57,9 @@ export async function rehearse(o: RehearsalOptions): Promise<Rehearsed[]> {
         paths: { ...o.paths, cellOut: aside, cellRuns: aside },
       };
       try {
-        const r = await o.code(step, ctx);
-        if (r.askModel !== undefined) row("not sure", r.askModel);
-        else if (r.needsHuman) row("differed", `the draft gives it to a person: ${r.needsHuman}`);
-        else {
-          const { matched, note } = judge(step, c.output, r.output);
-          row(matched === undefined ? "not compared" : matched ? "agreed" : "differed", note);
-        }
+        row(verdictOn(step, c, await o.code(step, ctx)));
       } catch (e) {
-        row("failed", e instanceof Error ? e.message : String(e));
+        row({ said: "failed", note: e instanceof Error ? e.message : String(e) });
       }
     }
   } finally {

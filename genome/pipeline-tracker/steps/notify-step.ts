@@ -1,7 +1,8 @@
 // step "notify" — say it to the right person, and make each overdue promise somebody's decision.
 //
 // Who hears it is the envelope's business, not a guess from the payload:
-//   task.crm.review_due             the configured owner (chat, e-mail, or nobody but the run record)
+//   task.crm.review_due             the configured owner (a place of the courier, or a chat, an e-mail, or nobody but the
+//                                   run record)
 //   task.crm.query_requested  whoever asked, the way they asked (chat_id or reply_to on the payload)
 //
 // A tick also turns every overdue follow-up into a decision for the human inbox — done / snooze / drop —
@@ -26,9 +27,11 @@ export default async function notifyStep(ctx: StepContext): Promise<StepResult> 
 
   const chatId = asked ? Number(ctx.input["chat_id"]) : Number(cfg["ownerChatId"] ?? 0);
   const mailTo = asked ? String(ctx.input["reply_to"] ?? "").trim() : String(cfg["ownerEmail"] ?? "").trim();
+  const place = asked ? "" : String(cfg["place"] ?? "").trim();
   const emit: Emit[] = [];
-  if (Number.isFinite(chatId) && chatId !== 0) emit.push({ type: "task.comms.telegram_reply_requested", payload: { chat_id: chatId, text }, idempotency_key: `crm-tracker:tg:${source}` });
-  if (mailTo) emit.push({ type: "task.comms.mail_send_requested", payload: { to: mailTo, subject: asked ? `Re: ${String(ctx.input["subject"] ?? "your question").slice(0, 80)}` : `Contact book · ${c.today}`, text }, idempotency_key: `crm-tracker:mail:${source}` });
+  if (place) emit.push({ type: "task.comms.send_requested", payload: { to: place, subject: `Contact book · ${c.today}`, text }, idempotency_key: `crm-tracker:${source}` });
+  if (!place && Number.isFinite(chatId) && chatId !== 0) emit.push({ type: "task.comms.telegram_reply_requested", payload: { chat_id: chatId, text }, idempotency_key: `crm-tracker:tg:${source}` });
+  if (!place && mailTo) emit.push({ type: "task.comms.mail_send_requested", payload: { to: mailTo, subject: asked ? `Re: ${String(ctx.input["subject"] ?? "your question").slice(0, 80)}` : `Contact book · ${c.today}`, text }, idempotency_key: `crm-tracker:mail:${source}` });
 
   // a tick with nobody to tell is not wrong — the run record holds the list — but the daily message only
   // goes out if there is something in it; "all clear" every morning teaches the owner to stop reading

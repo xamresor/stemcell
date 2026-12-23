@@ -7,5 +7,10 @@
   "_maturation": "How much shadow evidence earns the word `codable`. This moved out of the engine on 2026-08-02 (it was cell/src/maturation.ts): how many clean comparisons are enough is the nurse's opinion about an investment, not machinery. `promotionWindow: null` falls back to stability alone — the weaker signal, and the advisory says so. `promotionAgreeAt` is the share of the window that has to agree: 1 = every comparison; with less, ask for a longer window too.",
   "promotionWindow": 10,
   "promotionAgreeAt": 1,
+  "_rewrite": "When the code of a step is due to be written, or written anew (step-smith does it, once it is switched on). Codability = the share of the model's answers that the code gives as well. `rewriteAt`: how far it has to move, 0.2 = by 20 points. No sooner than after `rewriteRuns` runs or `rewriteUsd` dollars since the last try, whichever comes first. `moreExamples`: also when there are so many times more answers to write from than the last time; null = that is no reason. `rewriteAt: null` switches it all off.",
+  "rewriteAt": 0.2,
+  "rewriteRuns": 10,
+  "rewriteUsd": 20,
+  "moreExamples": 2,
   "paybackHorizonMonths": 3
 }

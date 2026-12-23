@@ -15,7 +15,9 @@ Description=Stem Cell — find the copies that stopped beating
 Type=oneshot
 WorkingDirectory=@TARGET@/current
 Environment=STEM_CELL_INSTANCE=@TARGET@/state
-ExecStart=/usr/bin/env npx tsx scripts/stem-cell.ts supervise --restart
+# this machine's secrets and switches, when the file is there; it lives with the state, never in a release
+EnvironmentFile=-@TARGET@/state/.env
+ExecStart=/usr/bin/env node --import tsx scripts/stem-cell.ts supervise --restart
 # exit 3 means "something is down", which is a finding this command reports rather than a crash of it
 SuccessExitStatus=0 3
 NoNewPrivileges=true

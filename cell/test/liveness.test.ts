@@ -2,10 +2,11 @@
 // that is SILENT are not the same problem and must not get the same treatment.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BUSY_LIMIT_MS, Liveness, MISSED_BEATS, judgeCopies, pidAlive, readHeartbeats, type Heartbeat } from "../src/liveness.js";
+import { BUSY_LIMIT_MS, Liveness, MISSED_BEATS, copiesOf, heartbeatDir, judgeCopies, pidAlive, readHeartbeats, type Heartbeat } from "../src/liveness.js";
 
 const fresh = (): { root: string; cleanup(): void } => {
   const root = mkdtempSync(join(tmpdir(), "sc3-live-"));
@@ -76,7 +77,7 @@ test("a copy beating on time is alive", () => {
   assert.equal(s!.state, "alive");
 });
 
-test("a copy whose pid is gone is GONE, however recent its last beat", () => {
+test("a copy whose process is gone is GONE, however recent its last beat", () => {
   const [s] = judgeCopies([beat()], NOW + 1_000, () => false);
   assert.equal(s!.state, "gone");
   assert.match(s!.detail, /died and left its heartbeat behind/);
@@ -98,11 +99,40 @@ test("one missed beat is a slow disk, not a verdict", () => {
   assert.equal(s!.state, "alive", `${MISSED_BEATS} missed beats is the threshold, and one is not it`);
 });
 
-test("the door and the console get their own units named, and a pump gets none", () => {
+test("the door, the console and the pump get their own units named", () => {
   const [d, c, p] = judgeCopies([beat({ id: "door", role: "door" }), beat({ id: "console", role: "console" }), beat({ id: "pump", role: "pump" })], NOW, () => true);
   assert.equal(d!.unit, "stem-cell-door");
   assert.equal(c!.unit, "stem-cell-console");
-  assert.equal(p!.unit, undefined, "the pump is a shell loop, and there is no per-copy unit to restart");
+  assert.equal(p!.unit, "stem-cell-pump");
+});
+
+// In a jail a process counts from 1, and number 2 outside is somebody else (2026-12-23).
+test("whether it is there does not depend on its number: the lock beside the heartbeat goes with the process", () => {
+  const { root, cleanup } = fresh();
+  const mine = new Liveness(root, "worker:1", "cell");
+  const states = () => copiesOf(root).map((c) => [c.id, c.state]);
+  const start = `import { Liveness } from ${JSON.stringify(join(import.meta.dirname, "..", "src", "liveness.ts"))}; for (const id of ["worker:1", "worker:2"]) new Liveness(${JSON.stringify(root)}, id, "cell"); process.kill(process.pid, "SIGKILL");`;
+  spawnSync(process.execPath, [...process.execArgv, "--import", "tsx", "--input-type=module", "-e", start], { cwd: import.meta.dirname });
+  assert.deepEqual(states(), [["worker:1", "alive"], ["worker:2", "gone"]], "one name used twice: the first process is still there");
+  mine.stop();
+  assert.deepEqual(states(), [["worker:2", "gone"]]);
+  // what a release before this one wrote, while its processes still run
+  mkdirSync(heartbeatDir(root), { recursive: true });
+  for (const [id, pid] of [["old:1", process.pid], ["old:2", 0x7fff_fffe]] as const) writeFileSync(join(heartbeatDir(root), `${id.replace(":", "_")}.json`), JSON.stringify(beat({ id, pid, beatAt: new Date().toISOString() })));
+  assert.deepEqual(states(), [["old:1", "alive"], ["old:2", "gone"], ["worker:2", "gone"]]);
+  cleanup();
+});
+
+test("the second process of one name takes over when the first one ends", () => {
+  const { root, cleanup } = fresh();
+  const first = new Liveness(root, "console", "console");
+  const second = new Liveness(root, "console", "console");
+  first.stop();
+  assert.deepEqual(copiesOf(root), []);
+  second.beat(1);
+  assert.equal(copiesOf(root)[0]!.state, "alive");
+  second.stop();
+  cleanup();
 });
 
 test("pidAlive says yes about this very process and no about a pid that cannot exist", () => {

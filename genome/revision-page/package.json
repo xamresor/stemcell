@@ -3,7 +3,7 @@
   "version": "0.1.1",
   "private": true,
   "type": "module",
-  "description": "Edit the description of the programme, see the requirements it became, the audit against the organism, and what happened to each proposal.",
+  "description": "A page to edit the description of the programme, and to see the requirements it became, how the workers meet them, and what happened to each proposal.",
   "scripts": {
     "test": "tsx --test test/*.test.mjs",
     "typecheck": "tsc --noEmit"

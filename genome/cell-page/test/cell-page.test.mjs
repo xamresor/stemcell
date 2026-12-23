@@ -73,6 +73,34 @@ test("the page shows what the cell is made of — steps, prompt, files — and w
   f.cleanup();
 });
 
+test("the last trial of other models is on the page: who agreed, for how much, and no word of the letters", async () => {
+  const f = fixture();
+  const trial = {
+    at: new Date(NOW - 3_600_000).toISOString(), cell: "contact-intake", step: "interpret", reference: "opus", spend: { costUsd: 0.1 },
+    models: [{ name: "opus", self: true, agreed: 5, compared: 5, failed: 0, usdEach: 0.011, ms: 2700 }, { name: "haiku", agreed: 3, compared: 5, failed: 0, usdEach: 0.0021, ms: 1900 }],
+    cases: [{ at: "", runId: "a", answers: { haiku: { said: "differed", text: "SOMEBODY'S LETTER", ms: 1 } } }],
+  };
+  mkdirSync(join(f.root, "out", "cells", "contact-intake", "measured"), { recursive: true });
+  writeFileSync(join(f.root, "out", "cells", "contact-intake", "measured", "interpret.json"), JSON.stringify(trial));
+  await (await f.open()).render({ query: { cell: "contact-intake" } }, "look:measured");
+  const html = readFileSync(join(f.root, "out", "cells", "cell-page", "cell.html"), "utf8");
+  assert.match(html, /замер на разных моделях.*haiku<\/b><\/td><td>3 из 5<\/td><td>\$0\.002/s);
+  assert.match(html, /opus.*с ней сравнивали/s);
+  assert.doesNotMatch(html, /SOMEBODY'S LETTER/);
+  f.cleanup();
+});
+
+test("a step says who answers it: the model, or code that was written out of its answers", () => {
+  const page = (learning) =>
+    renderCell({ name: "x", found: true, recent: [], stability: [], waiting: [], runs: [], anatomy: { domain: "d", workflow: "w", enabled: true, consumes: [], produces: [], effects: [], needs: [], files: [], config: {}, layers: {}, steps: [{ name: "judge", executor: "ai", prompt: "p" }] }, learning: [{ step: "judge", runs: 9, usd: 0, examples: 50, ...learning }] }, NOW);
+  assert.match(page({ state: "on", version: 2, now: 0.5 }), /отвечает код версии 2, в последних прогонах он дал 50% ответов; где он не уверен, спрашивают модель/);
+  assert.match(page({ state: "trying", version: 1 }), /отвечает модель, код версии 1 идёт рядом</);
+  assert.match(page({ state: "on", version: 1, back: true, now: 0.3 }), /снова отвечает модель: код версии 1 начал расходиться/);
+  assert.match(page({ state: "off", version: 1 }), /код здесь не отвечает: так решил владелец/);
+  assert.match(page({ version: 0, now: 0.8 }), /черновик кода идёт рядом, в последних прогонах он дал 80%/);
+  assert.doesNotMatch(page({ version: 0 }), /отвечает/, "there is no code, so there is nothing to say");
+});
+
 test("no cell asked for, and a cell that does not exist, are said in words rather than drawn empty", async () => {
   const f = fixture();
   const cell = await f.open();

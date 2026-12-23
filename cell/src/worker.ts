@@ -7,7 +7,7 @@
 // The contract is the smallest thing that can work:
 //
 //   layer 2 → worker   one JSON line on stdin:  {protocol, runId, messageKey, cell, workflow, step, input, state, config, paths}
-//   worker → layer 2   one JSON line on stdout: {ok, output?, evidence?, costUsd?, needsHuman?, error?, askModel?}
+//   worker → layer 2   one JSON line on stdout: {ok, output?, evidence?, did?, costUsd?, needsHuman?, error?, askModel?}
 //
 // Everything else follows:
 //   · A worker gets DATA, not ports. It cannot touch the wire, the registry or the journal — a
@@ -19,6 +19,7 @@
 //     chats on stdout breaks its own protocol, and we say so plainly instead of guessing.
 import { spawn } from "node:child_process";
 import { ProcessFailure, collect } from "@stem-cell/medium";
+import { NoAnswer } from "./diagnostics.js";
 import type { StepDef } from "./manifest.js";
 import { NeedsHuman, type StepContext, type StepFn, type StepResult } from "./steps.js";
 
@@ -52,6 +53,8 @@ export interface WorkerResponse {
   costUsd?: number;
   /** the label of what the step read; it can only lower the run's */
   trust?: StepResult["trust"];
+  /** what it has done outside, for the receipt: {what, to, content} or a list of them */
+  did?: StepResult["did"];
   /** true = a human must look; false or absent with ok:false = a plain failure */
   needsHuman?: boolean;
   error?: string;
@@ -66,14 +69,6 @@ export interface WorkerOptions {
   cwd: string;
   timeoutMs?: number;
   env?: Record<string, string | undefined>;
-}
-
-/** The worker ended, or was ended, without saying how it went. What it did outside by then, nobody knows. */
-export class WorkerSilent extends Error {
-  constructor(message: string, cause: unknown) {
-    super(message, { cause });
-    this.name = "WorkerSilent";
-  }
 }
 
 export function parseWorkerResponse(raw: string): WorkerResponse {
@@ -106,7 +101,7 @@ export async function runWorker(req: WorkerRequest, o: WorkerOptions): Promise<S
     label: `worker "${o.command}"`,
     input: `${JSON.stringify(req)}\n`,
   }).catch((e: unknown) => {
-    throw e instanceof ProcessFailure && e.started ? new WorkerSilent(e.message, e) : e;
+    throw e instanceof ProcessFailure && e.started ? new NoAnswer("its worker", e.message, e) : e;
   });
 
   let res: WorkerResponse;
@@ -114,7 +109,7 @@ export async function runWorker(req: WorkerRequest, o: WorkerOptions): Promise<S
     res = parseWorkerResponse(stdout);
   } catch (e) {
     const detail = stderr.trim() ? ` — stderr: ${stderr.trim().slice(0, 300)}` : "";
-    throw new WorkerSilent(`${(e as Error).message}${detail} (exit ${code})`, e);
+    throw new NoAnswer("its worker", `${(e as Error).message}${detail} (exit ${code})`, e);
   }
   if (!res.ok) {
     const message = res.error ?? "worker reported failure without a reason";
@@ -126,6 +121,7 @@ export async function runWorker(req: WorkerRequest, o: WorkerOptions): Promise<S
     ...(typeof res.askModel === "string" ? { askModel: res.askModel } : { output: res.output }),
     ...(res.evidence !== undefined ? { evidence: res.evidence } : {}),
     ...(res.trust !== undefined ? { trust: res.trust } : {}),
+    ...(res.did !== undefined ? { did: res.did } : {}),
     ...(res.costUsd !== undefined ? { costUsd: res.costUsd } : {}),
   };
 }

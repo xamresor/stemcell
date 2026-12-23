@@ -80,8 +80,9 @@ test("render: an empty book says all clear, and long lists are counted rather th
 });
 
 const REGISTRY = new StaticRegistry([
-  { name: "pipeline-tracker", domain: "crm", workflow: "pipeline-tracker", consumes: ["task.crm.review_due", "task.crm.query_requested"], produces: ["task.human.decision_requested", "task.comms.telegram_reply_requested", "task.comms.mail_send_requested"], cell_contract_version: 1 },
+  { name: "pipeline-tracker", domain: "crm", workflow: "pipeline-tracker", consumes: ["task.crm.review_due", "task.crm.query_requested"], produces: ["task.human.decision_requested", "task.comms.send_requested", "task.comms.telegram_reply_requested", "task.comms.mail_send_requested"], cell_contract_version: 1 },
   { name: "human-inbox", domain: "escalation", workflow: "human-inbox", consumes: ["task.human.decision_requested"], produces: [], cell_contract_version: 1 },
+  { name: "courier", domain: "comms", workflow: "courier", consumes: ["task.comms.send_requested"], produces: [], cell_contract_version: 1 },
   { name: "telegram-gateway", domain: "comms", workflow: "chat", consumes: ["task.comms.telegram_reply_requested"], produces: [], cell_contract_version: 1 },
   { name: "mail-gateway", domain: "comms", workflow: "mail", consumes: ["task.comms.mail_send_requested"], produces: [], cell_contract_version: 1 },
 ]);
@@ -129,6 +130,18 @@ test("a daily tick tells the owner's chat once, and turns the overdue PROMISE in
   assert.equal(d["dueHours"], 72);
   assert.equal(f.medium.delivery.isDuplicate("human-inbox", `crm-followup:act_1:${daysAgo(5)}`), true, "the same promise is asked once, not every morning");
   assert.equal(f.medium.delivery.claimNext("human-inbox"), undefined, "an overdue NEXT ACTION is reported, not made a decision — the promise is the thing a person owns");
+  f.cleanup();
+});
+
+test("with a place of the courier named, the daily message goes there and to no gateway, and a question is still answered where it came from", async () => {
+  const f = await open({ place: "owner", ownerChatId: 4242, ownerEmail: "owner@example.org" });
+  const r = await f.cell.invoke({ today: TODAY }, { type: "task.crm.review_due", idempotencyKey: `tick:${TODAY}` });
+  assert.deepEqual(r.emitted.flatMap((e) => e.delivered).sort(), ["courier", "human-inbox"]);
+  const letter = payloadOf(f.medium.delivery.claimNext("courier"));
+  assert.equal(letter["to"], "owner");
+  assert.match(String(letter["text"]), /Anna Berg/);
+  const q = await f.cell.invoke({ today: TODAY, text: "who went quiet?", chat_id: 77 }, { type: "task.crm.query_requested", idempotencyKey: "q:1" });
+  assert.deepEqual(q.emitted.flatMap((e) => e.delivered), ["telegram-gateway"]);
   f.cleanup();
 });
 

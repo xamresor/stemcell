@@ -1,7 +1,10 @@
 #!/usr/bin/env tsx
 // Build the package: hash every file, write the landing manifest, sign it if a key is configured.
 //
-//   npx tsx scripts/pack.ts [--out dist] [--version 3.0.0] [--vendor] [--include-untracked]
+//   npx tsx scripts/pack.ts [--out dist] [--version 3.0.0] [--vendor] [--include-untracked] [--from <address>]
+//
+// Beside a signed package lies `install.sh`, the one command for a new machine (scripts/install.sh is its template). It
+// knows the sums of exactly these two files, so all three are published together.
 //
 // What does NOT go in is as important as what does. Deployment data — out/, runs/, the spool, the
 // journal — is the instance's, never the artifact's: one signed package must fit every machine, and a
@@ -12,6 +15,7 @@
 // obviously unsigned one.
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LANDING_CONTRACT, hashFile, keyFingerprint, signManifest, type LandingManifest } from "../cell/src/landing.js";
@@ -149,6 +153,33 @@ function sign(manifest: LandingManifest, keyPath: string | undefined): LandingMa
   return signManifest(manifest, readFileSync(keyPath, "utf8"), existsSync(pub) ? keyFingerprint(readFileSync(pub, "utf8")) : undefined);
 }
 
+const sumOf = (file: string): string => createHash("sha256").update(readFileSync(file)).digest("hex");
+
+/** The installer of this very package. It fetches from the release with this version's name, never from "latest". */
+export function installer(template: string, o: { version: string; tarball: string; manifest: string; publicKey: string; repository: string; from?: string }): string {
+  const values: Record<string, string> = {
+    VERSION: o.version, PACKAGE_SUM: sumOf(o.tarball), MANIFEST_SUM: sumOf(o.manifest), KEY: o.publicKey.trim(),
+    FROM: o.from ?? `${o.repository}/releases/download/v${o.version}`, LATEST: `${o.repository}/releases/latest/download`,
+  };
+  for (const [name, v] of Object.entries(values)) if (/['\\]/.test(v)) throw new Error(`${name} cannot stand in a shell script: ${v}`);
+  return template.replace(/@([A-Z_]+)@/g, (_, name: string) => values[name] ?? "");
+}
+
+function writeInstaller(version: string, outDir: string, tarball: string, manifest: string, from: string | undefined): void {
+  const pub = `${process.env.STEM_CELL_SIGNING_KEY}.pub`;
+  if (!existsSync(pub)) {
+    console.log("   no install.sh: it is made for a signed package only, and its public key lies beside the private one as <key>.pub");
+    return;
+  }
+  const { repository } = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { repository: { url: string } };
+  const path = join(outDir, "install.sh");
+  const text = installer(readFileSync(join(ROOT, "scripts", "install.sh"), "utf8"), {
+    version, tarball, manifest, publicKey: readFileSync(pub, "utf8"), repository: repository.url.replace(/^git\+|\.git$/g, ""), ...(from ? { from } : {}),
+  });
+  writeFileSync(path, text, { mode: 0o755 });
+  console.log(`   ${path}`);
+}
+
 function main(argv: string[]): void {
   const arg = (name: string): string | undefined => {
     const i = argv.indexOf(`--${name}`);
@@ -174,6 +205,7 @@ function main(argv: string[]): void {
   );
   console.log(`   ${tarball}`);
   console.log(`   ${manifestPath}`);
+  writeInstaller(version, outDir, tarball, manifestPath, arg("from"));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

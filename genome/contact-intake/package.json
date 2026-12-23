@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "The картотека's one writer: a sentence from the owner becomes validated cards on disk — person, organisation, opportunity, activity — in the deployment's own vocabulary.",
+  "description": "Writes into your contact book what you say in a sentence: a person, a firm, a deal or what was agreed becomes a checked card on disk, in the vocabulary of this machine. The book's one writer.",
   "scripts": {
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit"

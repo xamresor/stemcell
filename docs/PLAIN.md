@@ -77,29 +77,65 @@ key is hidden before it gets into the journal.
 the model reads it before every answer. The line stays on your machine, so an update does not take it away. Only
 the model reads it: a step that is plain code by now does what its code says.
 
+## How it asks you, and what leaves the machine
+
+Questions come to where you are: into a chat in Telegram with a button for each answer, by mail, or onto a page. After a
+day you are reminded once. When the time is over, nothing was done.
+
+Letters and messages to other people all go through one worker, the courier. It has an address book. The other
+workers only say a name and know neither the address nor the password. A letter made from a stranger's text is shown
+to you before it goes. A letter nobody was asked about lies for five minutes with a "stop" under it. What has left
+gets a receipt: the words, to whom, who allowed it, and how it came to that.
+
+You can say what a wrong letter to one place costs. Then a writer that has made no mistakes is asked about less, and one
+that has is asked about more. For a place where a mistake costs hundreds you see every letter.
+
 ## Why it gets cheaper with time
 
-A step that keeps giving the same answer gets rewritten as plain code. The result is the same, and the call to
-the model is gone. The decision is not made by feel. First the code runs silently next to the model and the
-answers are compared. Only when they have agreed for long enough does the code replace the model. If it starts
-making mistakes later, the step goes back to the model.
+Most questions put to a model repeat. So a step that thinks gets rewritten as plain code. The result is the same, and the
+call to the model is gone.
 
-Code meets cases its rules say nothing about. It may then say "not sure", and the model answers that one case.
-New code can also be tried on the answers the model gave before: that is free and changes nothing.
+A model writes this code itself, from the answers it gave before. Every third answer is kept back, and the code has to
+pass an exam on those. It may say "not sure" there; it may not be wrong. Then it runs silently next to the model and
+the answers are compared. Only after that you are asked whether the code shall answer. If it starts making mistakes
+later, the step goes back to the model.
 
-One more check is whether the rewrite pays off: it makes sense only when the saving is larger than the time the
-rewrite takes.
+Code meets cases its rules say nothing about. It then says "not sure", and the model answers that one case. The same
+holds for a part of the code that has not been right on a real case yet.
+
+One more check is whether the rewrite pays off: it makes sense only when the saving is larger than what the rewrite
+takes. So the code is written anew when enough has changed, and not every week.
+
+## How it learns from what you do
+
+You put the letters of a shop into one folder and throw the newsletters away. A worker called the apprentice sees
+that. It goes through the past year and says for each letter, before it looks, what you did with it. When it was
+right in nine cases of ten, it asks for this one habit, and you say yes or no.
+
+It does only what can be undone: it moves a letter. Put one back twice, and it gives the habit up.
 
 ## How it gets onto a machine
 
-Everything is packed into one archive file, signed, and arrives on the server as one parcel. The install needs
-no internet.
+By one command. It brings what is missing, puts everything into one folder, and asks three questions: which model the
+workers may ask, where they may write to you, and who shall begin. A new install does nothing by itself until you
+switch a worker on.
 
-The order: the archive is unpacked next to the running version; the signature and the checksum of every file
-are checked; the data of the previous version is attached; a check "is everything ready to work" runs. Only if
-that check passes does the new version become the working one. If it does not, nothing is switched and the
-previous version keeps running. After the install the checksums of the files are remembered, so a later manual
-edit shows up.
+A new version arrives as one archive file, signed. The archive is unpacked next to the running version; the
+signature and the checksum of every file are checked; the data of the previous version is attached; a check "is
+everything ready to work" runs. Only if that check passes does the new version become the working one. If it does
+not, nothing is switched and the previous version keeps running. After the install the checksums of the files are
+remembered, so a later manual edit shows up.
+
+Everything the workers know can be put into one file that opens with a password, every night if you like. From that
+file they come to life on another machine, with what they were in the middle of.
+
+## Who else may look, and who may send work
+
+Somebody you name can look at the pages through a link of their own, on their phone. They see what was done and can
+press nothing.
+
+Two firms can let their machines speak with each other: an order goes there, an invoice comes back. Both sign what they
+send, both keep the signatures of the other, and nobody stands in between.
 
 ## Nine rules behind the design
 
@@ -119,7 +155,8 @@ The engineering version with the reasons is in `docs/LAYERS.md`. Here is the sam
 6. **A signature is a label, not a lock.** It says where the worker came from and that nothing changed on the
    way. It does not protect against the owner of the machine and should not: the server is theirs.
 7. **The smith reads the shape, not the content.** When a new worker is being built, the builder sees field
-   names, types and counts. It does not see rows from someone's database or the text of letters.
+   names, types and counts. It does not see rows from someone's database or the text of letters. The other smith, who
+   writes code for one step, has to read that step's past answers. So it is off until you switch it on.
 8. **Workers come in two kinds.** One does work, the other draws a screen. They are allowed different things.
    For the one that does work, holding state in its hands is a bad sign. For the one that draws, the state is
    the screen.
@@ -158,11 +195,25 @@ The engineering version with the reasons is in `docs/LAYERS.md`. Here is the sam
 | pin | the list of file fingerprints that shows manual edits |
 | nurse | a worker that watches the others and says what it sees, and does nothing itself |
 | cell-smith | a worker that builds new workers; only a person installs them |
+| step-smith | a worker that lets a model write code for one step from its past answers |
+| skill | such code, signed, for a step on another machine |
+| courier | the worker that every letter goes through; it has the address book |
+| place | a name in that address book, and what happens before something goes there |
+| receipt | what has left the machine: the words, to whom, who allowed it |
+| connection | an outside service that is connected once, for all workers |
+| apprentice | a worker that learns your habits with letters, proves it and asks for them |
+| partner | a firm whose machine speaks with yours; what they send each other is a parcel |
+| glass door | the entrance for people who may only look |
+| jail | a wall around a worker that Linux keeps, not our code |
 | door | the one entry point through which the workers' pages are seen |
 | step | one action inside a worker: think with a model or run code |
 
 ## What is not here, said honestly
 
-There are no roles and no access control: one owner is assumed, who is also the operator. There is no
-spreading across several machines. There are no ready adapters to other systems: each adapter is a separate
-worker that has to be written.
+There is one owner, who is also the operator. Others can look, and there are no roles between "looks" and "may do
+everything". There is no spreading across several machines: an install moves, it does not grow over two.
+
+Services are connected through their own MCP servers, and most of those were only started here with a made-up key. For
+WhatsApp and Facebook there is no direct way, only through n8n or Zapier.
+
+The pages of the console are partly in Russian.

@@ -25,13 +25,19 @@
  * @property {string} title         one line a person reads in a list
  * @property {string} [detail]      the case for and against, as text. Data, never markup.
  * @property {string[]} options     what may be chosen. A decision with one option is not a decision.
+ * @property {Record<string, string>} [labels]  an option → the words a person reads on its button
+ * @property {string} [wordsFor]    the option that is a choice only together with words of the person's own
+ * @property {string} [wordsFrom]   what these words start from, so that a small correction is a small one
  * @property {string} owner         WHOSE job this is. "somebody" is how a decision waits forever.
  * @property {string} dueAt         ISO. A decision with no deadline is a decision with no urgency.
  * @property {string} createdAt
  * @property {string} [subject]     what it is ABOUT, for whoever consumes the answer
  * @property {string} [askedBy]     the cell that asked
+ * @property {string} [askedIn]     the message that asked; the same message run again asks again under the same keys
+ * @property {string} [trace]       the story it belongs to. The answer comes from another one and goes on with this
  * @property {DecisionState} state
  * @property {string} [chose]       the option that was picked
+ * @property {string} [text]        the words that came with it
  * @property {string} [decidedBy]
  * @property {string} [decidedAt]
  */
@@ -46,6 +52,7 @@ export function decisionFrom(payload, nowMs, defaults = {}) {
   if (!String(p.id ?? "").trim()) problems.push("a decision needs an id — it is what makes answering it twice harmless");
   if (!String(p.title ?? "").trim()) problems.push("a decision needs a title a person can read in a list");
   if (options.length < 2) problems.push("a decision needs at least two options — one option is an announcement");
+  if (p.words_for !== undefined && !options.includes(p.words_for)) problems.push(`words_for names ${JSON.stringify(p.words_for)}, which is not one of the options`);
   if (problems.length) return { problems };
 
   const dueHours = Number(p.dueHours ?? defaults.dueHours ?? DEFAULT_DUE_HOURS);
@@ -55,6 +62,8 @@ export function decisionFrom(payload, nowMs, defaults = {}) {
       title: String(p.title).trim(),
       ...(p.detail ? { detail: String(p.detail) } : {}),
       options,
+      ...(p.labels && typeof p.labels === "object" ? { labels: Object.fromEntries(options.filter((o) => p.labels[o]).map((o) => [o, String(p.labels[o])])) } : {}),
+      ...(p.words_for !== undefined ? { wordsFor: p.words_for, wordsFrom: String(p.words_from ?? "") } : {}),
       // An unowned decision is the failure mode this whole store exists to prevent, so there is a
       // fallback owner rather than a blank — and the fallback is named in config, by a person.
       owner: String(p.owner ?? defaults.owner ?? "unassigned").trim(),
@@ -87,7 +96,7 @@ export function addDecision(store, decision) {
  *
  * A settled decision may still be CORRECTED, and that is a different act: see `correct` below.
  */
-export function decide(store, id, chose, who, nowMs, messageKey) {
+export function decide(store, id, chose, who, nowMs, messageKey, text = "") {
   const d = store.find((x) => x.id === id);
   if (!d) return { store, error: `no decision ${JSON.stringify(id)} is waiting` };
   // The same request, run again: the answer was saved and the process died before anybody was told. It is
@@ -95,7 +104,8 @@ export function decide(store, id, chose, who, nowMs, messageKey) {
   if (d.state === "decided" && d.decidedIn !== undefined && d.decidedIn === messageKey) return { store, decided: d };
   if (d.state === "decided") return { store, error: `${id} was already decided: ${d.chose} by ${d.decidedBy}` };
   if (!d.options.includes(chose)) return { store, error: `${JSON.stringify(chose)} is not one of the options (${d.options.join(", ")})` };
-  const decided = { ...d, state: "decided", chose, decidedBy: String(who || "unknown"), decidedAt: new Date(nowMs).toISOString(), ...(messageKey !== undefined ? { decidedIn: messageKey } : {}) };
+  if (chose === d.wordsFor && !text.trim()) return { store, error: `${JSON.stringify(chose)} needs the words that go with it` };
+  const decided = { ...d, state: "decided", chose, ...(chose === d.wordsFor ? { text: text.trim() } : {}), decidedBy: String(who || "unknown"), decidedAt: new Date(nowMs).toISOString(), ...(messageKey !== undefined ? { decidedIn: messageKey } : {}) };
   return { store: store.map((x) => (x.id === id ? decided : x)), decided };
 }
 

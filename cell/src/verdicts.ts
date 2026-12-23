@@ -13,8 +13,7 @@
 // nurse's episode law demands. A cell that says "codable" without a clean shadow window is guessing,
 // and this module is what makes that guess visible instead of plausible.
 import type { JournalPort } from "@stem-cell/medium";
-import { MODEL_SOURCE } from "./model-wait.js";
-import { ENGINE_STEPS, measuredStability, shadowEvidence, type ShadowEvidence } from "./projections.js";
+import { ENGINE_STEPS, NOT_WORKERS, measuredStability, shadowEvidence, type ShadowEvidence } from "./projections.js";
 import type { Policy } from "./config.js";
 
 export type Call = "codable" | "not-codable" | "unknown" | "already-code";
@@ -57,9 +56,8 @@ export function stepVerdicts(journal: JournalPort, policy: Policy): StepVerdict[
 
   const seen = new Map<string, { cell: string; step: string; executor: string }>();
   for (const e of journal.read()) {
-    if (ENGINE_STEPS.has(e.step) || e.cell === MODEL_SOURCE) continue; // a page being opened is not a step anybody codifies
-    const key = `${e.cell}\0${e.step}`;
-    if (!seen.has(key)) seen.set(key, { cell: e.cell, step: e.step, executor: String(e.executor) });
+    if (ENGINE_STEPS.has(e.step) || NOT_WORKERS.has(e.cell)) continue; // a page being opened is not a step anybody codifies
+    seen.set(`${e.cell}\0${e.step}`, { cell: e.cell, step: e.step, executor: String(e.executor) }); // how it runs now, not how it began
   }
 
   return [...seen.values()].map(({ cell, step, executor }) => {

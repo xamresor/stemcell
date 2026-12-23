@@ -18,9 +18,11 @@ name = "telegram-gateway"
 domain = "comms"
 workflow = "telegram-bridge"
 cell_contract_version = 1
-cell_version = "0.4.0"
+cell_version = "0.5.0"
 consumes = ["task.comms.poll_due", "task.comms.telegram_reply_requested"]
-produces = ["task.comms.telegram_message"]
+# `answered` = a button was pressed, or a question that wanted words got them. It carries the asker's own code, and the
+# asker knows it by that.
+produces = ["task.comms.telegram_message", "task.comms.answered"]
 
 concurrency = 1
 queue_limit = 100
@@ -34,6 +36,9 @@ effects = ["external.send"]
 # NAMES only. A value here would be a committed secret. The landing gate polls this before switching a
 # release, so a target that forgot the token fails the switch rather than failing later at a person.
 env = ["TELEGRAM_BOT_TOKEN"]
+
+[health.ask]
+TELEGRAM_BOT_TOKEN = "the token of your bot: write /newbot to @BotFather in Telegram, and he sends it"
 
 [[steps]]
 name = "bridge"

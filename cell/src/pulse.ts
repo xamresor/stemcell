@@ -59,16 +59,17 @@ const LENGTH_MS: Partial<Record<string, number>> = {
   hour: 60 * MINUTE_MS, day: 24 * 60 * MINUTE_MS, week: 7 * 24 * 60 * MINUTE_MS,
 };
 
+/** An occasion that the clock has made, and nobody's message. */
+export const isTick = (env: Envelope): boolean => ["pulse", "schedule"].includes(sourceOf(env)) && typeof payloadOf(env).bucket === "string";
+
 /**
  * Is this an occasion whose turn has passed, because the next one of its kind has come? A worker that was
  * switched off or over its limit all day owes nobody the 1440 minute ticks it slept through.
  */
 export function isPastTick(env: Envelope, nowMs: number): boolean {
-  if (!["pulse", "schedule"].includes(sourceOf(env))) return false;
-  const { bucket, period } = payloadOf(env);
-  const length = LENGTH_MS[String(period)];
+  const length = LENGTH_MS[String(payloadOf(env).period)];
   const sentAt = Date.parse(env.status.timestamp ?? "");
-  return typeof bucket === "string" && length !== undefined && nowMs - sentAt >= length;
+  return isTick(env) && length !== undefined && nowMs - sentAt >= length;
 }
 
 export interface MakeTick {

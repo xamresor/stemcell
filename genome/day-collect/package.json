@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "The Google rail: read a calendar and an inbox, read-only, zero LLM, and hand the structured result to whoever writes the brief.",
+  "description": "Reads your Google calendar and inbox for the morning brief. Read-only, zero LLM.",
   "scripts": {
     "test": "tsx --test test/*.test.mjs",
     "typecheck": "tsc --noEmit"

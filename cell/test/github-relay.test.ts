@@ -53,6 +53,7 @@ test("a signed push reaches the worker once, with the token and the delivery as 
     assert.equal(first.status, 202);
     assert.equal(c.seen[0]!.headers["idempotency-key"], "github:d-1");
     assert.equal(c.seen[0]!.headers.authorization, "Bearer t0k");
+    assert.match(String(c.seen[0]!.headers.prefer), /^respond-async, wait=7$/, "GitHub gives up after ten seconds, and a model takes longer than that");
     assert.deepEqual(c.seen[0]!.body.github, { event: "push", delivery: "d-1" });
     assert.equal(c.seen[0]!.body.ref, "refs/heads/main");
 

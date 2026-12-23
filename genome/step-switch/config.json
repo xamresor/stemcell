@@ -1,0 +1,6 @@
+{
+  "_comment": "Off until the owner switches it on (stem-cell on step-switch). Its questions go where all questions go: human-inbox has to be on, too.",
+  "enabled": false,
+  "_mistake": "What one wrong answer of a step costs, in dollars: {\"lead-triage/judge\": 0.1}. Then the code begins to answer without a question, as soon as asking the model costs more than the mistakes that are to be expected. A step that is not named here is always asked about.",
+  "mistake": {}
+}

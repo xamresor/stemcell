@@ -12,6 +12,8 @@
 // caller hands over the two fields delivery actually needs (a dedupe key and a type to index) plus
 // an opaque body. The bus never parses anything, and never has an opinion about what it carries.
 
+import type { ToolAnswer } from "./mcp-client.js";
+
 /** A message as the wire sees it: two fields it must index, and a body it must not read. */
 export interface Wire {
   /** dedupe key — one application per (cell, key), however many deliveries (invariant 5) */
@@ -35,13 +37,20 @@ export interface Claimed {
  * produces[] ∩ consumes[], and no implementation of this port is allowed to have an opinion.
  */
 export interface DeliveryPort {
-  /** false when deduped: this (cell, idemKey) was already accepted */
-  enqueue(toCell: string, msg: Wire): boolean;
+  /**
+   * false when deduped: this (cell, idemKey) was already accepted. With `afterMs` nobody is offered it before that
+   * time has passed: a reminder in a day, a letter in five minutes. It lies in the store until then and costs nothing.
+   */
+  enqueue(toCell: string, msg: Wire, afterMs?: number): boolean;
   isDuplicate(toCell: string, idemKey: string): boolean;
   /** How long a claim is good for. A holder that needs longer calls `renew` before this runs out. */
   readonly leaseMs: number;
   /** The oldest message ready to be worked on — or, with `idemKey`, that one message if it is ready. */
   claimNext(cell: string, idemKey?: string): Claimed | undefined;
+  /** The cells that have a message to work on right now. Claims nothing: it is for whoever starts the workers. */
+  ready(): string[];
+  /** Why nobody is offered anything at all right now, while that is so. */
+  paused?(): string | undefined;
   /**
    * Settle a claim. `attempts` is the FENCE and it is not optional in spirit: pass what `claimNext` gave
    * you, and the store applies the update only if that is still the claim it is holding.
@@ -62,9 +71,12 @@ export interface DeliveryPort {
    * end up among the dead letters. Same fence as `complete`.
    */
   defer(seq: number, attempts: number, delayMs: number): boolean;
-  /** pending + processing — backpressure reads this against queue_limit */
+  /** pending + processing — backpressure reads this against queue_limit. What waits for its own time is no backlog */
   depth(cell: string): number;
-  deadCount(cell: string): number;
+  /** Messages that wait for a time they were given, and the time of the first one. */
+  waiting(cell: string): { count: number; nextMs?: number };
+  /** Messages given up after every try: all of them, or those that came after `sinceMs`. */
+  deadCount(cell: string, sinceMs?: number): number;
   recordOutput(fromCell: string, msg: Wire): void;
   lastOutputSeq(fromCell: string): number;
   outputsSince(fromCell: string, sinceSeq: number): { seq: number; body: string }[];
@@ -93,6 +105,9 @@ export interface StepEvent {
   /** a subscription paid: no dollars, which is not the same as free */
   onPlan?: boolean;
   tokens?: ModelTokens;
+  /** which model answered, as its maker calls it, and whose it is ("anthropic", "ollama") */
+  model?: string;
+  provider?: string;
   note?: string;
   shadowMatched?: boolean;
   replayed?: boolean;
@@ -121,8 +136,9 @@ export interface JournalFilter {
 
 export interface JournalPort {
   append(e: Omit<StepEvent, "ts">): void;
-  /** diagnostics, same store, discriminated by kind:"dtc" — kept out of read() on purpose */
+  /** what is no step and says so with its `kind`: "dtc" = a trouble code, "run" = a run that has ended */
   appendDtc(e: Record<string, unknown>): void;
+  /** the steps, and nothing that has a `kind` */
   read(filter?: JournalFilter): StepEvent[];
   readRaw(filter?: JournalFilter): StepEvent[];
 }
@@ -213,6 +229,8 @@ export interface ModelCall {
    */
   mcpTools?: string[];
   mcpConfig?: string;
+  /** whoever asked is gone: the adapter ends the call, because nobody will read the answer */
+  signal?: AbortSignal;
 }
 
 /**
@@ -236,6 +254,8 @@ export interface ModelTokens {
 
 export interface ModelResult {
   text: string;
+  /** the model that answered, as the service names it. Absent = the tool did not say */
+  model?: string;
   /**
    * What it actually cost. ABSENT = the tool did not say, and that is not zero: the whole cap stays taken. Recording
    * the cap here as if it were the price is the bug that made a $2.95 run look like $2.00.
@@ -259,21 +279,78 @@ export class ModelFailure extends Error {
   readonly onPlan?: boolean;
   /** the provider asks to wait: its limit is reached or it is overloaded. The work did not fail; ask again after this. */
   readonly retryAfterMs?: number;
+  /** asking again would end the same way and cost the same: a person has to change something first */
+  readonly askPerson?: boolean;
 
-  constructor(message: string, o: { costUsd?: number; onPlan?: boolean; retryAfterMs?: number; cause?: unknown } = {}) {
+  constructor(message: string, o: { costUsd?: number; onPlan?: boolean; retryAfterMs?: number; askPerson?: boolean; cause?: unknown } = {}) {
     super(message, o.cause !== undefined ? { cause: o.cause } : undefined);
     this.name = "ModelFailure";
     if (o.costUsd !== undefined) this.costUsd = o.costUsd;
     if (o.onPlan !== undefined) this.onPlan = o.onPlan;
     if (o.retryAfterMs !== undefined) this.retryAfterMs = o.retryAfterMs;
+    if (o.askPerson) this.askPerson = true;
   }
 }
 
 export interface ModelPort {
   name: string;
+  /** whose model it is, for a report: "anthropic", "openai", "ollama", or the address of the service */
+  readonly provider?: string;
   /** true = a subscription pays, known before the call — so a call cut by a crash cost no dollars either */
   readonly onPlan?: boolean;
+  /** it runs on the owner's own hardware: free, and two at once only slow each other down */
+  readonly own?: boolean;
   call(c: ModelCall): Promise<ModelResult>;
+}
+
+/** What a report says about a model, and what is known of it before it is asked. */
+export type ModelFace = Pick<ModelPort, "name" | "provider" | "onPlan" | "own">;
+
+/** The models this machine is connected to, by the names its owner gave them. */
+export interface ModelsPort {
+  /** the one that answers when a worker's owner said nothing else */
+  readonly default?: string;
+  names(): string[];
+  port(name: string): ModelPort | undefined;
+}
+
+export interface ToolCall {
+  /** the worker that asks */
+  cell: string;
+  server: string;
+  tool: string;
+  args: Record<string, unknown>;
+  /** true = the tool stands by name in the worker's manifest, so whoever read the manifest has seen it */
+  named: boolean;
+}
+
+/** The tools of outside services, as this machine's owner connected them and allowed them. */
+export interface ToolsPort {
+  /** Throws a `ToolFailure`, which says whether anything can have happened (mcp-client.ts). */
+  call(c: ToolCall): Promise<ToolAnswer>;
+  /** lets go of the servers it has started */
+  close?(): Promise<void>;
+}
+
+/** A function in JavaScript that somebody else wrote, and the questions it is to answer. */
+export interface PureCall {
+  /** a module whose default export takes one question */
+  source: string;
+  questions: unknown[];
+}
+
+/**
+ * One for each question, in their order. `failed`: the function threw, or gave something that is no answer. `ran`: which
+ * parts of the source this question went through, as places in the text: from, to, from, to …
+ */
+export type PureAnswer = { said: unknown; ran: number[] } | { failed: string };
+
+/**
+ * Runs a function that a model wrote, with nothing around it but its question: no files, no network, no clock. Rejects
+ * when it cannot be run at all, which says nothing about the function when this machine has no jail for it.
+ */
+export interface PurePort {
+  answer(c: PureCall): Promise<PureAnswer[]>;
 }
 
 /** Everything the layer above may reach for. A cell constructs none of it. */
@@ -283,5 +360,9 @@ export interface Medium {
   budget: BudgetPort;
   clock: ClockPort;
   model?: ModelPort;
+  models?: ModelsPort;
   progress?: ProgressPort;
+  tools?: ToolsPort;
+  /** for the code that a machine has learned from its model's answers. Absent = such code is not run here */
+  pure?: PurePort;
 }

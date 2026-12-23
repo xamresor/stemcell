@@ -1,6 +1,8 @@
 {
-  "_comment": "Nothing here is a secret, and nothing here is a PERSON: `defaultOwner` ships empty because a name is a fact about the machine this lands on, not about the cartridge (2026-08-19). An unowned decision is the failure this store exists to prevent, so layer 2 falls back to \"unassigned\" and the page shows it as exactly that — visibly wrong, rather than quietly addressed to somebody who does not work here. The deployment sets a name in out/config/cells/human-inbox.json.",
+  "_comment": "Nothing here is a secret, and nothing here is a PERSON: `defaultOwner` ships empty because a name is a fact about the machine this lands on, not about the cartridge (2026-08-19). An unowned decision is the failure this store exists to prevent, so layer 2 falls back to \"unassigned\" and the page shows it as exactly that — visibly wrong, rather than quietly addressed to somebody who does not work here. The deployment sets a name in out/config/cells/human-inbox.json. askAt: a name out of the courier's address book where every question goes, with a button for each option; empty = the page only (`stem-cell place add owner --telegram` sets it). remindHours: an unanswered question is asked there once more after that; 0 = never.",
   "enabled": true,
   "defaultOwner": "",
-  "defaultDueHours": 48
+  "defaultDueHours": 48,
+  "askAt": "",
+  "remindHours": 24
 }

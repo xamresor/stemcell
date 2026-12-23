@@ -1,9 +1,9 @@
 {
   "name": "@stem-cell/pipeline-tracker",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "Who went quiet, what was promised and not done, what is overdue — from the cards, by date arithmetic, zero LLM; once a day and on request.",
+  "description": "Reminds you of deals that went quiet: what was promised and not done, and what is overdue. From the cards, by date arithmetic, zero LLM; once a day and on request.",
   "scripts": { "test": "tsx --test test/*.test.ts", "typecheck": "tsc --noEmit" },
   "dependencies": { "@stem-cell/cell": "*" }
 }

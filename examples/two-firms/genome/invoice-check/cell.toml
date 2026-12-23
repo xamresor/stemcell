@@ -1,0 +1,13 @@
+# The bakery's. Remembers what was ordered, and holds every invoice against it. What agrees goes on the list of what is to
+# be paid; what does not agree stops here and a person looks.
+name = "invoice-check"
+domain = "bakery"
+workflow = "flour"
+consumes = ["task.bakery.flour_ordered", "task.partner.came"]
+produces = []
+needs = ["delivery", "journal", "clock"]
+
+[[steps]]
+name = "check"
+executor = "code"
+module = "steps/check.mjs"

@@ -1,0 +1,15 @@
+{
+  "name": "@stem-cell/step-smith",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Writes the code of a step from what its model has answered: the engine examines it on answers that the writer never saw, and it runs beside the model until somebody lets it answer.",
+  "scripts": {
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@stem-cell/cell": "*",
+    "@stem-cell/medium": "*"
+  }
+}

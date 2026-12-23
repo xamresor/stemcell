@@ -1,0 +1,23 @@
+# The partners' door: the machines of other firms bring their orders and invoices here, and each is signed for.
+#
+# Off until the owner switches it on, because strangers reach it. It answers this machine only: a server with https in
+# front of it brings them here, and that address stands on the card (`stem-cell partner card --url https://…`). It runs
+# no worker. What it takes is signed by a partner of the book, goes on the queue and waits there for partner-gateway.
+[Unit]
+Description=Stem Cell — the partners' door (signed parcels from other firms)
+After=network.target
+PartOf=stem-cell.target
+
+[Service]
+Type=simple
+WorkingDirectory=@TARGET@/current
+Environment=STEM_CELL_INSTANCE=@TARGET@/state
+# this machine's secrets and switches, when the file is there; it lives with the state, never in a release
+EnvironmentFile=-@TARGET@/state/.env
+ExecStart=/usr/bin/env node --import tsx scripts/stem-cell.ts partner door
+Restart=always
+RestartSec=5s
+NoNewPrivileges=true
+
+[Install]
+WantedBy=stem-cell.target

@@ -20,19 +20,23 @@ export interface FanOutOptions {
   /** "always" (default) records the envelope in the output feed; "if-new" only when someone got it —
    *  for the pulse, whose timer may re-fire inside one time bucket. */
   recordOutput?: "always" | "if-new";
+  /** nobody is offered it before this has passed */
+  afterMs?: number;
 }
 
 export function fanOut(delivery: DeliveryPort, registry: AnyRegistry, fromCell: string, env: Envelope, opts: FanOutOptions = {}): FanOut {
   const wire = { idemKey: idemOf(env), type: typeOf(env), body: JSON.stringify(env) };
-  // a cell never feeds itself its own output
+  // A cell never feeds itself its own output. One it sends for later is something else: a note to itself, "look again
+  // tomorrow", declared in both lists of its manifest like any other wire.
+  const { afterMs = 0 } = opts;
   const consumers = registry
     .consumersOf(wire.type)
     .map((c) => c.name)
-    .filter((name) => name !== fromCell);
+    .filter((name) => name !== fromCell || afterMs > 0);
   const delivered: string[] = [];
   const deduped: string[] = [];
   for (const name of consumers) {
-    if (delivery.enqueue(name, wire)) delivered.push(name);
+    if (delivery.enqueue(name, wire, afterMs)) delivered.push(name);
     else deduped.push(name);
   }
   if ((opts.recordOutput ?? "always") === "always" || delivered.length > 0) delivery.recordOutput(fromCell, wire);

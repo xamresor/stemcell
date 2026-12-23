@@ -157,6 +157,16 @@ export function loadDayLimit(orgRoot: string, instanceRoot?: string): number | u
   return limit;
 }
 
+/**
+ * The model this machine's owner named for a worker, or for all of them. The shipped files are left out on purpose: a
+ * worker's own `model` is its author's hint, and a hint must not send anybody's letters to another service.
+ */
+export function ownersModel(instanceRoot: string, cell: string): string | undefined {
+  const said = (path: string): unknown => loadJson<{ model?: unknown }>(join(instanceRoot, path), {}).model;
+  const model = said(LOCAL_CELL_CONFIG(cell)) ?? said(LOCAL_ORGANISM_CONFIG);
+  return typeof model === "string" && model.trim() ? model.trim() : undefined;
+}
+
 // ── policy: the numbers layer 2 must be TOLD rather than know ─────────────────
 //
 // Every threshold below used to be a `?? 10` inside the module that used it — which reads as harmless
@@ -185,6 +195,13 @@ export interface Policy {
      * are cheap, and it says so with the window: 0.95 of 10 is still all of them, so ask for more runs with it.
      */
     agreeAt: number;
+    /** what share of its runs a step whose learned code answers is still checked with the model (learned.ts) */
+    check: number;
+    /**
+     * How often a part of learned code has to have been right before it may answer alone (ways.ts). At 0.8 one mistake is
+     * made good by four right answers. 1 = a part that was wrong once never answers again, 0 = one right answer is enough.
+     */
+    wayAt: number;
   };
 }
 
@@ -197,7 +214,7 @@ export interface Policy {
 export const DEFAULT_POLICY: Policy = {
   inboxWindowDays: 90,
   confirmAfter: 2,
-  codability: { window: 10, minRuns: 3, stableAt: 1, agreeAt: 1 },
+  codability: { window: 10, minRuns: 3, stableAt: 1, agreeAt: 1, check: 0.05, wayAt: 0.8 },
 };
 
 /** The instance's policy: the shipped defaults, then `config/organism.json`, then the target's own word. */

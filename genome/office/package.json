@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "The same journal the console reads, drawn as a pixel-art office where the workers are cells. No event, no animation.",
+  "description": "A pixel-art office where every worker has a desk: the journal that the console reads, drawn. No event, no animation.",
   "scripts": {
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit"

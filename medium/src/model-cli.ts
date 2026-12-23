@@ -43,6 +43,7 @@ interface CliAnswer {
   subtype?: unknown;
   api_error_status?: number | null;
   usage?: { input_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number; output_tokens?: number };
+  modelUsage?: Record<string, { costUSD?: number; outputTokens?: number }>;
 }
 
 function parseAnswer(stdout: string): CliAnswer | undefined {
@@ -59,6 +60,12 @@ function tokensOf(u: CliAnswer["usage"]): ModelTokens | undefined {
   if (!u) return undefined;
   const cached = u.cache_read_input_tokens ?? 0;
   return { input: (u.input_tokens ?? 0) + cached + (u.cache_creation_input_tokens ?? 0), cachedInput: cached, output: u.output_tokens ?? 0 };
+}
+
+/** The one that wrote the answer. The CLI lists every model it asked, and a small helper may be among them. */
+function modelIn(a: CliAnswer): { model?: string } {
+  const [first] = Object.entries(a.modelUsage ?? {}).sort(([, x], [, y]) => (y.costUSD ?? 0) - (x.costUSD ?? 0) || (y.outputTokens ?? 0) - (x.outputTokens ?? 0));
+  return first ? { model: first[0] } : {};
 }
 
 /** The price the CLI named, or nothing at all: a missing number is not a zero. */
@@ -79,6 +86,7 @@ function failure(cmd: string, answer: CliAnswer | undefined, stderr: string, cod
 
 export class CliModel implements ModelPort {
   readonly name: string;
+  readonly provider = "anthropic";
   constructor(private readonly o: CliModelOptions = {}) {
     this.name = `cli:${o.command ?? "claude"}${o.model ? `:${o.model}` : ""}`;
   }
@@ -114,7 +122,7 @@ export class CliModel implements ModelPort {
 
     const label = `model call to ${cmd}`;
     const { stdout, stderr, code } = await Promise.resolve()
-      .then(() => collect(spawnFn(cmd, args, { cwd: c.cwd, stdio: ["ignore", "pipe", "pipe"] }), { timeoutMs, label }))
+      .then(() => collect(spawnFn(cmd, args, { cwd: c.cwd, stdio: ["ignore", "pipe", "pipe"], detached: true }), { timeoutMs, label, whole: true, ...(c.signal ? { signal: c.signal } : {}) }))
       .catch((e: unknown) => {
         throw notAnswered(e, label);
       });
@@ -126,6 +134,6 @@ export class CliModel implements ModelPort {
     const price = priceIn(answer);
     if (!text.trim()) throw new ModelFailure(`${cmd} answered with no text`, price);
     const tokens = tokensOf(answer.usage);
-    return { text, ...price, ...(tokens ? { tokens } : {}) };
+    return { text, ...modelIn(answer), ...price, ...(tokens ? { tokens } : {}) };
   }
 }

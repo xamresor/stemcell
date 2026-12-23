@@ -58,12 +58,12 @@ test("a worker nobody runs any more does not keep them for ever: opening it is e
   o.cleanup();
 });
 
-test("a plain model step keeps none unless it is asked to, and zero switches it off", async () => {
+test("a plain model step keeps its answers too: its first draft is written from them. Zero switches it off", async () => {
   const o = organism();
   await runs(o, thinker(ai("sort")), ["a"]);
-  assert.deepEqual(kept(o), []);
-  await runs(o, thinker(ai("sort") + "cases = 5"), ["b"]);
   assert.equal(kept(o).length, 1);
+  await runs(o, thinker(ai("sort") + "cases = 2"), ["b", "c"]);
+  assert.equal(kept(o).length, 2, "and the number is the manifest's");
   o.cleanup();
   const off = organism();
   await runs(off, thinker(SHADOW("cases = 0")), ["a"]);

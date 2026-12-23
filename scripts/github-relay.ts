@@ -103,6 +103,8 @@ export async function relay(o: RelayOptions, req: { method?: string | undefined;
     {
       "content-type": "application/json",
       "idempotency-key": `github:${delivery}`,
+      // a worker that asks a model takes longer than GitHub waits; the console then says "running" and goes on
+      prefer: `respond-async, wait=${ANSWER_WITHIN_MS / 1000 - 1}`,
       ...(o.token ? { authorization: `Bearer ${o.token}` } : {}),
     },
     JSON.stringify({ ...(payload as Record<string, unknown>), github: { event, delivery } }),

@@ -32,7 +32,8 @@
 //
 // Two things are refused rather than configured:
 //   · it binds 127.0.0.1, always. Reachable from another machine is a reverse proxy the deployment
-//     owns, and a flag here would be the one thing everybody copies from a tutorial.
+//     owns, and a flag here would be the one thing everybody copies from a tutorial. People who only
+//     want to look have a door of their own, glass.ts.
 //   · a request body is DATA (invariant 10). It is parsed as JSON, capped, and handed on as a payload;
 //     nothing in it is ever read as an instruction.
 import { chmodSync, existsSync, mkdirSync, rmSync } from "node:fs";

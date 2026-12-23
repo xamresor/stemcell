@@ -50,7 +50,7 @@ test("the manifest declares a window whose tab and socket agree, and no effects"
   // else, so this is still not a private door (LAYERS R1).
   const decide = m.serve.routes.find((r) => r.path === "/decide");
   assert.equal(decide.kind, "invoke");
-  assert.deepEqual(m.produces, ["task.human.reply", "task.human.decided", "task.human.decision_overdue", "task.cell.build_requested"]);
+  assert.deepEqual(m.produces, ["task.comms.send_requested", "task.human.decision_waits", "task.human.reply", "task.human.decided", "task.human.decision_overdue", "task.cell.build_requested"]);
 });
 
 test("a tick draws what is waiting, from the journal and nothing else", async () => {

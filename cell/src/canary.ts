@@ -72,6 +72,17 @@ export interface CanaryVerdict {
 }
 
 /**
+ * Has code that this machine learned stopped giving the model's answers? Looks at its last checks, whatever they were
+ * about. The rule below waits for the same input class twice, and no two letters are the same, so there it would wait
+ * for ever.
+ */
+export function hasDrifted(journal: JournalPort, cell: string, step: string, o: { version: number; since: string; window: number; confirmAfter: number; agreeAt: number }): boolean {
+  const checks = journal.read({ cell, step, since: o.since }).filter((e) => e.canary === true && e.shadowMatched !== undefined && (e.learned ?? 0) === o.version).slice(-o.window);
+  const differed = checks.filter((e) => e.shadowMatched === false).length;
+  return differed >= o.confirmAfter && (checks.length - differed) / checks.length < o.agreeAt - 1e-9;
+}
+
+/**
  * Read the canary stream for one step out of the journal.
  *
  * Confirmation is per input class and order-sensitive: a class whose most recent canary matched is

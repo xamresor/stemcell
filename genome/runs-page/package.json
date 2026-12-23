@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Every run of every cell on one page: steps, executor, time, cost and outcome, from layer 2's runs observation. Zero LLM.",
+  "description": "Shows every run of every worker on one page: steps, time, cost and outcome, from layer 2's runs observation. Zero LLM.",
   "scripts": {
     "test": "tsx --test test/*.test.mjs",
     "typecheck": "tsc --noEmit"

@@ -26,7 +26,7 @@ EnvironmentFile=-@TARGET@/state/.env
 # which is deliberate — see cell/src/serve.ts.
 # Environment=STEM_CELL_CONSOLE_TOKEN=@TOKEN@
 # Environment=STEM_CELL_CONSOLE_OPEN=1
-ExecStart=/usr/bin/env npx tsx scripts/stem-cell.ts cell %i
+ExecStart=/usr/bin/env node --import tsx scripts/stem-cell.ts cell %i
 # `always`, not `on-failure`. A worker exiting 0 is not a plan, it is a surprise — and `on-failure` left
 # such a copy dead with nothing but the lease quietly covering for it (found 2026-08-02). A copy that is
 # genuinely meant to stop is stopped by `systemctl stop`, which `always` does not fight.
@@ -36,6 +36,10 @@ ExecStart=/usr/bin/env npx tsx scripts/stem-cell.ts cell %i
 # for — see cell/src/liveness.ts and stem-cell-supervise.timer.
 Restart=always
 RestartSec=5s
+# only this process is told to stop, and it finishes the message it is at: a signal to all of them would kill the model
+# tool in the middle of an answer that is already paid for
+KillMode=mixed
+TimeoutStopSec=200
 NoNewPrivileges=true
 
 [Install]

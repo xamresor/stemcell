@@ -1,0 +1,15 @@
+{
+  "name": "@stem-cell/courier",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Takes letters out: a worker names a place, the courier knows where it is, asks a person when nobody vouches for the words, and lets them lie for some minutes otherwise.",
+  "scripts": {
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@stem-cell/cell": "*",
+    "@stem-cell/medium": "*"
+  }
+}

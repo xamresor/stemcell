@@ -3,7 +3,7 @@
   "version": "0.2.1",
   "private": true,
   "type": "module",
-  "description": "The картотека as a read-only page: a table, a board by stage, follow-ups due, and a GDPR-retention panel. Never writes a card.",
+  "description": "Shows your contact book as a page: a table, a board by stage, what is due, and whose data has been kept too long (GDPR). Never writes a card.",
   "scripts": {
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit"

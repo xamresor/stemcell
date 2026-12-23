@@ -17,10 +17,11 @@
 //   pin      record the hashes in the instance, so a later edit over ssh is visible
 //
 // A bad release cannot become the live one. If it somehow does, it stops being live in seconds.
-import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { basename, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { takeLock } from "@stem-cell/medium";
 import { verifyPackage, walkRelease, writePin, type LandingManifest } from "../cell/src/landing.js";
 import { linkEngine } from "../cell/src/genomes.js";
 import { LandingLog, humanMs } from "../cell/src/landlog.js";
@@ -36,6 +37,8 @@ export interface LandOptions {
   allowUnsigned?: boolean;
   /** this machine's own restart command; default is <target>/state/reload when it exists */
   reloadCmd?: string;
+  /** the caller tells the person how it went */
+  brief?: boolean;
 }
 
 /** A landing that stopped. The message is for the person. */
@@ -75,48 +78,12 @@ function readManifest(path: string): LandingManifest {
   return manifest;
 }
 
-/**
- * One landing at a time. Two at once would move the same `current` link and clean up each other's folder.
- * The lock names a process; a landing that was killed leaves a lock nobody holds, and it is taken over.
- */
-function takeLock(target: string): () => void {
+/** One landing at a time: two at once would move the same `current` link and clean up each other's folder. */
+function lockLanding(target: string): () => void {
   const path = join(target, ".landing.lock");
-  const mine = `${path}.${process.pid}`;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    writeFileSync(mine, String(process.pid));
-    try {
-      linkSync(mine, path); // appears with its pid already inside, so nobody ever reads a half-made lock
-      return () => rmSync(path, { force: true });
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
-      const pid = holderOf(path);
-      if (isRunning(pid)) throw new LandingStopped(`another landing is running here (pid ${pid}, ${path})`);
-      // Moved aside and read again: between the look and the move another landing may have taken it over.
-      const aside = `${mine}.old`;
-      renameSync(path, aside);
-      const moved = holderOf(aside);
-      if (isRunning(moved)) {
-        renameSync(aside, path);
-        throw new LandingStopped(`another landing is running here (pid ${moved}, ${path})`);
-      }
-      rmSync(aside, { force: true });
-    } finally {
-      rmSync(mine, { force: true });
-    }
-  }
-  throw new LandingStopped(`could not take ${path}`);
-}
-
-const holderOf = (lock: string): number => Number(readFileSync(lock, "utf8"));
-
-function isRunning(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === "EPERM";
-  }
+  const release = takeLock(path);
+  if (!release) throw new LandingStopped(`another landing is running here (it holds ${path})`);
+  return release;
 }
 
 /**
@@ -389,7 +356,7 @@ export function land(o: LandOptions): string {
   const state = join(o.target, "state");
   mkdirSync(releases, { recursive: true });
   mkdirSync(join(state, "out"), { recursive: true });
-  const unlock = takeLock(o.target);
+  const unlock = lockLanding(o.target);
   try {
     if (existsSync(current) && !lstatSync(current).isSymbolicLink()) throw new LandingStopped(`${current} is not a link — this target was not made by a landing`);
     const t0 = Date.now();
@@ -408,7 +375,7 @@ export function land(o: LandOptions): string {
     pin(l);
     reload(l);
     cleanUp(l);
-    report(l);
+    if (!o.brief) report(l);
     return l.release;
   } finally {
     unlock();

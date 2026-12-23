@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A morning brief from a read-only Google calendar and inbox: a Python worker, a cheap model, and a verifier that refuses a brief which claims meetings the calendar did not return.",
+  "description": "Writes a morning brief from your Google calendar and inbox: a Python worker, a cheap model, and a check that refuses a brief with meetings that the calendar does not have.",
   "scripts": {
     "test": "tsx --test test/*.test.mjs",
     "typecheck": "tsc --noEmit"

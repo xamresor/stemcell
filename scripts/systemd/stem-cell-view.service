@@ -1,0 +1,23 @@
+# The glass door: people with a link look at the pages they were given, from their own phone, and can change nothing.
+#
+# Off until the owner switches it on, because it is the one door that other machines can reach. It answers its own
+# network only; from outside, a server with https on this machine goes in front of it. Links: `stem-cell view add`.
+[Unit]
+Description=Stem Cell — the glass door (look, and change nothing)
+After=network.target stem-cell-door.service
+PartOf=stem-cell.target
+
+[Service]
+Type=simple
+WorkingDirectory=@TARGET@/current
+Environment=STEM_CELL_INSTANCE=@TARGET@/state
+Environment=STEM_CELL_CONSOLE_PORT=@PORT@
+# this machine's secrets and switches, when the file is there; it lives with the state, never in a release
+EnvironmentFile=-@TARGET@/state/.env
+ExecStart=/usr/bin/env node --import tsx scripts/stem-cell.ts view door
+Restart=always
+RestartSec=5s
+NoNewPrivileges=true
+
+[Install]
+WantedBy=stem-cell.target

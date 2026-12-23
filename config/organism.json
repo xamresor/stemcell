@@ -4,10 +4,12 @@
   "trust_carry": [],
   "budget_usd_per_day": 5,
   "timezone": "Europe/Riga",
+  "language": "en",
+  "prices": { "_comment": "What a minute of yours costs, in dollars. A question to you takes about one, so this decides when a question is dearer than a mistake.", "minute": 0.5 },
   "policy": {
     "_comment": "Thresholds layer 2 is TOLD rather than knows. Each of these was a hard-coded number inside an engine module until 2026-08-02, which made it a business decision the engine had taken on its own. The shipped defaults are DEFAULT_POLICY in cell/src/config.ts; this file is where the organism disagrees, and out/config/organism.json is where a target disagrees with this.",
     "inboxWindowDays": 90,
     "confirmAfter": 2,
-    "codability": { "window": 10, "minRuns": 3, "stableAt": 1, "agreeAt": 1 }
+    "codability": { "window": 10, "minRuns": 3, "stableAt": 1, "agreeAt": 1, "check": 0.05, "wayAt": 0.8 }
   }
 }

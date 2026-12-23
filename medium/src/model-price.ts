@@ -14,11 +14,13 @@ export interface ModelPrice {
 }
 
 /**
- * `STEM_CELL_MODEL_PRICE="input=1.25 cached=0.125 output=10"`. Strict, because a typo that reads as a free model is
- * the very mistake this file exists for. A cache price left out is the input price: too much, never too little.
+ * `STEM_CELL_MODEL_PRICE="input=1.25 cached=0.125 output=10"`, or `free` for a server of the owner's own. Strict, because
+ * a typo that reads as a free model is the very mistake this file exists for. A cache price left out is the input price:
+ * too much, never too little.
  */
-export function parsePrice(text: string): ModelPrice {
-  const bad = (why: string): Error => new Error(`STEM_CELL_MODEL_PRICE: ${why}. It is US dollars per million tokens, like "input=1.25 cached=0.125 output=10"`);
+export function parsePrice(text: string, where = "STEM_CELL_MODEL_PRICE"): ModelPrice {
+  if (text.trim() === "free") return { input: 0, cachedInput: 0, output: 0 };
+  const bad = (why: string): Error => new Error(`${where}: ${why}. It is US dollars per million tokens, like "input=1.25 cached=0.125 output=10", or "free"`);
   const got = new Map<string, number>();
   for (const part of text.split(/[\s,]+/).filter(Boolean)) {
     const m = /^(input|cached|output)=(\d+(?:\.\d+)?)$/.exec(part);
@@ -42,7 +44,7 @@ export const CLOSED_MS = 15 * 60_000;
 const BUSY_MS = 2 * 60_000;
 
 const CLOSED =
-  /\b(?:hit|reached) your\b[^.]*\blimit|usage.?limit|spend limit|out of (?:extra )?usage|credit balance is too low|quota exceeded|insufficient_quota|not logged in|run \/login|invalid api key|authentication_error|(?:access|refresh) token/i;
+  /\b(?:hit|reached) your\b[^.]*\blimit|usage.?limit|spend limit|out of (?:extra )?usage|credit balance is too low|credit_balance_exhausted|insufficient (?:balance|credits|funds)|quota exceeded|insufficient_quota|not logged in|run \/login|(?:invalid|incorrect) api key|authentication_error|(?:access|refresh) token/i;
 const BUSY =
   /temporarily limiting|overloaded|at capacity|rate.?limit|too many requests|(?:status|error|http)\W{0,3}(?:429|502|503|504|529)\b|connection (?:failed|error|refused|reset)|unable to connect|stream disconnected|\b(?:ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN)\b/i;
 

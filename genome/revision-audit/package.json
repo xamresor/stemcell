@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "The owner's requirements against the organism's own anatomy and run outcomes: covered / partial / missing per row, and every gap a proposal — amend, forge, retire — that a person approves in the inbox.",
+  "description": "Holds your written requirements against what the workers really do: covered, partial or missing, row by row, and every gap becomes a proposal that a person approves in the inbox.",
   "scripts": { "test": "tsx --test test/*.test.ts", "typecheck": "tsc --noEmit" },
   "dependencies": { "@stem-cell/cell": "*" }
 }

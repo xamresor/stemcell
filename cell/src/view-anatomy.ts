@@ -7,6 +7,7 @@ import { readCorrections } from "./corrections.js";
 import { cellRootOf } from "./genomes.js";
 import { priceText, type Spend } from "./spend.js";
 import { loadManifest } from "./manifest.js";
+import { measuredSummaries, type MeasuredSummary } from "./measure.js";
 
 export interface StepAnatomy {
   name: string;
@@ -41,6 +42,8 @@ export interface CellAnatomy {
   layers: { organism: boolean; cell: boolean; localOrganism: boolean; localCell: boolean };
   /** what the owner told its model to do differently (corrections.ts) */
   corrections: string[];
+  /** the last trial of other models on its own questions, for each step that had one (measure.ts) */
+  measured: MeasuredSummary[];
   enabled: boolean;
 }
 export interface RunSummary extends Spend {
@@ -116,6 +119,7 @@ export function cellAnatomy(orgRoot: string, instanceRoot: string, name: string,
     config: redactConfig(config) as Record<string, unknown>,
     layers: { organism: layers.organism.present, cell: layers.cell.present, localOrganism: layers.localOrganism.present, localCell: layers.localCell.present },
     corrections: readCorrections(instanceRoot, name).lines,
+    measured: measuredSummaries(join(instanceRoot, "out", "cells", name)),
     enabled,
   };
 }

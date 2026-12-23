@@ -6,7 +6,7 @@
 // observation, measured by layer 2 and judged here.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { paybackGate, promotionReady } from "../steps/maturation.js";
+import { timeToWrite, type CodeStanding, paybackGate, promotionReady } from "../steps/maturation.js";
 
 test("a full window in which everything agreed is the only thing that is ready", () => {
   const v = promotionReady({ judged: 10, matched: 10 }, 10);
@@ -62,4 +62,37 @@ test("the horizon is a parameter too: the same step pays back over a year and no
   const input = { aiCostPerRunUsd: 0.1, runsPerMonth: 100, buildCostUsd: 60 };
   assert.equal(paybackGate({ ...input, horizonMonths: 1 }).worth, false, "$10 does not cover $60");
   assert.equal(paybackGate({ ...input, horizonMonths: 12 }).worth, true, "$120 does");
+});
+
+// The owner's rule (2026-12-23): not after so many runs, but when the codability has moved by a lot, and with ten runs
+// or twenty dollars since the last time.
+const RULE = { rewriteAt: 0.2, rewriteRuns: 10, rewriteUsd: 20, moreExamples: 2 };
+const standing = (o: Partial<CodeStanding>): CodeStanding => ({ version: 1, state: "trying", tried: "2026-12-01T00:00:00.000Z", was: 0.9, now: 0.9, from: 40, examples: 45, runs: 30, usd: 3, ...o });
+
+test("code is written anew when its share of right answers has moved by a lot, down or up", () => {
+  assert.equal(timeToWrite(standing({}), RULE), undefined);
+  assert.match(timeToWrite(standing({ now: 0.7 }), RULE)!, /gives 70% of the model's answers, and it was 90%; 30 run\(s\) and \$3\.00 since the last try/);
+  assert.match(timeToWrite(standing({ was: 0.4, now: 0.6 }), RULE)!, /60%.*40%/);
+  assert.equal(timeToWrite(standing({ now: 0.75 }), RULE), undefined, "fifteen points are not twenty");
+  assert.equal(timeToWrite(standing({ was: 0.4, now: 1 }), RULE), undefined, "nothing is left to win");
+});
+
+test("no sooner than ten runs or twenty dollars after the last time, whichever comes first", () => {
+  assert.equal(timeToWrite(standing({ now: 0.1, runs: 9, usd: 19 }), RULE), undefined);
+  assert.ok(timeToWrite(standing({ now: 0.1, runs: 10, usd: 0 }), RULE));
+  assert.ok(timeToWrite(standing({ now: 0.1, runs: 4, usd: 20 }), RULE));
+});
+
+test("a step nobody has written code for is due as soon as there is enough, and one that the owner refused never is", () => {
+  const { tried: _, was: _w, now: _n, from: _f, ...never } = standing({});
+  assert.match(timeToWrite({ ...never, version: 0 }, RULE)!, /has answered 30 time\(s\) for \$3\.00, and nobody has written code/);
+  assert.equal(timeToWrite({ ...never, runs: 3 }, RULE), undefined);
+  assert.equal(timeToWrite(standing({ state: "off", now: 0 }), RULE), undefined);
+});
+
+test("twice as many answers to write from are a reason too, for code that does not give them all", () => {
+  assert.match(timeToWrite(standing({ from: 12, examples: 24 }), RULE)!, /24 answers are kept to write from, and at the last try it was 12/);
+  assert.equal(timeToWrite(standing({ from: 12, examples: 24, now: 1 }), RULE), undefined);
+  const { moreExamples: _, ...without } = RULE;
+  assert.equal(timeToWrite(standing({ from: 12, examples: 24 }), without), undefined);
 });

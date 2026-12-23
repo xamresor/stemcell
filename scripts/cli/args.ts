@@ -12,6 +12,8 @@ export interface Args {
   text(option: string): string | undefined;
   number(option: string): number | undefined;
   has(option: string): boolean;
+  /** an option that may be given several times */
+  list(option: string): string[];
 }
 
 /** Every command takes it, before or after its own arguments. */
@@ -35,6 +37,10 @@ export function readArgs(argv: string[], options: Options = {}, maxNames = 0): A
       return n;
     },
     has: (option) => values[option] === true,
+    list(option) {
+      const v = values[option];
+      return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+    },
   };
 }
 

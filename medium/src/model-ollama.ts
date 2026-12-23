@@ -8,11 +8,7 @@
 // the model gets. Ollama's default room is small, and a prompt that does not fit is CUT WITHOUT A WORD: the model then
 // answers about the rest of it, and nothing looks wrong. So every request names its room, asks for a refusal instead of
 // a cut, and an old server that knows no such request is caught by its own count of the tokens.
-//
-// Plain `node:http` and not `fetch`: that one gives up when no answer has begun after five minutes, and a big model on a
-// small machine may take longer.
-import { request as http } from "node:http";
-import { request as https } from "node:https";
+import { postJson, type AskOptions } from "./model-http.js";
 import { CLOSED_MS, unavailableFor } from "./model-price.js";
 import { ModelFailure, notClaude, type ModelCall, type ModelPort, type ModelResult } from "./ports.js";
 
@@ -61,33 +57,21 @@ interface Answer {
 }
 
 /** What the server said, whatever the status: an error from Ollama is JSON, one from something in between may not be. */
-function post(url: string, body: unknown, signal: AbortSignal): Promise<{ status: number; answer: Answer }> {
-  return new Promise((done, failed) => {
-    const req = (url.startsWith("https:") ? https : http)(url, { method: "POST", signal, headers: { "content-type": "application/json" } }, (res) => {
-      const parts: Buffer[] = [];
-      res.on("data", (d: Buffer) => parts.push(d));
-      res.on("error", failed);
-      res.on("end", () => {
-        const text = Buffer.concat(parts).toString("utf8");
-        try {
-          done({ status: res.statusCode ?? 0, answer: JSON.parse(text) as Answer });
-        } catch {
-          done({ status: res.statusCode ?? 0, answer: { error: text.trim().slice(0, 400) || "an empty answer" } });
-        }
-      });
-    });
-    req.on("error", failed);
-    req.end(JSON.stringify(body));
-  });
+async function post(url: string, body: unknown, o: AskOptions): Promise<{ status: number; answer: Answer }> {
+  const r = await postJson(url, body, o);
+  const answer = r.json && typeof r.json === "object" ? (r.json as Answer) : { error: r.text.trim().slice(0, 400) || "an empty answer" };
+  return { status: r.status, answer };
 }
 
 /** A model that thinks out loud, on a server that does not know it does: the thoughts stand in front of the answer. */
-const answerOnly = (text: string): string => text.replace(/^\s*<think>[\s\S]*?<\/think>/, "").trim();
+export const answerOnly = (text: string): string => text.replace(/^\s*<think>[\s\S]*?<\/think>/, "").trim();
 
 const TOO_LONG = /exceeds?\b.*\bcontext/i;
 
 export class OllamaModel implements ModelPort {
   readonly name: string;
+  readonly provider = "ollama";
+  readonly own = true;
   constructor(private readonly o: OllamaModelOptions = {}) {
     this.name = `ollama${o.model ? `:${o.model}` : ""}`;
   }
@@ -97,7 +81,7 @@ export class OllamaModel implements ModelPort {
     const fail = (message: string, retryAfterMs?: number): ModelFailure => new ModelFailure(message, { costUsd: 0, ...(retryAfterMs !== undefined ? { retryAfterMs } : {}) });
     if (!(c.capUsd > 0)) throw fail("model call refused: the budget authorised nothing (cap 0)");
     const hands = [...(c.tools ?? []), ...(c.mcpTools ?? [])];
-    if (hands.length) throw fail(`model call refused: this step looks things up by itself (${hands.join(", ")}), and a model in Ollama only answers what it is asked`);
+    if (hands.length) throw new ModelFailure(`model call refused: this step looks things up by itself (${hands.join(", ")}), and a model in Ollama only answers what it is asked`, { costUsd: 0, askPerson: true });
 
     const model = notClaude(c.model) ?? this.o.model;
     if (!model) throw fail("model call refused: which model? STEM_CELL_MODEL=<one from `ollama list`>", CLOSED_MS);
@@ -112,7 +96,7 @@ export class OllamaModel implements ModelPort {
     const time = AbortSignal.timeout(timeoutMs);
     const ask = async (path: string, body: unknown): Promise<{ status: number; answer: Answer }> => {
       try {
-        return await post(`${base}${path}`, body, time);
+        return await post(`${base}${path}`, body, { signal: time, gone: c.signal });
       } catch (e) {
         if (time.aborted) throw fail(`${model} at ${base} did not answer within ${timeoutMs} ms`);
         throw fail(`Ollama does not answer at ${base} (${(e as Error).message || (e as NodeJS.ErrnoException).code}). Is it running? ollama serve`, CLOSED_MS);
@@ -146,7 +130,7 @@ export class OllamaModel implements ModelPort {
       if (answer.done_reason === "length") throw fail(`the answer of ${model} was cut off: ${room} tokens were not enough for the prompt and the answer together. More room: OLLAMA_CONTEXT_LENGTH=${room * 2}`);
       const text = answerOnly(answer.message?.content ?? "");
       if (!text) throw fail(`${model} answered with no text`);
-      return { text, costUsd: 0, tokens: { input: answer.prompt_eval_count ?? 0, output: answer.eval_count ?? 0 } };
+      return { text, model, costUsd: 0, tokens: { input: answer.prompt_eval_count ?? 0, output: answer.eval_count ?? 0 } };
     }
   }
 }

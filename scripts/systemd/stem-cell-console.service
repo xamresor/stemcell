@@ -18,12 +18,13 @@ EnvironmentFile=-@TARGET@/state/.env
 # something — behind a shared secret, while the read-only pages stay open. A token is a secret, so it lives
 # here or in an EnvironmentFile, never in a config file (invariant 8).
 # Environment=STEM_CELL_CONSOLE_TOKEN=@TOKEN@
-ExecStart=/usr/bin/env npx tsx scripts/stem-cell.ts console
+ExecStart=/usr/bin/env node --import tsx scripts/stem-cell.ts console
 # a crash is worth retrying; a red release is not this unit's business — the landing already rolled back
 Restart=always
 RestartSec=5s
-# it binds 127.0.0.1 and writes only under the instance
-PrivateTmp=true
+KillMode=mixed
+# No PrivateTmp here: a user unit makes it out of a user namespace, and bubblewrap cannot make its own inside one
+# (tried 2026-12-23). The jail has a /tmp of its own.
 NoNewPrivileges=true
 
 [Install]

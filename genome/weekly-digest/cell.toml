@@ -18,9 +18,9 @@ name = "weekly-digest"
 domain = "crm"
 workflow = "weekly-digest"
 cell_contract_version = 1
-cell_version = "0.2.0"
+cell_version = "0.3.0"
 consumes = ["task.crm.week_due"]
-produces = ["task.comms.telegram_reply_requested", "task.comms.mail_send_requested"]
+produces = ["task.comms.send_requested", "task.comms.telegram_reply_requested", "task.comms.mail_send_requested"]
 
 concurrency = 1
 queue_limit = 5

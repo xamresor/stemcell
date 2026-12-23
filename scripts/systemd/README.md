@@ -21,6 +21,10 @@ systemctl --user enable --now stem-cell-console.service stem-cell-pump.service \
 systemctl --user enable --now stem-cell-door.service stem-cell-due.timer stem-cell-supervise.timer \
   'stem-cell-cell@dashboard' 'stem-cell-cell@task-intake:1' 'stem-cell-cell@task-intake:2'
 systemctl --user enable --now stem-cell.target
+# …and when other people may look at the pages (stem-cell view add <name>):
+systemctl --user enable --now stem-cell-view.service
+# …and when the machines of other firms may bring orders and invoices (stem-cell partner):
+systemctl --user enable --now stem-cell-partner.service
 loginctl enable-linger "$USER"   # so the organism survives logout
 ```
 
@@ -29,13 +33,16 @@ loginctl enable-linger "$USER"   # so the organism survives logout
 | Unit | What it does | Why not merged |
 |---|---|---|
 | `stem-cell-door.service` | the door: proxies to whatever cells are running | a page falling over must not stop work being done |
+| `stem-cell-view.service` | the glass door: people with a link look, and change nothing | the one door other machines reach, so it is off until it is wanted |
+| `stem-cell-partner.service` | the partners' door: takes signed parcels from other firms | strangers reach it, so it is off until it is wanted, and it runs no worker |
 | `stem-cell-cell@.service` | **one cell, one process, one copy** — `@task-intake:2` | a cell that dies takes only itself down |
 | `stem-cell-due.timer` | calls `stem-cell due` once a minute | a timer is not a process; it should not hold one open |
 | `stem-cell-supervise.timer` | asks once a minute which copies stopped beating | what systemd cannot see is a process that is up and doing nothing |
 | `stem-cell.target` | one handle for all of it | so an operator has one thing to start and stop |
 
-`stem-cell-console.service` and `stem-cell-pump.service` are the single-process shape: everything in one
-process, which is right for a workstation and for development. Either shape works; do not run both.
+`stem-cell-console.service` and `stem-cell-pump.service` are the small shape: one process draws every page, one looks
+at the queue, and a worker gets a process of its own only while it has something to do. It is what the installer
+sets up. Either shape works; do not run both.
 
 The timer is why there is no scheduler daemon. `stem-cell due` reads the instance's schedule, works out
 which occasions have come round, and exits. Every emission is keyed by its time bucket, so being called
@@ -77,11 +84,12 @@ It is also exported: `stemcell_copy_state{copy,role,state}`, `stemcell_copy_hear
 
 ## After a landing
 
-A process that is already running keeps the old release. The pump notices by itself: it looks up `current` on
-every pass. The door, the console and the cells do not, so give the landing a hook it will run:
+A process that is already running keeps the old release. The pump notices by itself: it looks up `current` every
+second, ends, and systemd starts the new one. The door, the console and the cells do not, so the landing runs a hook
+of yours when there is one. The one-command install has written it. For units that you put there by hand:
 
 ```bash
-printf '#!/bin/sh\nsystemctl --user try-restart "stem-cell-*.service"\n' > ~/stem-cell/state/reload
+printf '#!/bin/sh\nsystemctl --user --no-block try-restart "stem-cell-*.service"\n' > ~/stem-cell/state/reload
 chmod +x ~/stem-cell/state/reload
 ```
 
@@ -93,39 +101,45 @@ process that stopped, not for a verdict about whether it should have been runnin
 
 ## The jail: each cell process inside bubblewrap
 
-`stem-cell-cell@.service` can run every cell in a kernel jail. Switch it on for the whole organism, in
-`config/organism.json` or in the target's `out/config/organism.json`:
+Every process that runs a worker's code can run it in a kernel jail. A new install has it switched on where
+bubblewrap works. By hand: in `config/organism.json` or in the target's `out/config/organism.json`:
 
 ```json
-{ "sandbox": { "mode": "bwrap", "offline": ["dashboard", "crm-view"], "writable": { "contacts-import": ["/srv/cards"] } } }
+{ "sandbox": { "mode": "bwrap", "offline": ["crm-gather"], "writable": { "contacts-import": ["/srv/cards"] }, "readable": { "doc-search": ["/home/me/docs"] } } }
 ```
 
-Then `stem-cell cell <name>` starts itself again inside [bubblewrap](https://github.com/containers/bubblewrap)
-(`apt install bubblewrap`) and only relays signals. Inside:
+Then `cell`, `pump`, `run`, `console`, `rehearse` and `measure` start themselves again inside
+[bubblewrap](https://github.com/containers/bubblewrap) (`apt install bubblewrap`). Inside:
 
 | What | Access |
 |---|---|
-| the whole system, the release, home | read-only |
-| `/tmp` | private, empty |
+| the whole system, the release | read-only |
+| `/tmp`, `/run` | empty, and gone with the process |
+| home | empty and read-only: a file for a folder that is not open is an error, and the error says how to open it |
+| other processes | not to be seen |
+| `state/genome` | read-only, but for `cell-smith`, whose job is to write workers there |
 | `out/` — queue, journal, ledger, finished steps | read and write: this is how cells talk |
 | `out/config`, other cells' `out/cells/*` | read-only: a cell cannot grant itself anything, write itself a correction or touch a neighbour |
 | its own `out/cells/<name>`, `runs/<name>` | read and write |
-| `~/.claude`, `~/.codex` and the like | read and write, only for a cell that calls the model |
+| `~/.claude`, `~/.codex`, the models' API keys | not there: the process outside asks the model and passes the answer on |
 | paths in `sandbox.writable.<name>` | read and write: territory the deployment grants |
+| paths in `sandbox.readable.<name>` | read-only: for what stands in home, which is empty in the jail |
+| `state/.env` | closed: what a worker declared is in its environment, and the rest is not its business |
 | network | open; none at all for a cell in `sandbox.offline` |
 
 `stem-cell health` says when the jail is off, and whether bubblewrap works on this machine.
 `mode: "bwrap"` without bubblewrap installed means the cell does not start: a jail that was asked for and is
-missing is a failure, not a warning. The jail is per process, so `stem-cell console` (every page in one process)
-is not jailed cell by cell; the per-cell units are.
+missing is a failure, not a warning. The jail is per process. A worker has its own; the pages of `stem-cell console`
+share one, so there is no wall between two pages, and a page of an `offline` worker is not offline there. A process
+per page (`stem-cell-cell@`) has both.
 
 Why bubblewrap and not systemd's own `ProtectSystem=`/`ProtectHome=`/`ReadWritePaths=`: in a **user** unit
 they need user namespaces that some machines do not give, and on the owner's laptop (2026-12-17) they were
 silently ignored, with no error. `PrivateNetwork=yes` did work there. bubblewrap worked on the same machine,
 with no root and no daemon.
 
-Home is empty inside the jail: what remains is the release, the node that runs it, the instance and the
-model tool's own state. `~/.ssh`, browser profiles and other projects' files are not there to be read.
+Home is empty inside the jail: what remains is the release, the node that runs it and the instance. `~/.ssh`,
+browser profiles and other projects' files are not there to be read.
 
 **Codex has its own, tighter jail** whether or not `sandbox.mode` is on: `-s read-only` stops Codex from
 writing, not from reading, and it has no "no tools" mode. Every Codex call runs in bubblewrap with a root
@@ -136,10 +150,10 @@ call; `STEM_CELL_CODEX_JAIL=off` switches it off on purpose.
 mail: every route but `/_health` then asks for it (the browser's own dialog, or `Authorization: Bearer`).
 Without it the pages are open to everything that reaches loopback on the box.
 
-**A cell keeps only its own secrets.** One `.env` (`<target>/state/.env`) feeds the units that run workers or pages, but a cell's process drops, at start,
-every name that only other cells declare in `[health] env`, and the engine's signing key. A secret that no
-manifest declares is not dropped, so declare what a cell needs. `pump` and `run` hold several cells in one
-process and cannot do this.
+**A cell keeps only its own secrets.** One `.env` (`<target>/state/.env`) feeds the units that run workers or pages,
+but a cell's process drops, at start, every name that only other cells declare in `[health] env`, and the engine's
+signing key. A secret that no manifest declares is not dropped, so declare what a cell needs. Only a plain
+`stem-cell pump` typed by hand, with no jail and no name, holds several workers in one process and cannot do this.
 
 What it does not do yet: cut the network by what a cell declares. The collectors read web pages and do not
 say so in their manifests, so a guess would break them. Until reading the network is a declared effect,

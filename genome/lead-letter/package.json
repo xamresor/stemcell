@@ -3,7 +3,7 @@
   "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "Draft the reply for a kept listing, and refuse a draft that claims anything the applicant's own fact list does not contain.",
+  "description": "Drafts the reply to a listing that was kept, and refuses a draft that claims anything the applicant's own list of facts does not contain.",
   "scripts": {
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit"

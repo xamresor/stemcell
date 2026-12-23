@@ -12,20 +12,26 @@
 //
 // What stays the cell's own is the only part that is a judgement: what to show, and how.
 import { join } from "node:path";
-import type { BudgetPort, DeliveryPort, JournalPort, StepEvent } from "@stem-cell/medium";
+import { loadJson, type BudgetPort, type DeliveryPort, type JournalPort, type StepEvent } from "@stem-cell/medium";
 import { OBSERVATION_VIEWS, type StepDef } from "./manifest.js";
 import type { AnyRegistry, CellEntry } from "./registry.js";
 import { humanInbox, measuredStability, runsInLastHour, shadowEvidence, type InboxItem, type ShadowEvidence } from "./projections.js";
 import { readCodes, type Dtc } from "./diagnostics.js";
 import type { Policy } from "./config.js";
+import { readReceipts } from "./receipt.js";
 import { priceText } from "./spend.js";
 import type { StepContext, StepFn, StepResult } from "./steps.js";
 import { cellAnatomy, readRunSummaries, type CellAnatomy, type RunSummary } from "./view-anatomy.js";
 import { leadsView } from "./view-leads.js";
+import { reportView, type ReportView } from "./view-report.js";
 import { runsView } from "./view-runs.js";
+import { fillAll, blank } from "./executors.js";
+import { codeOf, learnedOf, type Learned } from "./learned.js";
+import { examine, lessonFor, letAnswer, standingOf, type CodeStanding, type SchoolDeps, type StandingDeps } from "./lesson.js";
 
 export * from "./view-anatomy.js";
 export * from "./view-leads.js";
+export * from "./view-report.js";
 export * from "./view-runs.js";
 
 /**
@@ -69,7 +75,7 @@ export interface CellSummary {
    * so the cell that decides — the nurse — can decide from an observation instead of reaching for the
    * journal itself (invariant 7).
    */
-  stability?: { step: string; executor: string; measured?: number; shadow?: ShadowEvidence }[];
+  stability?: { step: string; executor: string; measured?: number; shadow?: ShadowEvidence; code?: CodeStanding }[];
   /**
    * The cell's console-tab declaration, carried through so a nav can be a PROJECTION of the manifests.
    * Plug in a cartridge with a [ui] block and its tab appears; remove it and the tab goes. Nobody
@@ -113,6 +119,8 @@ export interface CellView {
   recent: (StepEvent & { price: string })[];
   /** measured stability per step, or undefined where there is not enough evidence yet */
   stability: { step: string; measured?: number }[];
+  /** the steps of this worker that could be answered by code one day, and how far each of them is (lesson.ts) */
+  learning: (CodeStanding & { step: string })[];
   waiting: InboxItem[];
   /** what the cell is MADE OF — from its manifest and config, when the deps say where they are */
   anatomy?: CellAnatomy;
@@ -165,6 +173,8 @@ export interface ObserveDeps {
    * view is a projection rather than a page rummaging through another cell's directory (2026-09-09).
    */
   recordsRoot?: string;
+  /** the steps whose code is no longer trusted, and what the views about learning need besides (lesson.ts) */
+  school?: Omit<SchoolDeps, "now">;
 }
 
 const lastEventTs = (events: StepEvent[]): string | undefined => events[events.length - 1]?.ts;
@@ -176,7 +186,8 @@ const lastEventTs = (events: StepEvent[]): string | undefined => events[events.l
  */
 function shadowWindow(d: ObserveDeps, cell: string, step: string): ShadowEvidence {
   const { window } = d.policy.codability;
-  return shadowEvidence(d.journal.read({ cell, step, limit: window * 5 }), window);
+  const events = d.journal.read({ cell, step, limit: window * 5 });
+  return shadowEvidence(events, window, d.instanceRoot ? learnedOf(d.instanceRoot, cell, step)?.use : undefined);
 }
 
 function summarize(d: ObserveDeps, entry: CellEntry, waiting: InboxItem[]): CellSummary {
@@ -205,7 +216,8 @@ function summarize(d: ObserveDeps, entry: CellEntry, waiting: InboxItem[]): Cell
           stability: entry.steps.map((st) => {
             const { window, minRuns } = d.policy.codability;
             const measured = measuredStability(d.journal, entry.name, st.name, window, minRuns);
-            return { step: st.name, executor: st.executor, ...(measured !== undefined ? { measured } : {}), shadow: shadowWindow(d, entry.name, st.name) };
+            const code = d.school && (st.executor === "ai" || st.executor === "shadow") ? standingOf(d.school, entry.name, st.name) : undefined;
+            return { step: st.name, executor: st.executor, ...(measured !== undefined ? { measured } : {}), shadow: shadowWindow(d, entry.name, st.name), ...(code ? { code } : {}) };
           }),
         }
       : {}),
@@ -238,6 +250,24 @@ export function organismView(d: ObserveDeps): OrganismView {
   };
 }
 
+const WEEK_MS = 7 * 24 * 3_600_000;
+
+/** What the workers that are on here have done since then (view-report.ts). */
+export function reportOf(d: Omit<ObserveDeps, "school"> & { school?: StandingDeps }, since: string): ReportView {
+  const on = d.registry.all().filter((c) => !d.isEnabled || d.isEnabled(c.name));
+  const { at: copied } = d.instanceRoot ? loadJson<{ at?: string }>(join(d.instanceRoot, "out", "copied.json"), {}) : {};
+  return reportView(
+    {
+      ...{ journal: d.journal, delivery: d.delivery, budget: d.budget, nowMs: d.nowMs },
+      workers: on.map((c) => ({ name: c.name, steps: (c.steps ?? []).filter((s) => s.executor === "ai" || s.executor === "shadow").map((s) => s.name) })),
+      standing: (cell, step) => (d.school ? standingOf(d.school, cell, step) : undefined),
+      receipts: d.instanceRoot ? readReceipts(d.instanceRoot, { since }) : [],
+      ...(copied !== undefined ? { copied } : {}),
+    },
+    since,
+  );
+}
+
 /** One cell by name — a status window. `found: false` rather than a throw: a page asks about typos. */
 export function cellView(d: ObserveDeps, name: string, recent = 20): CellView {
   const entry = d.registry.get(name);
@@ -249,8 +279,12 @@ export function cellView(d: ObserveDeps, name: string, recent = 20): CellView {
   const enabled = ((): boolean => { try { return d.isEnabled ? d.isEnabled(name) : true; } catch { return false; } })();
   const anatomy = d.orgRoot && name ? cellAnatomy(d.orgRoot, d.instanceRoot ?? d.orgRoot, name, enabled) : undefined;
   const runs = d.instanceRoot && name ? readRunSummaries(join(d.instanceRoot, "runs", name)) : [];
-  if (!entry && !events.length && !anatomy) return { name, found: false, recent: [], stability: [], waiting: [], runs: [] };
+  if (!entry && !events.length && !anatomy) return { name, found: false, recent: [], stability: [], learning: [], waiting: [], runs: [] };
   const steps = [...new Set(events.map((e) => e.step))];
+  const learning = (anatomy && d.school ? anatomy.steps : []).flatMap(({ name: step }) => {
+    const standing = standingOf(d.school!, name, step);
+    return standing ? [{ step, ...standing }] : [];
+  });
   return {
     name,
     found: true,
@@ -260,6 +294,7 @@ export function cellView(d: ObserveDeps, name: string, recent = 20): CellView {
       const measured = measuredStability(d.journal, name, step);
       return { step, ...(measured !== undefined ? { measured } : {}) };
     }),
+    learning,
     waiting,
     ...(anatomy ? { anatomy } : {}),
     runs,
@@ -281,6 +316,42 @@ export interface CodesProjection {
   standing: Dtc[];
 }
 
+/** One step on its way to code, for whoever decides about it. */
+export interface LearnedView {
+  cell: string;
+  step: string;
+  standing?: CodeStanding;
+  source?: string;
+  version?: Learned["versions"][number];
+  shadow: ShadowEvidence;
+}
+
+/** Which step of which worker a step is about, from its `args`. */
+function subject(step: StepDef, ctx: StepContext): { cell: string; step: string; [k: string]: unknown; blank?: string } {
+  const missing = new Set<string>();
+  const args = fillAll(step.args, ctx, missing) as Record<string, unknown>;
+  return { ...args, cell: String(args.cell ?? ""), step: String(args.step ?? ""), ...(missing.size ? { blank: blank(step.name, [...missing], "was not done: it") } : {}) };
+}
+
+/** `code.keep` holds the exam and keeps what passes it, `code.switch` says who answers (executor "maintain"). */
+export function makeCodeKeeper(school: SchoolDeps): StepFn {
+  return async (step: StepDef, ctx: StepContext): Promise<StepResult> => {
+    const about = subject(step, ctx);
+    if (about.blank !== undefined) return { needsHuman: about.blank };
+    const { cell, step: name } = about;
+    if (step.action === "code.keep") {
+      const answers = [about.answers].flat().filter((a): a is string => typeof a === "string" && a.trim() !== "");
+      const by = school.journal.read({ cell: ctx.cell }).filter((e) => e.runId === ctx.runId && e.model).at(-1)?.model;
+      return { output: { cell, step: name, ...(await examine(school, cell, name, answers, by)) } };
+    }
+    const state = String(about.state) as Learned["state"];
+    if (!["trying", "on", "off"].includes(state)) throw new Error(`"${step.name}": the state is trying, on or off, and not ${JSON.stringify(about.state)}`);
+    // the yes is for the version that was shown; "go on" and "never" are about the step
+    const l = letAnswer(school, cell, name, { state, ...(state === "on" && typeof about.version === "number" ? { use: about.version } : {}) });
+    return { output: { cell, step: name, state: l.state, version: l.use } };
+  };
+}
+
 /**
  * Compute the view a step declared.
  *
@@ -292,12 +363,31 @@ export function makeObserveExecutor(deps: Omit<ObserveDeps, "nowMs"> & { now: ()
   return async (step: StepDef, ctx: StepContext): Promise<StepResult> => {
     const d: ObserveDeps = { ...deps, nowMs: deps.now() };
     switch (step.view) {
+      case "learned":
+      case "lesson": {
+        const about = subject(step, ctx);
+        if (about.blank !== undefined) return { needsHuman: about.blank };
+        const { cell, step: name } = about;
+        const school: SchoolDeps = { ...d.school!, now: deps.now };
+        if (step.view === "lesson") return { output: await lessonFor(school, cell, name) };
+        const l = learnedOf(school.instanceRoot, cell, name);
+        const standing = standingOf(school, cell, name);
+        const source = codeOf(school.instanceRoot, cell, name, l?.use ?? 0);
+        const version = l?.versions.find((v) => v.n === l.use);
+        const shadow = shadowWindow({ ...d, instanceRoot: school.instanceRoot }, cell, name);
+        return { output: { cell, step: name, ...(standing ? { standing } : {}), ...(source !== undefined ? { source } : {}), ...(version ? { version } : {}), shadow } satisfies LearnedView };
+      }
       case "inbox":
         return { output: inboxProjection(d) };
       case "organism":
         return { output: organismView(d) };
       case "leads":
         return { output: leadsView(d.recordsRoot) };
+      case "report": {
+        const { since } = fillAll(step.args ?? {}, ctx, new Set()) as { since?: string };
+        const from = Date.parse(since ?? "");
+        return { output: reportOf(d, Number.isFinite(from) ? new Date(from).toISOString() : new Date(d.nowMs - WEEK_MS).toISOString()) };
+      }
       case "codes":
         return { output: { standing: readCodes(d.journal, { confirmAfter: d.policy.confirmAfter }) } satisfies CodesProjection };
       case "runs": {

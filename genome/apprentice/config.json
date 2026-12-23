@@ -1,0 +1,9 @@
+{
+  "_comment": "Off until the owner switches it on, together with the worker that watches (stem-cell on mail-habits). proof: so many times it has to have said beforehand what the owner did, and agreeAt: what share of that has to be right, before it asks for a habit. askAtOnce: how many of its questions may wait at the same time. leftAfterDays: something that lies untouched for so long was left on purpose. to: where it says that it has stopped, a name out of the address book.",
+  "enabled": false,
+  "to": "owner",
+  "proof": 10,
+  "agreeAt": 0.9,
+  "askAtOnce": 3,
+  "leftAfterDays": 7
+}

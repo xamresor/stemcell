@@ -40,16 +40,23 @@ name = "human-inbox"
 domain = "escalation"
 workflow = "human-inbox"
 cell_contract_version = 1
-cell_version = "0.3.0"
-# One type, and only one: somebody asking for a decision. This is still not a page woken by a generic
-# tick — the six pages that listened to `task.ops.tick` are the reason that is a rule — it is a cell
+cell_version = "0.4.0"
+# Somebody asking for a decision, a person answering it, and the note that one still waits. This is still not a page
+# woken by a generic tick — the six pages that listened to `task.ops.tick` are the reason that is a rule — it is a cell
 # being handed a specific question that a specific person must answer.
-consumes = ["task.human.decision_requested", "task.ops.wiring_broken"]
+#
+# With `askAt` set the question goes out to the owner's place by way of the courier (2026-12-23): in Telegram each option
+# is a button, and `task.comms.answered` brings the one that was pressed. After a day it is asked again, once, and at
+# the deadline the owner hears that nothing was done. A worker that asks at a chat by itself (tg-desk) and this one with
+# `askAt` would ask everything twice: have one of the two.
+consumes = ["task.human.decision_requested", "task.ops.wiring_broken", "task.comms.answered", "task.human.decision_waits"]
 produces = [
+  "task.comms.send_requested",
+  "task.human.decision_waits",
   "task.human.reply",
   "task.human.decided",
   "task.human.decision_overdue",
-  # The self-healing loop closes here, and this is the only `_requested` type in the organism. It is
+  # The self-healing loop closes here. This is
   # an IMPERATIVE — somebody is being told to build something — and it can be put on the wire from
   # exactly one place: this cell, after a person chose the option that authorises it. The visa is
   # structural, not procedural: there is no path from the nurse's finding to cell-smith's forge that

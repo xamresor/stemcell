@@ -300,6 +300,25 @@ test("work that has to wait is answered as accepted: told refused, the caller wo
   f.cleanup();
 });
 
+test("a caller that cannot wait for a slow run says for how long it can, and the run goes on without it", async () => {
+  const f = fixture();
+  f.write("gate", GATE, { "steps/keep.mjs": "export default async (ctx) => { await new Promise((r) => setTimeout(r, ctx.input.ms)); return { output: {} }; };\n" });
+  const { s, url } = await open(f, "gate", { snapshot: false });
+  const post = async (key: string, ms: number) => {
+    const res = await fetch(`${url}/submit`, { method: "POST", headers: { "idempotency-key": key, prefer: "respond-async, wait=0.2" }, body: JSON.stringify({ ms }) });
+    return [res.status, res.headers.get("preference-applied"), ((await res.json()) as { status: string }).status];
+  };
+  assert.deepEqual(await post("quick", 0), [202, "respond-async", "ok"]);
+  assert.deepEqual(await post("slow", 700), [202, "respond-async", "running"]);
+  const ran = () => f.medium.journal.read({ cell: "gate" }).some((e) => e.runId === "slow" && e.step === "keep");
+  assert.ok(!ran());
+  assert.deepEqual(await post("slow", 700), [429, "respond-async", "refused"], "it is known already, so a redelivery starts nothing");
+  for (let i = 0; i < 50 && !ran(); i++) await new Promise((r) => setTimeout(r, 50));
+  assert.ok(ran());
+  await s.close();
+  f.cleanup();
+});
+
 test("a GET cannot fire an invoke route, and a body over the cap is refused before it is parsed", async () => {
   const f = fixture();
   f.write("gate", GATE, { "steps/keep.mjs": KEEP_MJS });

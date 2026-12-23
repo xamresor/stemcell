@@ -1,0 +1,46 @@
+# partner-gateway — firm talks to firm. What a worker here orders, a worker there gets, and the invoice comes back the
+# same way. No market place stands between the two, and no model is asked. Zero LLM.
+#
+# WHY IT EXISTS (2026-12-23). An order went out as a letter that a person there typed into a program, and the invoice came
+# back as a letter that a person here typed into another one. Both sides have workers now, and they can speak directly.
+#
+# THE WAY. A worker says `task.comms.send_requested {to: "mill", kind: "order", order: {…}}`. The courier decides whether
+# it may leave (ask, hold, the price of a mistake), as with any letter. This worker signs it with this machine's key
+# (STEM_CELL_KEY) and carries it: to the partner's door over HTTP, or as an attachment of an ordinary mail, which a person
+# can read as well. The other machine signs for it. So both keep both signatures (out/cells/partner-gateway/parcels/).
+#
+# WHO MAY SEND SOMETHING HERE. Only a machine whose key the owner has added and compared by telephone (`stem-cell partner
+# add`). What it sends goes to the workers as `task.partner.came {partner, kind, <kind>: {…}, id, answers?}`, but only the
+# kinds named in the partner's `takes`; about anything else the owner is asked first. All of it stays labelled low,
+# `partner:<name>`: a signature says who has written it, and not that it is true.
+#
+# `task.partner.parcel_came` is put on the wire by the door (`stem-cell partner door`), which has checked the signature
+# and signed for it already. It is checked here once more: whoever can write to the queue could have written it.
+
+name = "partner-gateway"
+domain = "comms"
+workflow = "partner-bridge"
+cell_contract_version = 1
+cell_version = "0.1.0"
+consumes = ["task.partner.send_requested", "task.partner.parcel_came", "task.partner.receipt_due", "task.comms.mail_feed", "task.human.decided"]
+produces = ["task.partner.came", "task.partner.receipt_due", "task.comms.mail_send_requested", "task.human.decision_requested"]
+
+concurrency = 1
+queue_limit = 200
+max_runs_per_hour = 600
+needs = ["delivery", "journal", "clock"]
+
+# to the doors of the partners in its book, and nowhere else
+effects = ["external.send"]
+
+[health]
+env = ["STEM_CELL_KEY"]
+
+[health.ask]
+STEM_CELL_KEY = "the key of this machine; `stem-cell partner card` makes it"
+
+# No `once`: the other side knows a parcel by its name, so one that comes twice counts once and is signed for again.
+[[steps]]
+name = "bridge"
+executor = "code"
+module = "steps/bridge.ts"

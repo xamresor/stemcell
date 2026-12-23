@@ -16,25 +16,29 @@ import { existsSync, mkdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import type { EffectClass } from "./manifest.js";
 import { actsOnce, loadManifest, type CellManifest, type MediumPort } from "./manifest.js";
-import type { Claimed, Medium, StepEvent } from "@stem-cell/medium";
-import { loadLayeredConfig, loadDeploymentGrants, loadPolicy, loadTrustCarry, configLayers, type ConfigLayers, type Policy } from "./config.js";
-import { makeAiExecutor, makeCodeExecutor, makeMaintainExecutor, BudgetRefused, PageAsksModel, type ModuleLoader } from "./executors.js";
-import { ClaimLost, runSteps, signatureOf, type EngineOptions, type Executors, type RunOutcome, type StepContext, type StepOutcome } from "./steps.js";
+import type { Claimed, Medium, ModelPort, StepEvent } from "@stem-cell/medium";
+import { ownersModel, loadLayeredConfig, loadDeploymentGrants, loadPolicy, loadTrustCarry, configLayers, type ConfigLayers, type Policy } from "./config.js";
+import { makeAiExecutor, makeCodeExecutor, makeMaintainExecutor, makeToolExecutor, BudgetRefused, NotForAPage, type ModuleLoader } from "./executors.js";
+import { ClaimLost, runSteps, signatureOf, type EngineOptions, type Executors, type RunOutcome, type StepContext, type StepFn, type StepOutcome } from "./steps.js";
 import { RunStopped } from "./diagnostics.js";
-import { ModelUnavailable, ModelWait } from "./model-wait.js";
+import { Unavailable, Wait } from "./wait.js";
 import { Progress, folderDigest } from "./progress.js";
 import { CaseStore } from "./cases.js";
-import { readCorrections, type Corrections } from "./corrections.js";
+import { readCorrections, whatIsCorrected, type Corrections } from "./corrections.js";
 import { cleanJournal, hideSecrets } from "./secrets.js";
 import { spendFields, usd, type TotalSpend } from "./spend.js";
 import { writeRunRecord } from "./records.js";
+import { writeReceipts } from "./receipt.js";
+import { runLines, writeRunLine } from "./run-line.js";
 import { fanOut, type FanOut } from "./routing.js";
 import { StaticRegistry, type AnyRegistry } from "./registry.js";
 import { low, worst, type TrustLabel } from "./trust.js";
-import { makeEnvelope, payloadOf, idemOf, traceOf, trustOf, typeOf, type Envelope, type Evidence } from "./envelope.js";
-import { MONEY_STEP, runsInLastHour } from "./projections.js";
-import { makeObserveExecutor } from "./observe.js";
-import type { Quarantine } from "./canary.js";
+import { makeEnvelope, payloadOf, idemOf, runOf, sourceOf, traceOf, trustOf, typeOf, type Envelope, type Evidence } from "./envelope.js";
+import { CONNECTION_SOURCE, MODEL_SOURCE, MONEY_STEP, runsInLastHour } from "./projections.js";
+import { makeCodeKeeper, makeObserveExecutor } from "./observe.js";
+import type { Asked, SchoolDeps } from "./lesson.js";
+import { hasDrifted, type Quarantine } from "./canary.js";
+import { answerByCode, learnedOf, withLearned, type InUse } from "./learned.js";
 import { isPastTick } from "./pulse.js";
 import { BUSY_LIMIT_MS } from "./liveness.js";
 import { loadScheduledTypes } from "./schedule.js";
@@ -59,6 +63,8 @@ export interface OpenOptions {
   allowOrphan?: boolean;
   /** override what the schedule announces; absent = read from config/schedule.json */
   scheduledTypes?: string[];
+  /** does anybody wait for this process? Absent = only this worker's own queue is looked at (StepContext.hurry) */
+  hurry?: () => boolean;
 }
 
 /**
@@ -105,6 +111,17 @@ export interface Receipt extends TotalSpend {
   error?: string;
 }
 
+/**
+ * Which model answers this worker. The owner's word for it wins when it names an entry of the machine's list. Otherwise
+ * the machine's own choice answers, and the name in the worker's settings goes along as a hint: the same program may
+ * know a smaller model by it, and another maker's program drops it.
+ */
+function modelFor(medium: Medium, instanceRoot: string, cell: string, config: Record<string, unknown>): { port: ModelPort; hint?: string } | undefined {
+  const named = medium.models?.port(ownersModel(instanceRoot, cell) ?? "");
+  if (named) return { port: named };
+  return medium.model && { port: medium.model, ...(typeof config.model === "string" && config.model ? { hint: config.model } : {}) };
+}
+
 /** What a step may return to choose its own emission when the cell produces several types. */
 interface EmitRequest {
   type: string;
@@ -120,11 +137,23 @@ interface EmitRequest {
    * identity is layer 2's.
    */
   idempotency_key?: string;
+  /** not now: whoever takes it is offered it when this has passed. The only way to send something to itself */
+  after_ms?: number;
+  /**
+   * Which story this goes on with, when that is not the story of the message that woke the worker: a person answers
+   * today what was asked yesterday. Only one that this worker has been part of; any other is ignored.
+   */
+  trace?: string;
 }
 
+/** A worker that keeps sending itself "at once" would be a loop with no brake. */
+const MIN_NOTE_MS = 1000;
+
 export class Cell {
+  /** the model this worker asks, chosen once when it is opened */
+  private readonly brain: ReturnType<typeof modelFor>;
   /** Is the model's provider answering? Absent where the medium has no model */
-  private readonly wait: ModelWait | undefined;
+  private readonly wait: Wait | undefined;
   /** what a run of this cell is made from besides its message; read when the first run asks for it */
   private madeFrom: string[] | undefined;
   private readonly cases: CaseStore;
@@ -148,8 +177,8 @@ export class Cell {
     /** may what this cell emits keep the label of its run? The manifest asks, the deployment answers */
     private readonly carriesTrust: boolean,
   ) {
-    const model = [medium.model?.name, config.model].filter((m) => typeof m === "string" && m).join("/");
-    this.wait = medium.model ? new ModelWait(medium.journal, medium.clock, model) : undefined;
+    this.brain = modelFor(medium, paths.instanceRoot, manifest.name, config);
+    this.wait = this.brain && new Wait(medium.journal, medium.clock, MODEL_SOURCE, [this.brain.port.name, this.brain.hint].filter(Boolean).join("/"));
     this.cases = new CaseStore(paths.cellOut, medium.clock);
     this.cases.forgetOld();
   }
@@ -189,7 +218,7 @@ export class Cell {
       }
 
       // a cell may only reach for what it declared, and only for what this medium actually has
-      const available = new Set<MediumPort>(["delivery", "journal", "budget", "clock", ...(o.medium.model ? (["model"] as const) : [])]);
+      const available = new Set<MediumPort>(["delivery", "journal", "budget", "clock", ...(o.medium.model ? (["model"] as const) : []), ...(o.medium.tools ? (["tools"] as const) : [])]);
       const unmet = manifest.needs.filter((n) => !available.has(n));
       if (unmet.length) throw new Error(`${manifest.name}: this medium provides no ${unmet.join(", ")} (declared in needs)`);
     }
@@ -321,7 +350,7 @@ export class Cell {
     // This caller's own message, not the oldest one: the answer below goes back to whoever asked, and with a
     // backlog the oldest message is somebody else's work.
     const claimed = this.medium.delivery.claimNext(this.manifest.name, idemOf(env));
-    if (!claimed) return this.refusal(idemOf(env), "nothing was claimable");
+    if (!claimed) return this.refusal(idemOf(env), this.medium.delivery.paused?.() ?? "nothing was claimable");
     return this.work(claimed);
   }
 
@@ -369,7 +398,7 @@ export class Cell {
     return { runId, status: "refused", steps: [], evidence: [], costUsd: 0, emitted: [], error: hideSecrets(error), ...extra };
   }
 
-  /** The run stopped without an outcome: it waits for money or for the model, or the message is another copy's now. */
+  /** The run stopped without an outcome: it waits for money, the model or a service, or the message is another copy's now. */
   private stopped(e: RunStopped, env: Envelope, runId: string, claim?: Claim): Receipt {
     const soFar = e.soFar ?? {};
     if (e instanceof ClaimLost) {
@@ -379,7 +408,7 @@ export class Cell {
     if (e instanceof BudgetRefused && !this.shortOfMoney()) {
       this.noteMoney("needs_human", `${e.message} — work waits in the queue until there is money for it`, { needsUsd: e.capUsd });
     }
-    return this.postpone(env, runId, e.message, claim, { soFar, ...(e instanceof ModelUnavailable ? { untilMs: e.untilMs } : {}) });
+    return this.postpone(env, runId, e.message, claim, { soFar, ...(e instanceof Unavailable ? { untilMs: e.untilMs } : {}) });
   }
 
   /** The line that told a person that this cell waits for money, while nothing has said yet that it is over. */
@@ -398,7 +427,8 @@ export class Cell {
     const line = this.manifest.budget && this.shortOfMoney();
     if (!line) return undefined;
     const { budget } = this.medium;
-    const needs = typeof line.needsUsd === "number" ? line.needsUsd : (this.manifest.budget?.max_usd_per_run ?? 0);
+    const cap = this.manifest.budget?.max_usd_per_run ?? 0;
+    const needs = typeof line.needsUsd === "number" ? Math.min(line.needsUsd, cap) : cap; // the cap may be a lower one by now
     const why = budget.whyNot ? budget.whyNot(needs) : budget.remaining() < needs ? "less than that is left" : undefined;
     if (why !== undefined) return `budget refused ${usd(needs)}: ${why}`;
     this.noteMoney("ok", "there is money again");
@@ -420,7 +450,7 @@ export class Cell {
   }
 
   /**
-   * Not now: switched off, over the hourly limit, no money, or no model. The message goes back without using an
+   * Not now: switched off, over the hourly limit, no money, no model, or no service. The message goes back without using an
    * attempt, until `untilMs` when somebody knows a better time than the next minute. It used to be left claimed, so
    * every expired lease counted as an attempt and five of them — ten minutes — buried work that only had to wait
    * (found 2026-12-22).
@@ -447,11 +477,12 @@ export class Cell {
   private progressOf(env: Envelope, runId: string, claim?: Claim): Progress | undefined {
     const { progress, clock } = this.medium;
     const type = typeOf(env);
-    if (!progress || !claim || type === SELF_TYPE || !this.manifest.steps.some((s) => s.prompt !== undefined || s.once !== undefined)) return undefined;
+    if (!progress || !claim || type === SELF_TYPE || !this.manifest.steps.some((s) => s.prompt !== undefined || (s.once ?? false) !== false)) return undefined;
     this.madeFrom ??= [folderDigest(this.paths.cellRoot), JSON.stringify(this.config)];
-    // the owner may correct the model between two tries, so these are read anew
+    // the owner may correct the model between two tries, or let code answer, so these are read anew
     const { lines } = readCorrections(this.paths.instanceRoot, this.manifest.name);
-    return new Progress(progress, this.manifest.name, idemOf(env), clock, runId, [...this.madeFrom, type, JSON.stringify(lines)], payloadOf(env));
+    const learned = this.manifest.steps.map((s) => learnedOf(this.paths.instanceRoot, this.manifest.name, s.name)).map((l) => l && [l.use, l.state, l.since]);
+    return new Progress(progress, this.manifest.name, idemOf(env), clock, runId, [...this.madeFrom, type, JSON.stringify(lines), JSON.stringify(learned)], payloadOf(env));
   }
 
   /** Why this cell will not run anything right now, if there is a reason. */
@@ -487,6 +518,7 @@ export class Cell {
 
     const progress = this.progressOf(env, attempt > 0 ? `${idemOf(env)}:${attempt}` : idemOf(env), claim);
     const runId = progress?.runId ?? (attempt > 0 ? `${idemOf(env)}:${attempt}` : idemOf(env));
+    const cause = runOf(env);
     const waits = this.stillWaits(runId);
     if (waits) return this.postpone(env, runId, waits.reason, claim, waits);
     const ctx: StepContext = {
@@ -496,6 +528,10 @@ export class Cell {
       cell: name,
       workflow: this.manifest.workflow,
       type,
+      trace: traceOf(env),
+      source: sourceOf(env),
+      ...(cause !== undefined ? { cause } : {}),
+      hurry: () => this.medium.delivery.paused?.() !== undefined || (this.opts.hurry?.() ?? this.medium.delivery.ready().includes(name)),
       input: payloadOf(env),
       state: {},
       trust: trustOf(env),
@@ -504,10 +540,11 @@ export class Cell {
     };
 
     const t0 = this.medium.clock.now();
+    const { manifest, inUse } = this.asLearned();
     let outcome: RunOutcome;
     try {
-      outcome = await runSteps(this.manifest, this.executors(), ctx, {
-        ...this.engineOptions(),
+      outcome = await runSteps(manifest, this.executors(inUse), ctx, {
+        ...this.engineOptions(inUse),
         ...(progress ? { progress } : {}),
         ...(claim ? { stillOurs: () => this.medium.delivery.renew(claim.seq, claim.attempts) } : {}),
       });
@@ -534,11 +571,13 @@ export class Cell {
     if (outcome.error !== undefined) outcome = { ...outcome, error: hideSecrets(outcome.error) };
 
     const trust = this.carriesTrust ? ctx.trust! : worst(ctx.trust!, low(`not-carried:${name}`));
-    const recordPath = this.record(env, ctx, outcome, trust, this.medium.clock.now() - t0);
+    const ms = this.medium.clock.now() - t0;
+    const recordPath = this.record(env, ctx, outcome, trust, ms);
 
     const stale = claim !== undefined && !this.stillOwns(claim, outcome, type, progress);
     if (stale) this.note(runId, "claim", "ok", `lease expired while working — another copy owns ${claim.seq} now, so this result is not announced`);
-    const emitted = stale ? [] : requests.map((r) => this.emit(env, r, outcome, trust));
+    const emitted = stale ? [] : requests.map((r) => this.emit(env, runId, r, outcome, trust));
+    if (type !== SELF_TYPE) this.tellRunEnded(env, runId, outcome, ms, stale ? [] : requests);
     if (claim && !stale && (outcome.status !== "failed" || type === SELF_TYPE)) {
       // in this order: forgotten first, a crash in between would send the message round again with nothing remembered
       this.medium.delivery.complete(claim.seq, claim.attempts);
@@ -579,33 +618,54 @@ export class Cell {
     this.medium.journal.append({ runId, cell: this.manifest.name, step, executor: "code", ms: 0, outputHash: "", status, note });
   }
 
-  private executors(): Executors {
-    const { model, budget, delivery, clock, journal } = this.medium;
+  /** This worker as it runs here today: some of its steps may have code of this machine beside their model, or before it. */
+  private asLearned(): ReturnType<typeof withLearned> {
+    const { quarantine } = this.opts;
+    return withLearned(this.manifest, {
+      instanceRoot: this.paths.instanceRoot,
+      config: this.config,
+      corrections: whatIsCorrected(this.paths.instanceRoot, this.manifest.name),
+      canRun: this.medium.pure !== undefined,
+      check: this.policy.codability.check,
+      drifted: (step) => Boolean(quarantine?.has(this.manifest.name, step)),
+    });
+  }
+
+  private executors(inUse: ReadonlyMap<string, InUse>): Executors {
+    const { budget, delivery, clock, journal, tools, pure } = this.medium;
+    const { brain } = this;
     const name = this.manifest.name;
     const mcpConfig = join(this.paths.instanceRoot, "out", "config", "mcp", `${name}.json`);
-    const ask = model
+    const ask = brain
       ? makeAiExecutor({
-          model,
+          model: brain.port,
           budget,
           capUsd: this.manifest.budget?.max_usd_per_run ?? 0,
           cellName: name,
           cwd: this.paths.cellRoot,
           ...(this.wait ? { wait: this.wait } : {}),
           corrections: () => readCorrections(this.paths.instanceRoot, name),
-          ...(typeof this.config.model === "string" ? { modelName: this.config.model } : {}),
+          ...(brain.hint ? { modelName: brain.hint } : {}),
           ...(this.manifest.effects.includes("territory.write") ? { territoryRoot: join(this.paths.instanceRoot, "genome") } : {}),
           ...(existsSync(mcpConfig) ? { mcpConfig } : {}),
         })
       : async () => {
           throw new Error(`${name}: this medium has no model, and a step asked for one`);
         };
+    const use = tools && makeToolExecutor({ tools, cellName: name, door: (door) => new Wait(journal, clock, CONNECTION_SOURCE, door) });
+    const notForAPage = (fn: StepFn, does: string): StepFn => async (step, ctx) => {
+      if (ctx.type === SELF_TYPE) throw new NotForAPage(step.name, does);
+      return fn(step, ctx);
+    };
+    const own = makeCodeExecutor(this.paths.cellRoot, this.opts.loadModule);
     return {
-      ai: async (step, ctx) => {
-        if (ctx.type === SELF_TYPE) throw new PageAsksModel(step.name);
-        return ask(step, ctx);
+      ai: notForAPage(ask, "asks a model"),
+      ...(use ? { tool: notForAPage(use, "calls an outside service") } : {}),
+      code: (step, ctx) => {
+        const code = inUse.get(step.name)?.code;
+        return code === undefined ? own(step, ctx) : answerByCode(pure!, code, step, ctx, this.policy.codability.wayAt);
       },
-      code: makeCodeExecutor(this.paths.cellRoot, this.opts.loadModule),
-      maintain: makeMaintainExecutor({ delivery, clock }),
+      maintain: makeMaintainExecutor({ delivery, clock, aboutCode: makeCodeKeeper(this.school()) }),
       observe: makeObserveExecutor({
         journal,
         delivery,
@@ -618,21 +678,51 @@ export class Cell {
         ...(this.opts.orgRoot ? { orgRoot: this.opts.orgRoot } : {}),
         instanceRoot: this.paths.instanceRoot,
         recordsRoot: join(this.paths.instanceRoot, "out", "cells"),
+        school: this.school(),
       }),
     };
   }
 
-  private engineOptions(): EngineOptions {
+  /** What the steps about learning are told (lesson.ts). */
+  private school(): SchoolDeps {
+    const { journal, clock, pure, model, models } = this.medium;
+    const { quarantine, orgRoot } = this.opts;
+    const { instanceRoot } = this.paths;
+    const about = (p: ModelPort | undefined): Asked | undefined => p && { ...(p.provider ? { provider: p.provider } : {}), ...(p.own ? { own: true } : {}) };
+    const mine = about(this.brain?.port);
+    return {
+      orgRoot: orgRoot ?? resolve(this.paths.cellRoot, "..", ".."),
+      instanceRoot,
+      journal,
+      policy: this.policy,
+      now: () => clock.now(),
+      ...(pure ? { pure } : {}),
+      ...(quarantine ? { quarantine } : {}),
+      ...(mine ? { mine } : {}),
+      modelOf: (cell) => about(models?.port(ownersModel(instanceRoot, cell) ?? "") ?? model),
+    };
+  }
+
+  private engineOptions(inUse: ReadonlyMap<string, InUse>): EngineOptions {
     const { replayPath } = this.opts;
+    const { window, agreeAt } = this.policy.codability;
+    const confirmAfter = this.opts.confirmAfter ?? this.policy.confirmAfter;
+    const { name } = this.manifest;
     const said = (): Corrections => readCorrections(this.paths.instanceRoot, this.manifest.name);
     return {
       journal: this.medium.journal,
       clock: this.medium.clock,
       cases: this.cases,
+      receipts: (step, deeds, ctx, spent) => writeReceipts({ instanceRoot: this.paths.instanceRoot, journal: this.medium.journal, now: this.medium.clock.now(), ctx, step, deeds, spent }),
       acceptanceCwd: this.paths.cellRoot,
       ...(this.opts.quarantine !== undefined ? { quarantine: this.opts.quarantine } : {}),
       // the instance's policy, unless this run was explicitly told otherwise (a test, a replay)
-      confirmAfter: this.opts.confirmAfter ?? this.policy.confirmAfter,
+      confirmAfter,
+      learned: inUse,
+      drifted: (step) => {
+        const [used, l] = [inUse.get(step), learnedOf(this.paths.instanceRoot, name, step)];
+        return used !== undefined && l !== undefined && hasDrifted(this.medium.journal, name, step, { version: used.version, since: l.since, window, confirmAfter, agreeAt });
+      },
       ...(replayPath !== undefined ? { replayPath, signature: (step, ctx) => signatureOf(step, ctx, said()) } : {}),
     };
   }
@@ -701,11 +791,31 @@ export class Cell {
       if (!produces.includes(req.type)) {
         throw new Error(`${this.manifest.name}: step emitted "${req.type}", which is not in produces[] — declare it or do not send it`);
       }
+      if (req.after_ms !== undefined && !(Number.isFinite(req.after_ms) && req.after_ms >= 0)) {
+        throw new Error(`${this.manifest.name}: "${req.type}" should wait ${JSON.stringify(req.after_ms)}, and after_ms is a number of milliseconds`);
+      }
     }
     return requests;
   }
 
-  private emit(cause: Envelope, req: EmitRequest, outcome: RunOutcome, trust: TrustLabel): FanOut {
+  private tellRunEnded(env: Envelope, runId: string, outcome: RunOutcome, ms: number, sent: EmitRequest[]): void {
+    const cause = runOf(env);
+    writeRunLine(this.medium.journal, {
+      cell: this.manifest.name,
+      runId,
+      type: typeOf(env),
+      outcome: outcome.status,
+      ms,
+      spend: spendFields(outcome),
+      trace: traceOf(env),
+      source: sourceOf(env),
+      ...(cause !== undefined ? { cause } : {}),
+      emitted: sent.map((r) => r.type),
+      ...(outcome.error !== undefined ? { error: outcome.error.slice(0, 200) } : {}),
+    });
+  }
+
+  private emit(cause: Envelope, runId: string, req: EmitRequest, outcome: RunOutcome, trust: TrustLabel): FanOut {
     const env = makeEnvelope({
       type: req.type,
       payload: req.payload ?? {},
@@ -713,12 +823,18 @@ export class Cell {
       // derived from the cause, so a re-run of the same work does not double-apply downstream —
       // unless the step named the domain's own identity for it (see EmitRequest.idempotency_key)
       idempotencyKey: req.idempotency_key?.trim() || `${idemOf(cause)}→${req.type}`,
-      trace: traceOf(cause),
+      trace: this.partOf(req.trace) ?? traceOf(cause),
+      run: runId,
       trust,
       outcome: "ok",
       evidence: req.evidence ?? outcome.evidence.map((ref) => ({ kind: "file", ref })),
       now: () => this.medium.clock.now(),
     });
-    return fanOut(this.medium.delivery, this.registry, this.manifest.name, env);
+    return fanOut(this.medium.delivery, this.registry, this.manifest.name, env, req.after_ms ? { afterMs: Math.max(MIN_NOTE_MS, req.after_ms) } : {});
+  }
+
+  /** The story a step wants to go on with, if this worker has had a part in it. */
+  private partOf(trace: string | undefined): string | undefined {
+    return trace !== undefined && runLines(this.medium.journal, { cell: this.manifest.name }).some((r) => r.trace === trace) ? trace : undefined;
   }
 }

@@ -24,15 +24,19 @@
 // machine with no systemd at all. If a real watchdog is ever wanted, this is what it would be built on.
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { isLocked, takeLock } from "@stem-cell/medium";
 
 export interface Heartbeat {
   /** `<cell>:<copy>`, or a plain name for the door and the console */
   id: string;
+  /** its number where it runs. In a jail it counts from 1, so nobody outside can find the process by it */
   pid: number;
+  /** it holds the lock beside this file for as long as it lives. Older releases had only the number */
+  lock?: true;
   startedAt: string;
   beatAt: string;
   /** what this process is for, so a report can be read without a manifest in the other hand */
-  role: "cell" | "door" | "console" | "pump";
+  role: "cell" | "door" | "view" | "partner" | "console" | "pump";
   /** how often it promises to beat; a reader compares an age against this rather than a guess */
   everyMs: number;
   /** work settled since it started — a copy that is alive and has moved nothing is a different problem */
@@ -44,7 +48,10 @@ export interface Heartbeat {
 export const heartbeatDir = (instanceRoot: string): string => join(instanceRoot, "out", "heartbeat");
 
 /** A file name is not a place to put a colon on every filesystem, and `:` is how a copy is spelled. */
-const fileFor = (instanceRoot: string, id: string): string => join(heartbeatDir(instanceRoot), `${id.replace(/[^A-Za-z0-9_.-]/g, "_")}.json`);
+const fileFor = (instanceRoot: string, id: string, ending = "json"): string => join(heartbeatDir(instanceRoot), `${id.replace(/[^A-Za-z0-9_.-]/g, "_")}.${ending}`);
+
+/** Is the process behind this heartbeat still there? */
+const isThere = (instanceRoot: string, b: Heartbeat): boolean => (b.lock ? isLocked(fileFor(instanceRoot, b.id, "lock")) : pidAlive(b.pid));
 
 /**
  * The heartbeat one process keeps.
@@ -55,6 +62,8 @@ const fileFor = (instanceRoot: string, id: string): string => join(heartbeatDir(
  */
 export class Liveness {
   private readonly path: string;
+  private readonly lockPath: string;
+  private letGo: (() => void) | undefined;
   private readonly startedAt: string;
   private handled = 0;
   private lastWrite = 0;
@@ -68,8 +77,11 @@ export class Liveness {
     private readonly now: () => number = Date.now,
   ) {
     this.path = fileFor(instanceRoot, id);
+    this.lockPath = fileFor(instanceRoot, id, "lock");
     this.startedAt = new Date(this.now()).toISOString();
     mkdirSync(heartbeatDir(instanceRoot), { recursive: true });
+    // whoever asks about this copy at this very moment holds the lock for an instant
+    this.letGo = takeLock(this.lockPath, 500);
     this.write();
   }
 
@@ -91,9 +103,12 @@ export class Liveness {
 
   private write(busy = false): void {
     this.isBusy = busy;
+    // a second process under the same name takes over when the first one ends
+    this.letGo ??= takeLock(this.lockPath);
     const beat: Heartbeat = {
       id: this.id,
       pid: process.pid,
+      lock: true,
       startedAt: this.startedAt,
       beatAt: new Date(this.now()).toISOString(),
       role: this.role,
@@ -117,6 +132,8 @@ export class Liveness {
     } catch {
       /* the supervisor tolerates a stale file; it does not tolerate a crash on the way out */
     }
+    this.letGo?.();
+    this.letGo = undefined;
   }
 }
 
@@ -143,7 +160,6 @@ export type Liveliness = "alive" | "silent" | "gone";
 export interface CopyStatus {
   id: string;
   role: Heartbeat["role"];
-  pid: number;
   ageMs: number;
   state: Liveliness;
   /** the unit that would bring this back, when the id is shaped like one */
@@ -160,28 +176,31 @@ export const BUSY_LIMIT_MS = 30 * 60_000;
 /**
  * Judge every heartbeat this instance has left behind.
  *
- * `gone` and `silent` are deliberately different words. **Gone** means the process id is not there any
+ * `gone` and `silent` are deliberately different words. **Gone** means the process is not there any
  * more: the copy died and left its file behind, and the fix is to start it. **Silent** means the process
  * is still running and has not beaten — it is hung, and starting another one would give you two. Only a
  * human, or a restart, resolves that, and calling both of them "dead" would hide the distinction that
  * decides what to do.
  */
-export function judgeCopies(beats: Heartbeat[], nowMs: number, alive: (pid: number) => boolean = pidAlive): CopyStatus[] {
+export function judgeCopies(beats: Heartbeat[], nowMs: number, there: (beat: Heartbeat) => boolean): CopyStatus[] {
   return beats.map((b) => {
     const ageMs = nowMs - Date.parse(b.beatAt);
     const late = ageMs > (b.busy ? BUSY_LIMIT_MS : b.everyMs * MISSED_BEATS);
-    const running = alive(b.pid);
-    const unit = b.role === "cell" ? `stem-cell-cell@${b.id}` : b.role === "door" ? "stem-cell-door" : b.role === "console" ? "stem-cell-console" : undefined;
+    const running = there(b);
+    const unit = b.role === "cell" ? `stem-cell-cell@${b.id}` : `stem-cell-${b.role}`;
     const state: Liveliness = !running ? "gone" : late ? "silent" : "alive";
     const detail =
       state === "gone"
-        ? `pid ${b.pid} is not running — it died and left its heartbeat behind`
+        ? "it is not running any more — it died and left its heartbeat behind"
         : state === "silent"
-          ? `pid ${b.pid} is alive but has not beaten for ${Math.round(ageMs / 1000)}s (${b.busy ? "it was running a message" : `promises every ${Math.round(b.everyMs / 1000)}s`}) — hung, not dead`
-          : `beating, ${Math.round(ageMs / 1000)}s ago, ${b.handled ?? 0} settled since ${b.startedAt}`;
-    return { id: b.id, role: b.role, pid: b.pid, ageMs, state, ...(unit ? { unit } : {}), detail };
+          ? `it is alive but has not beaten for ${Math.round(ageMs / 1000)}s (${b.busy ? "it was running a message" : `promises every ${Math.round(b.everyMs / 1000)}s`}) — hung, not dead`
+          : `beating, ${Math.round(ageMs / 1000)}s ago${b.role === "cell" ? `, ${b.handled ?? 0} settled` : ""} since ${b.startedAt}`;
+    return { id: b.id, role: b.role, ageMs, state, ...(unit ? { unit } : {}), detail };
   });
 }
+
+/** Every long-lived process of this instance, and how it is. */
+export const copiesOf = (instanceRoot: string, nowMs = Date.now()): CopyStatus[] => judgeCopies(readHeartbeats(instanceRoot), nowMs, (b) => isThere(instanceRoot, b));
 
 /** Signal 0 asks the kernel "does this pid exist and may I signal it" without sending anything. */
 export function pidAlive(pid: number): boolean {

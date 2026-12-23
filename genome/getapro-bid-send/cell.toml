@@ -15,7 +15,7 @@ name = "getapro-bid-send"
 domain = "leads"
 workflow = "getapro-bid-send"
 cell_contract_version = 1
-cell_version = "0.3.0"
+cell_version = "0.4.0"
 consumes = ["task.leads.bid_send_requested"]
 produces = ["task.leads.bid_sent"]
 

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MemoryDelivery, MemoryJournal, Ledger, fixedClock } from "@stem-cell/medium";
-import { Cell, StaticRegistry, parseManifest } from "@stem-cell/cell";
+import { Cell, StaticRegistry, makeEnvelope, parseManifest } from "@stem-cell/cell";
 import { normalize } from "../steps/bridge.js";
 import { MAX_MESSAGE_CHARS, splitMessage, type TgUpdate } from "../steps/telegram.js";
 
@@ -17,7 +17,8 @@ const CELL_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const ORG_ROOT = join(CELL_ROOT, "..", "..");
 
 const REGISTRY = new StaticRegistry([
-  { name: "telegram-gateway", domain: "comms", workflow: "telegram-bridge", consumes: ["task.comms.poll_due", "task.comms.telegram_reply_requested"], produces: ["task.comms.telegram_message"], cell_contract_version: 1 },
+  { name: "telegram-gateway", domain: "comms", workflow: "telegram-bridge", consumes: ["task.comms.poll_due", "task.comms.telegram_reply_requested"], produces: ["task.comms.telegram_message", "task.comms.answered"], cell_contract_version: 1 },
+  { name: "human-inbox", domain: "escalation", workflow: "human-inbox", consumes: ["task.comms.answered"], produces: [], cell_contract_version: 1 },
   { name: "task-intake", domain: "planning", workflow: "task-intake", consumes: ["task.comms.telegram_message"], produces: [], cell_contract_version: 1 },
 ]);
 
@@ -26,26 +27,35 @@ const UPDATE = (id: number, text?: string, chatId = 777): TgUpdate => ({
   ...(text === undefined ? {} : { message: { message_id: id * 10, date: 1, text, chat: { id: chatId, type: "private" }, from: { id: 1, username: "romans" } } }),
 });
 
-function mockTelegram(updates: TgUpdate[]) {
-  const sent: { chat_id: number; text: string }[] = [];
+/** `updates`: what each poll finds; the last one stays. `heldMs`: how long it holds the line when there is nothing. */
+function mockTelegram(updates: TgUpdate[] | TgUpdate[][], o: { heldMs?: number; refuses?: string } = {}) {
+  const polls = (Array.isArray(updates[0]) ? [...updates] : [updates]) as TgUpdate[][];
+  const sent: { chat_id: number; text: string; reply_markup?: unknown }[] = [];
+  const asked: { method: string; params: Record<string, unknown> }[] = [];
   const server = createServer((req, res) => {
     let body = "";
     req.on("data", (d) => (body += d));
     req.on("end", () => {
+      const method = req.url!.split("/").at(-1)!;
+      asked.push({ method, params: JSON.parse(body) as Record<string, unknown> });
       res.writeHead(200, { "content-type": "application/json" });
-      if (req.url!.endsWith("/getUpdates")) return res.end(JSON.stringify({ ok: true, result: updates }));
+      if (method === "getUpdates") {
+        const result = polls.length > 1 ? polls.shift()! : polls[0]!;
+        return void setTimeout(() => res.end(JSON.stringify({ ok: true, result })), result.length ? 0 : (o.heldMs ?? 0));
+      }
+      if (["answerCallbackQuery", "editMessageReplyMarkup"].includes(method)) return res.end(JSON.stringify(o.refuses ? { ok: false, description: o.refuses } : { ok: true, result: true }));
       if (req.url!.endsWith("/sendMessage")) {
-        sent.push(JSON.parse(body) as { chat_id: number; text: string });
+        sent.push(JSON.parse(body) as (typeof sent)[number]);
         return res.end(JSON.stringify({ ok: true, result: {} }));
       }
       res.end(JSON.stringify({ ok: false, description: `unknown ${req.url}` }));
     });
   });
-  return new Promise<{ sent: typeof sent; close: () => void }>((done) => {
+  return new Promise<{ sent: typeof sent; asked: typeof asked; close: () => void }>((done) => {
     server.listen(0, "127.0.0.1", () => {
       process.env.TELEGRAM_API_BASE = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
       server.unref();
-      done({ sent, close: () => server.close() });
+      done({ sent, asked, close: () => server.close() });
     });
   });
 }
@@ -251,4 +261,103 @@ test("splitMessage: one endless line is cut by force, never through the middle o
   assert.equal(parts.join(""), `a${smile.repeat(40)}`);
   assert.ok(parts.every((p) => !/[\uD800-\uDBFF]$/.test(p)), "half a surrogate pair is a broken character");
   assert.deepEqual(splitMessage("short", 10), ["short"]);
+});
+
+// Questions with buttons (2026-12-23).
+const PRESS = (id: number, data: string, over: Partial<NonNullable<TgUpdate["callback_query"]>> = {}): TgUpdate => ({
+  update_id: id,
+  callback_query: {
+    id: `q${id}`,
+    data,
+    from: { id: 1, username: "romans" },
+    message: { message_id: 55, chat: { id: 777 }, reply_markup: { inline_keyboard: [[{ text: "send", callback_data: "ab:0" }, { text: "no", callback_data: "ab:1" }]] } },
+    ...over,
+  },
+});
+const answers = (f: ReturnType<typeof fixture>): Record<string, unknown>[] => {
+  const out: Record<string, unknown>[] = [];
+  for (let c = f.medium.delivery.claimNext("human-inbox"); c; c = f.medium.delivery.claimNext("human-inbox")) {
+    out.push((JSON.parse(c.body) as { metadata: Record<string, Record<string, unknown>> }).metadata["stemcell.payload"]!);
+  }
+  return out;
+};
+
+test("a question goes out with its buttons, under the last part of a long letter", async () => {
+  const f = fixture();
+  const tg = await mockTelegram([]);
+  process.env.TELEGRAM_BOT_TOKEN = "test-token";
+  const cell = await f.open();
+  const buttons = [{ text: "send", code: "ab:0" }, { text: "no", code: "ab:1" }];
+  await cell.invoke({ chat_id: 777, text: `${"x".repeat(MAX_MESSAGE_CHARS)}\nend`, buttons }, { type: "task.comms.telegram_reply_requested", idempotencyKey: "q" });
+  assert.deepEqual(tg.sent.map((m) => m.reply_markup), [undefined, { inline_keyboard: [[{ text: "send", callback_data: "ab:0" }, { text: "no", callback_data: "ab:1" }]] }]);
+  await cell.invoke({ chat_id: 777, text: "Which one?", buttons: [{ text: "the first of the two letters", code: "a" }, { text: "no", code: "b" }] }, { type: "task.comms.telegram_reply_requested", idempotencyKey: "long" });
+  assert.equal((tg.sent.at(-1)!.reply_markup as { inline_keyboard: unknown[] }).inline_keyboard.length, 2, "long words each on a line of their own");
+  const wrong = await cell.invoke({ chat_id: 777, text: "?", buttons: [{ text: "yes", code: "x".repeat(65) }] }, { type: "task.comms.telegram_reply_requested", idempotencyKey: "wrong" });
+  assert.match(wrong.error!, /one word of up to 64 bytes/);
+  tg.close();
+  f.cleanup();
+});
+
+test("a press comes back as the code it was given, once, and the screen says what was chosen", async () => {
+  const f = fixture();
+  const tg = await mockTelegram([PRESS(500, "ab:0"), PRESS(501, "·"), PRESS(502, "ab:1", { message: { message_id: 1, chat: { id: 999 } } })]);
+  process.env.TELEGRAM_BOT_TOKEN = "test-token";
+  const cell = await f.open();
+  await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "t1" });
+  await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "t2" });
+  assert.deepEqual(answers(f), [{ code: "ab:0", who: "romans", chat_id: 777 }], "a button that only says what was chosen is no answer, and a stranger's press is none either");
+  const settled = tg.asked.filter((a) => a.method === "editMessageReplyMarkup");
+  assert.deepEqual(settled[0]!.params, { chat_id: 777, message_id: 55, reply_markup: { inline_keyboard: [[{ text: "✓ send", callback_data: "·" }]] } });
+  assert.deepEqual(tg.asked[0]!.params.allowed_updates, ["message", "callback_query"]);
+  tg.close();
+  f.cleanup();
+});
+
+test("a press counts although the screen is too old to be changed", async () => {
+  const f = fixture();
+  const tg = await mockTelegram([PRESS(510, "ab:0")], { refuses: "Bad Request: query is too old" });
+  process.env.TELEGRAM_BOT_TOKEN = "test-token";
+  const receipt = await (await f.open()).invoke({}, { type: "task.comms.poll_due", idempotencyKey: "t" });
+  assert.equal(receipt.status, "ok", receipt.error ?? "");
+  assert.equal(answers(f).length, 1);
+  tg.close();
+  f.cleanup();
+});
+
+test("a question that wants words gets the reply to it, and no other message", async () => {
+  const f = fixture();
+  const question = "Send me the new text\n\n✎ ab";
+  const reply = { ...UPDATE(520, "Dear Anna, …") };
+  reply.message = { ...reply.message!, reply_to_message: { text: question } };
+  const tg = await mockTelegram([reply, UPDATE(521, "buy milk")]);
+  process.env.TELEGRAM_BOT_TOKEN = "test-token";
+  const cell = await f.open();
+  await cell.invoke({ chat_id: 777, text: "Send me the new text", words_for: "ab" }, { type: "task.comms.telegram_reply_requested", idempotencyKey: "q" });
+  assert.deepEqual(tg.sent, [{ chat_id: 777, text: question, reply_markup: { force_reply: true } }]);
+  const receipt = await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "t" });
+  assert.deepEqual(receipt.emitted.map((e) => e.delivered), [["human-inbox"], ["task-intake"]], "the answer is no new task");
+  assert.deepEqual(answers(f), [{ code: "ab", who: "romans", chat_id: 777, text: "Dear Anna, …" }]);
+  tg.close();
+  f.cleanup();
+});
+
+test("it listens on while nothing comes, and stops when its own queue has something to send", async () => {
+  const f = fixture();
+  const tg = await mockTelegram([[], [], [UPDATE(530, "hello")]], { heldMs: 2600 });
+  process.env.TELEGRAM_BOT_TOKEN = "test-token";
+  const cell = await f.open();
+  assert.equal((await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "t1" })).emitted.length, 1);
+  assert.equal(tg.asked.length, 3);
+  tg.close();
+  const quiet = await mockTelegram([], { heldMs: 2600 });
+  cell.offer(JSON.parse(JSON.stringify(makeEnvelope({ type: "task.comms.telegram_reply_requested", payload: { chat_id: 777, text: "x" }, source: "test", idempotencyKey: "send" }))));
+  await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "t2" });
+  assert.equal(quiet.asked.length, 1, "one call, and then the message in the queue comes first");
+  quiet.close();
+  const atOnce = await mockTelegram([]);
+  await cell.pump(1);
+  await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "t3" });
+  assert.equal(atOnce.asked.filter((a) => a.method === "getUpdates").length, 1, "a service that never waits is not asked again and again");
+  atOnce.close();
+  f.cleanup();
 });

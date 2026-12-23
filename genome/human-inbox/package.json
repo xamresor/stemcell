@@ -1,9 +1,9 @@
 {
   "name": "@stem-cell/human-inbox",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
-  "description": "The escalation organ: everything the organism is waiting for a person to decide, on one page, with a box to answer in. A reply is an envelope, and there is no private store beside the wire.",
+  "description": "Keeps the questions that wait for you, on one page and in your chat, and passes your answers on. A reply is an envelope, and there is no private store beside the wire.",
   "scripts": {
     "test": "tsx --test test/*.test.mjs",
     "typecheck": "tsc --noEmit"

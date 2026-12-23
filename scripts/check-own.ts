@@ -2,12 +2,13 @@
 //
 // `npm run check` walks the engine's tree and must not know about anybody's private workers. Those live in
 // `<instance>/genome/`, and without a check of their own they would be the one layer nobody tests.
-// Four questions: does the manifest parse, is there code outside steps/, do the types hold, do the tests pass.
+// Five questions: does the manifest parse, is there code outside steps/, does every server have to prove who it is, do
+// the types hold, do the tests pass.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { codeOutsideSteps, findCells, isModulePackage, linkEngine, ownGenomeDir, type FoundCell } from "../cell/src/genomes.js";
+import { codeOutsideSteps, findCells, isModulePackage, linkEngine, ownGenomeDir, trustsAnybody, type FoundCell } from "../cell/src/genomes.js";
 
 function run(bin: string, args: string[], cwd: string): { ok: boolean; output: string } {
   // NODE_TEST_CONTEXT leaking into a nested runner makes a red test exit 0 (see genome/cell-smith/steps/verify.ts)
@@ -90,6 +91,7 @@ export function checkOwn(root: string, instance: string, only: string[]): number
   for (const c of cells) {
     const problems = codeOutsideSteps(c.root).map((f) => `${f}: a worker keeps its code in steps/ and test/ only`);
     if (!isModulePackage(c.root)) problems.push(`package.json must say "type": "module"`);
+    problems.push(...trustsAnybody(c.root).map((at) => `${at}: this connection checks no certificate, so a password goes to whoever answers (in Python: context=ssl.create_default_context())`));
     const type = types.get(c.name);
     if (type) problems.push(`types:\n${tail(type)}`);
     const test = testProblem(bin("tsx"), c);

@@ -30,11 +30,17 @@ export interface Case {
   trust?: TrustLabel;
   /** the model's answer */
   output: unknown;
+  /** which model gave it, and whose it is; absent in cases older than 3.31.0 */
+  model?: string;
+  provider?: string;
   costUsd?: number;
 }
 
-/** How many cases a step keeps: what its manifest says, or fifty where a code path stands beside the model. */
-export const casesKept = (s: StepDef): number => s.cases ?? (asksModel(s) && (s.module || s.worker) ? 50 : 0);
+/**
+ * How many cases a step keeps: what its manifest says, or fifty for every step that asks a model (since 3.31.0; before
+ * that only where a draft stood beside it). A first draft is written from them, and other models are measured on them.
+ */
+export const casesKept = (s: StepDef): number => s.cases ?? (asksModel(s) ? 50 : 0);
 
 /** The question as it stands before the step, because a draft may change it on the way. Undefined = JSON cannot hold it. */
 export function questionOf(ctx: StepContext): string | undefined {
@@ -54,6 +60,9 @@ export function casesOf(cellOut: string, step: string): Case[] {
   return files(dir).map((f) => loadJson<Case>(join(dir, f), {} as Case));
 }
 
+/** How many there are, without reading them. */
+export const countCases = (cellOut: string, step: string): number => files(folderOf(cellOut, step)).length;
+
 export class CaseStore {
   constructor(
     private readonly cellOut: string,
@@ -67,7 +76,7 @@ export class CaseStore {
     for (const step of readdirSync(all)) this.trim(join(all, step), Infinity);
   }
 
-  keep(step: StepDef, question: string, c: Pick<Case, "runId" | "type" | "output" | "costUsd">): void {
+  keep(step: StepDef, question: string, c: Pick<Case, "runId" | "type" | "output" | "model" | "provider" | "costUsd">): void {
     const now = this.clock.now();
     const dir = folderOf(this.cellOut, step.name);
     const name = `${String(now).padStart(14, "0")}-${c.runId.replace(/[^\w.-]+/g, "_").slice(-80)}.json`;

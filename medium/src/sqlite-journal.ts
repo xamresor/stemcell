@@ -20,7 +20,7 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { realClock } from "./clock.js";
-import { openDatabase, type SqlDatabase } from "./sqlite.js";
+import { openStore, type SqlDatabase } from "./sqlite.js";
 import { migrate, EVENTS_LADDER } from "./migrate.js";
 import type { ClockPort, JournalFilter, JournalPort, StepEvent } from "./ports.js";
 
@@ -32,11 +32,7 @@ export class SqliteJournal implements JournalPort {
     private readonly clock: ClockPort = realClock,
   ) {
     mkdirSync(dirname(path), { recursive: true });
-    this.db = openDatabase(path);
-    this.db.exec(`
-      PRAGMA journal_mode = WAL;
-      PRAGMA busy_timeout = 5000; -- the console, a pump and a health check read this at the same time
-    `);
+    this.db = openStore(path);
     // The shape — an events table storing each event WHOLE, indexed by the two questions every
     // projection asks — lives in migrate.ts, versioned, because this file outlives the release.
     migrate(this.db, EVENTS_LADDER, { label: "events" });
@@ -64,7 +60,7 @@ export class SqliteJournal implements JournalPort {
   }
 
   read(filter?: JournalFilter): StepEvent[] {
-    return this.query(filter, "AND (kind IS NULL OR kind <> 'dtc')");
+    return this.query(filter, "AND kind IS NULL");
   }
 
   readRaw(filter?: JournalFilter): StepEvent[] {

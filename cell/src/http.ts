@@ -10,6 +10,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { extname, resolve, sep } from "node:path";
 import type { JournalPort, StepEvent } from "@stem-cell/medium";
+import { RUN_KIND } from "./run-line.js";
 
 /** The bodies a declared route can send. Anything not here is an application/octet-stream download. */
 const CONTENT_TYPES: Record<string, string> = {
@@ -89,6 +90,16 @@ export function fromAnotherSite(req: IncomingMessage): boolean {
   } catch {
     return true; // "null" and anything else that names no site
   }
+}
+
+/**
+ * `Prefer: respond-async, wait=7` (RFC 7240): for how many milliseconds this caller can wait for a run. Undefined = to
+ * the end. The sender of a webhook hangs up after some seconds, and a worker that asks a model takes longer.
+ */
+export function patienceOf(req: IncomingMessage): number | undefined {
+  const asked = [req.headers.prefer ?? []].flat().join(",");
+  if (!/(^|[,\s])respond-async([,;\s]|$)/i.test(asked)) return undefined;
+  return 1000 * Math.min(600, Number(/(?:^|[,\s])wait\s*=\s*(\d+(?:\.\d+)?)/i.exec(asked)?.[1] ?? 0));
 }
 
 export const contentTypeFor = (path: string, override?: string): string =>
@@ -187,14 +198,14 @@ export function cellPath(pathname: string): { name: string; rest: string } | und
 }
 
 /** Listen, and say which port it became. A port that is taken is an error the caller sees, not an uncaught one. */
-export async function listen(server: Server, at: { port: number } | { socketPath: string }): Promise<number> {
+export async function listen(server: Server, at: { port: number; host?: string } | { socketPath: string }): Promise<number> {
   await new Promise<void>((done, fail) => {
     server.once("error", fail);
     const ready = (): void => {
       server.off("error", fail);
       done();
     };
-    if ("port" in at) server.listen(at.port, "127.0.0.1", ready);
+    if ("port" in at) server.listen(at.port, at.host ?? "127.0.0.1", ready);
     else server.listen(at.socketPath, ready);
   });
   return "port" in at ? (server.address() as AddressInfo).port : 0;
@@ -241,4 +252,5 @@ export function followJournal(journal: JournalPort, pollMs: number, listeners: (
   return () => clearInterval(timer);
 }
 
-const since = (journal: JournalPort, ts: string): StepEvent[] => journal.readRaw(ts ? { since: ts } : undefined).filter((e) => e.ts >= ts);
+/** Steps and trouble codes. The line of a finished run is left out: a page takes whatever comes for a step. */
+const since = (journal: JournalPort, ts: string): StepEvent[] => journal.readRaw(ts ? { since: ts } : undefined).filter((e) => e.ts >= ts && e.kind !== RUN_KIND);

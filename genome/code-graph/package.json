@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "The cartographer: the map of the codebase plus explain / path / affected / query over a prebuilt graphify graph. Zero LLM.",
+  "description": "Keeps a map of your code: what calls what, and what would break. Explain, path, affected and query over a prebuilt graphify graph. Zero LLM.",
   "scripts": {
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit"

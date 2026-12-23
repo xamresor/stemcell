@@ -3,7 +3,7 @@
   "version": "0.4.0",
   "private": true,
   "type": "module",
-  "description": "The cell that builds cells: survey the catalogue, draft the gene, and refuse anything that is not one — including anything carrying code outside steps/.",
+  "description": "Writes a new worker from a description of its job: looks first whether there is one already, lets a model draft it, and refuses a draft that fails its own tests or carries code outside steps/.",
   "scripts": {
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit"

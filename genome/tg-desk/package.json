@@ -3,7 +3,7 @@
   "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "The owner's desk in Telegram: GetaPro offers with /send and /drop, the owner's presses back as imperatives, and a status answer.",
+  "description": "Shows you GetaPro offers in Telegram, with send and drop, passes your presses back, and answers how things stand.",
   "scripts": {
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit"

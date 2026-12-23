@@ -12,7 +12,7 @@ import { dirname } from "node:path";
 import { realClock } from "./clock.js";
 import { PROGRESS_LADDER, migrate } from "./migrate.js";
 import type { ClockPort, KeptStep, ProgressPort } from "./ports.js";
-import { openDatabase, type SqlDatabase } from "./sqlite.js";
+import { openStore, type SqlDatabase } from "./sqlite.js";
 
 /** A message is settled long before this. What is left is from a process that died between settling and forgetting. */
 const FORGET_MS = 90 * 24 * 60 * 60 * 1000;
@@ -25,8 +25,7 @@ export class SqliteProgress implements ProgressPort {
     private readonly clock: ClockPort = realClock,
   ) {
     mkdirSync(dirname(path), { recursive: true });
-    this.db = openDatabase(path);
-    this.db.exec(`PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;`);
+    this.db = openStore(path);
     migrate(this.db, PROGRESS_LADDER, { label: "progress" });
     this.prune(clock.now() - FORGET_MS);
   }

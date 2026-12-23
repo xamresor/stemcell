@@ -37,9 +37,12 @@ export interface ShadowEvidence {
   unsure?: number;
 }
 
-/** Over the last `window` comparisons. A replay repeats a recording, so it is the same evidence twice and not counted. */
-export function shadowEvidence(events: StepEvent[], window: number): ShadowEvidence {
-  const real = events.filter((e) => !e.replayed);
+/**
+ * Over the last `window` comparisons. A replay repeats a recording, so it is the same evidence twice and not counted, and
+ * what another version of learned code did (learned.ts) is no evidence for this one.
+ */
+export function shadowEvidence(events: StepEvent[], window: number, version = events.at(-1)?.learned ?? 0): ShadowEvidence {
+  const real = events.filter((e) => !e.replayed && (e.learned ?? 0) === version);
   const judged = real.filter((e) => e.shadowMatched !== undefined).slice(-window);
   const unsure = real.filter((e) => e.unsure === true).length;
   return { judged: judged.length, matched: judged.filter((e) => e.shadowMatched).length, ...(unsure ? { unsure } : {}) };
@@ -117,8 +120,24 @@ export const VIEW_STEP = "view";
 /** The step name for "this cell waits for money" and "it has money again". A fact about the cell, not a run. */
 export const MONEY_STEP = "money";
 
+/** The step name for "other models were tried on this worker's questions". Its line holds what the trial took. */
+export const MEASURE_STEP = "measure";
+
+/** Who else writes journal lines, about something that all workers share. None of them is a worker, and no worker may have such a name. */
+export const MODEL_SOURCE = "model";
+export const CONNECTION_SOURCE = "connection";
+export const TELEMETRY = "telemetry";
+export const NOT_WORKERS: ReadonlyMap<string, string> = new Map([
+  [MODEL_SOURCE, "what the model's provider says"],
+  [CONNECTION_SOURCE, "what the connected services say"],
+  [TELEMETRY, "whether the runs reach the collector"],
+]);
+
 /** The names the engine itself writes under a worker's name. None of them is a step of the worker. */
-export const ENGINE_STEPS: ReadonlySet<string> = new Set([VIEW_STEP, MONEY_STEP, "emit", "claim"]);
+export const ENGINE_STEPS: ReadonlySet<string> = new Set([VIEW_STEP, MONEY_STEP, MEASURE_STEP, "emit", "claim"]);
+
+/** Of these, the ones that are not a run at all, so they use up nobody's hourly limit. */
+const NOT_RUNS: ReadonlySet<string> = new Set([VIEW_STEP, MONEY_STEP, MEASURE_STEP]);
 
 /**
  * How many runs of a cell started within the last hour — the throttle invariant 9 demands.
@@ -131,6 +150,6 @@ export function runsInLastHour(journal: JournalPort, cell: string, nowMs: number
   const cutoff = new Date(nowMs - 3_600_000).toISOString();
   const seen = new Set<string>();
   // the cutoff goes to the store, not to a filter over everything it has ever held
-  for (const e of journal.read({ cell, since: cutoff })) if (e.step !== VIEW_STEP && e.step !== MONEY_STEP) seen.add(e.runId);
+  for (const e of journal.read({ cell, since: cutoff })) if (!NOT_RUNS.has(e.step)) seen.add(e.runId);
   return seen.size;
 }

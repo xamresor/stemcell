@@ -91,8 +91,11 @@ export default async function verifyStep(ctx: StepContext): Promise<StepResult> 
   const emit: { type: string; payload: Record<string, unknown>; idempotency_key: string }[] = [];
   const chatId = Number(cfg["ownerChatId"] ?? 0);
   const mailTo = String(cfg["ownerEmail"] ?? "").trim();
-  if (Number.isFinite(chatId) && chatId !== 0) emit.push({ type: "task.comms.telegram_reply_requested", payload: { chat_id: chatId, text: digest }, idempotency_key: `crm-digest:tg:${facts.today}` });
-  if (mailTo) emit.push({ type: "task.comms.mail_send_requested", payload: { to: mailTo, subject: `Your week in the contact book · ${facts.since} → ${facts.today}`, text: digest }, idempotency_key: `crm-digest:mail:${facts.today}` });
+  const place = String(cfg["place"] ?? "").trim();
+  const subject = `Your week in the contact book · ${facts.since} → ${facts.today}`;
+  if (place) emit.push({ type: "task.comms.send_requested", payload: { to: place, subject, text: digest }, idempotency_key: `crm-digest:${facts.today}` });
+  if (!place && Number.isFinite(chatId) && chatId !== 0) emit.push({ type: "task.comms.telegram_reply_requested", payload: { chat_id: chatId, text: digest }, idempotency_key: `crm-digest:tg:${facts.today}` });
+  if (!place && mailTo) emit.push({ type: "task.comms.mail_send_requested", payload: { to: mailTo, subject, text: digest }, idempotency_key: `crm-digest:mail:${facts.today}` });
 
   return { output: { file, chars: digest.length, counts: facts.counts, told: emit.length, strangers, digest, emit }, evidence: [file] };
 }

@@ -103,16 +103,24 @@ export {
 } from "./diagnostics.js";
 export { Quarantine, canaryVerdict, shouldSample, type CanaryVerdict, type QuarantineEntry } from "./canary.js";
 export { writeRunRecord, type RunRecord } from "./records.js";
+export { runLines, type RunLine } from "./run-line.js";
+export { Telemetry, telemetryConfig, type TelemetryConfig } from "./telemetry.js";
 export { Registry, StaticRegistry, registryDrift, type AnyRegistry, type CellEntry, type RegistryDrift } from "./registry.js";
 export { OrganismRegistry, cellRootOf, findCells, linkEngine, ownGenomeDir, type BrokenCell, type FoundCell } from "./genomes.js";
 export { fanOut, type FanOut, type FanOutOptions } from "./routing.js";
+export { reportOf } from "./observe.js";
+export type { DeedReport, HandedReport, ReportView, SavedReport, TroubleReport, WorkerReport } from "./view-report.js";
 export { VIEW_STEP, humanInbox, measuredStability, runsInLastHour, shadowEvidence, stability, type InboxItem, type ShadowEvidence } from "./projections.js";
 export { priceText, usd, type Spend, type TotalSpend } from "./spend.js";
 export { addCorrection, correctionsFile, forgetCorrection, readCorrections, type Corrections } from "./corrections.js";
 export { hideSecrets } from "./secrets.js";
 export { casesOf, type Case } from "./cases.js";
 export { rehearse, type Rehearsed } from "./rehearsal.js";
-export { ModelUnavailable } from "./model-wait.js";
+export { allLearned, codeOf, keepVersion, learnedOf, switchTo, type Learned, type Marks, type Version } from "./learned.js";
+export { examine, lessonFor, letAnswer, standingOf, type CodeStanding, type Kept, type Lesson, type SchoolDeps } from "./lesson.js";
+export { JailedFunctions } from "./pure.js";
+export { measure, type Contender, type Measured, type MeasuredModel, type MeasuredSummary } from "./measure.js";
+export { Unavailable } from "./wait.js";
 export {
   NeedsHuman,
   hashOutput,
@@ -170,6 +178,7 @@ export {
 export { checkCell, renderHealth, type HealthInput, type HealthReport, type Probe } from "./health.js";
 export { bucketKey, makeTick, type MakeTick, type Period } from "./pulse.js";
 export { Cell, SELF_TYPE, type OpenOptions, type Receipt } from "./runtime.js";
+export { readReceipts, receiptsDir, writeReceipts, type ActionReceipt, type Deed } from "./receipt.js";
 export {
   OBSERVATIONS,
   cellView,
@@ -210,6 +219,7 @@ export { METRICS_CONTENT_TYPE, renderMetrics, type MetricCell, type MetricsInput
 export {
   Liveness,
   MISSED_BEATS,
+  copiesOf,
   heartbeatDir,
   judgeCopies,
   pidAlive,

@@ -17,7 +17,7 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
-import { openDatabase, type SqlDatabase } from "./sqlite.js";
+import { openStore, type SqlDatabase } from "./sqlite.js";
 import { realClock } from "./clock.js";
 import { ClockWatermark } from "./clock-watermark.js";
 import { migrate, BUDGET_LADDER } from "./migrate.js";
@@ -42,12 +42,8 @@ export class Ledger implements BudgetPort {
     // the boot gate creates it, and SQLite will not create a missing directory. The first run of the
     // first cell the organism ever forged died exactly here.
     mkdirSync(dirname(path), { recursive: true });
-    this.db = openDatabase(path);
+    this.db = openStore(path);
     this.clock = opts.clock ?? realClock;
-    this.db.exec(`
-      PRAGMA journal_mode = WAL;
-      PRAGMA busy_timeout = 5000;
-    `);
     migrate(this.db, BUDGET_LADDER, { label: "budget" });
     // A hold expiring is how a promise made by a dead holder returns to the pool. That expiry is a
     // wall-clock instant, so a backwards NTP step stops it happening: the money stays promised to

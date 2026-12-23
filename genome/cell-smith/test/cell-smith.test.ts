@@ -20,7 +20,7 @@ test("the manifest is what it claims: three steps, the generative one in the mid
   assert.equal(manifest.steps.map((s) => `${s.name}:${s.executor}`).join(" → "), "survey:code → draft:ai → verify:code");
   assert.deepEqual(manifest.effects, ["territory.write", "corpus.egress"], "it writes cells into the source tree, and the model that drafts them reads it");
   assert.ok(manifest.queue_limit && manifest.max_runs_per_hour, "invariant 9");
-  assert.equal(manifest.budget!.max_usd_per_run, 5);
+  assert.equal(manifest.budget!.max_usd_per_run, 3.5);
   // shipped OFF: a forge that runs unasked on somebody else's machine is what R7 exists to prevent
   assert.equal((JSON.parse(readFileSync(join(CELL_ROOT, "config.json"), "utf8")) as { enabled: boolean }).enabled, false);
 });

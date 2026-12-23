@@ -38,6 +38,7 @@ const K = {
   result: `${NS}.result`,
   trust: `${NS}.trust`,
   evidenceKind: `${NS}.evidence_kind`,
+  run: `${NS}.run`,
 } as const;
 
 export type TaskState =
@@ -120,6 +121,8 @@ export const payloadOf = (e: Envelope): Record<string, unknown> => (e.metadata[K
 export const sourceOf = (e: Envelope): string => String(e.metadata[K.source]);
 export const idemOf = (e: Envelope): string => String(e.metadata[K.idem]);
 export const traceOf = (e: Envelope): string => e.contextId;
+/** the run that sent it, when a worker did: whoever tells the story of a message needs it, and nothing else does */
+export const runOf = (e: Envelope): string | undefined => e.metadata[K.run] as string | undefined;
 export const contractVersionOf = (e: Envelope): number => Number(e.metadata[K.contractVersion] ?? 1);
 export const resultOf = (e: Envelope): Record<string, unknown> | undefined =>
   e.metadata[K.result] as Record<string, unknown> | undefined;
@@ -150,6 +153,8 @@ export interface MakeEnvelope {
   idempotencyKey: string;
   /** the cause this envelope descends from; a new trace is started when omitted */
   trace?: string;
+  /** the run that sends it */
+  run?: string;
   outcome?: Outcome;
   result?: Record<string, unknown>;
   evidence?: Evidence[];
@@ -171,6 +176,7 @@ export function makeEnvelope(input: MakeEnvelope): Envelope {
   };
   if (input.result !== undefined) metadata[K.result] = input.result;
   if (input.trust !== undefined) metadata[K.trust] = input.trust;
+  if (input.run !== undefined) metadata[K.run] = input.run;
 
   const artifacts: Artifact[] = (input.evidence ?? []).map((e, i) => ({
     artifactId: `${id}/evidence/${i}`,

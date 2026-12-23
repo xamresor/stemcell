@@ -50,6 +50,49 @@ export function promotionReady(shadow: ShadowEvidence | undefined, window: numbe
   return { ready: false, judged, matched, reason: `window not clean: ${judged - matched} mismatch(es)` };
 }
 
+/** Where a step stands on its way to code, as layer 2 measured it. Codability = the share of the model's answers that its code gives. */
+export interface CodeStanding {
+  state?: "trying" | "on" | "off";
+  version: number;
+  was?: number;
+  now?: number;
+  tried?: string;
+  runs: number;
+  usd: number;
+  examples: number;
+  from?: number;
+  back?: boolean;
+}
+
+export interface RewriteSettings {
+  /** how far the codability has to move */
+  rewriteAt: number;
+  /** no sooner than after so many runs, or after so much money, whichever comes first */
+  rewriteRuns: number;
+  rewriteUsd: number;
+  /** or this many times as many answers to write from as the last time; undefined = that is no reason */
+  moreExamples?: number;
+}
+
+const percent = (share: number): string => `${Math.round(share * 100)}%`;
+
+/**
+ * Is it time to write the code of a step, or to write it anew? The reason in words, or undefined.
+ *
+ * The rule is the owner's (2026-12-23): not after so many runs, but when the codability has moved by a lot, and with
+ * enough runs or money since the last time. A step that nobody has written code for yet has moved from nothing.
+ */
+export function timeToWrite(c: CodeStanding, s: RewriteSettings, agreeAt = 1): string | undefined {
+  if (c.state === "off") return undefined; // the owner has said no
+  if (c.runs < s.rewriteRuns && c.usd < s.rewriteUsd) return undefined;
+  if (c.now !== undefined && c.now >= agreeAt - 1e-9) return undefined; // nothing is left to win
+  const since = `${c.runs} run(s) and $${c.usd.toFixed(2)} since`;
+  if (c.tried === undefined) return `its model has answered ${c.runs} time(s) for $${c.usd.toFixed(2)}, and nobody has written code from that yet`;
+  if (c.was !== undefined && c.now !== undefined && Math.abs(c.now - c.was) >= s.rewriteAt - 1e-9) return `its code gives ${percent(c.now)} of the model's answers, and it was ${percent(c.was)}; ${since} the last try`;
+  if (s.moreExamples !== undefined && c.examples >= Math.max(1, s.moreExamples * (c.from ?? 0))) return `${c.examples} answers are kept to write from, and at the last try it was ${c.from ?? 0}; ${since} then`;
+  return undefined;
+}
+
 export interface PaybackInput {
   /** measured average AI cost of the step per run */
   aiCostPerRunUsd: number;

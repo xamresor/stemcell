@@ -4,9 +4,10 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { isAbsolute, join, resolve } from "node:path";
 import { pipeline } from "node:stream";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { BudgetPort, ClockPort, DeliveryPort, JournalPort } from "@stem-cell/medium";
 import { interpolate } from "./executors.js";
-import { MAX_BODY_BYTES, actionAllowed, contentTypeFor, fromAnotherSite, readBody, safeJoin, sendJson, sendText } from "./http.js";
+import { MAX_BODY_BYTES, actionAllowed, contentTypeFor, fromAnotherSite, patienceOf, readBody, safeJoin, sendJson, sendText } from "./http.js";
 import type { ServeDecl, ServeRoute } from "./manifest.js";
 import { VIEW_STEP } from "./projections.js";
 import type { Cell, Receipt } from "./runtime.js";
@@ -350,10 +351,19 @@ export function mountCell(cell: Cell, o: ServeOptions): Mount {
         const key = sentKey || `serve:${route.path}:${o.clock.now()}:${randomUUID()}`;
         // The manifest guarantees an invoke route names a consumed type, so there is nothing to guess.
         const routeType = route.type;
-        const receipt = await cell.invoke(
+        const run = cell.invoke(
           { ...payload, source: "serve", path: url.pathname },
           { idempotencyKey: key, ...(routeType !== undefined ? { type: routeType } : {}) },
         );
+        const patienceMs = patienceOf(req);
+        if (patienceMs !== undefined) res.setHeader("preference-applied", "respond-async");
+        const receipt = await (patienceMs === undefined ? run : Promise.race([run, sleep(patienceMs, undefined, { ref: false })]));
+        if (!receipt) {
+          // The message is in the queue and this process works on it. If that dies, the message comes back like any other.
+          run.catch((e: unknown) => log(`  ✗ ${route.path} ${key}: ${e instanceof Error ? e.message : String(e)}`));
+          sendJson(res, 202, { runId: key, status: "running", emitted: [] });
+          return;
+        }
         // ok and "a person must look" are both accepted work; only a refusal and a failure are the caller's news.
         // Work that waits in the queue is accepted too: told "refused", the caller sends it again and it runs twice.
         const status = receipt.deferred ? "deferred" : receipt.status;

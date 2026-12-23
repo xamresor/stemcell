@@ -1,4 +1,4 @@
-// The two executors the engine needs, built from a medium and a cell root.
+// The executors the engine needs, built from a medium and a cell root.
 //
 // The `ai` one is a thin wrapper: interpolate the prompt, authorize a cap, call whatever model the
 // medium provides, capture what it actually cost. It does NOT choose a model — that is the medium's
@@ -10,19 +10,21 @@
 import { low } from "./trust.js";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { ModelFailure, type BudgetHold, type BudgetPort, type ClockPort, type DeliveryPort, type ModelCall, type ModelPort, type ModelResult } from "@stem-cell/medium";
-import { RunStopped } from "./diagnostics.js";
-import type { StepDef } from "./manifest.js";
+import { ModelFailure, ToolFailure, type BudgetHold, type BudgetPort, type ClockPort, type DeliveryPort, type ModelCall, type ModelPort, type ModelResult, type ToolAnswer, type ToolsPort } from "@stem-cell/medium";
+import { NoAnswer, RunStopped } from "./diagnostics.js";
+import { actsOnce, type StepDef } from "./manifest.js";
 import type { StepContext, StepFn, StepResult } from "./steps.js";
 import { withCorrections, type Corrections } from "./corrections.js";
-import type { ModelWait } from "./model-wait.js";
 import { redactState } from "./recon.js";
 import { spendFields, usd, type Spend } from "./spend.js";
-import { writeAnswerFiles } from "./files.js";
+import { answerFolder, writeAnswerFiles } from "./files.js";
+import type { Wait } from "./wait.js";
 import { makeWorkerExecutor } from "./worker.js";
 
+const sourceOf = (ctx: StepContext): Record<string, unknown> => ({ input: ctx.input, state: ctx.state, config: ctx.config, paths: ctx.paths });
+
 /** What `input.a.b` leads to. Undefined: there is no such thing. */
-function valueAt(path: string, source: Record<string, unknown>): unknown {
+export function valueAt(path: string, source: Record<string, unknown>): unknown {
   let value: unknown = source;
   for (const p of path.split(".")) {
     if (value === null || typeof value !== "object" || !(p in value)) return undefined;
@@ -30,6 +32,11 @@ function valueAt(path: string, source: Record<string, unknown>): unknown {
   }
   return value;
 }
+
+const PLACE = /\{\{\s*([a-zA-Z0-9_.]+)(\?)?\s*\}\}/g;
+
+/** The names of the values that a template asks for: `input.text`, `config.floor`. */
+export const placesIn = (template: string): string[] => [...new Set([...template.matchAll(PLACE)].map((m) => m[1]!))];
 
 /**
  * Fill `{{input.x}}`, `{{state.step}}`, `{{config.x}}`, `{{paths.x}}`. `{{input.x?}}` may be missing, and then nothing
@@ -39,9 +46,9 @@ function valueAt(path: string, source: Record<string, unknown>): unknown {
  * undefined in the middle of a sentence gets answered by the model as if it meant something.
  */
 function fill(template: string, ctx: StepContext): { text: string; missing: string[] } {
-  const source: Record<string, unknown> = { input: ctx.input, state: ctx.state, config: ctx.config, paths: ctx.paths };
+  const source = sourceOf(ctx);
   const missing = new Set<string>();
-  const text = template.replace(/\{\{\s*([a-zA-Z0-9_.]+)(\?)?\s*\}\}/g, (whole, path: string, mayBeMissing: string | undefined) => {
+  const text = template.replace(PLACE, (whole, path: string, mayBeMissing: string | undefined) => {
     const value = valueAt(path, source);
     if (value !== undefined) return typeof value === "string" ? value : JSON.stringify(value);
     if (mayBeMissing) return "";
@@ -53,11 +60,38 @@ function fill(template: string, ctx: StepContext): { text: string; missing: stri
 
 export const interpolate = (template: string, ctx: StepContext): string => fill(template, ctx).text;
 
-/** A look at a page may not ask a model: everybody who opens it would be paid for, and its answer would replace the last one. */
-export class PageAsksModel extends RunStopped {
-  constructor(step: string) {
-    super(`"${step}" asks a model, and a look at a page may not: it would be paid for every time. Let the page show the last result, with kind = "artifact" for its route`);
-    this.name = "PageAsksModel";
+/**
+ * The same for a table of values. A text that is nothing but one placeholder becomes what it leads to, so a number stays
+ * a number and a list a list; `{{input.x?}}` that leads nowhere leaves its key out.
+ */
+export function fillAll(template: unknown, ctx: StepContext, missing: Set<string>): unknown {
+  if (Array.isArray(template)) return template.map((v) => fillAll(v, ctx, missing)).filter((v) => v !== undefined);
+  if (template && typeof template === "object" && !(template instanceof Date)) {
+    return Object.fromEntries(Object.entries(template).map(([k, v]) => [k, fillAll(v, ctx, missing)]).filter(([, v]) => v !== undefined));
+  }
+  if (typeof template !== "string") return template;
+  const whole = /^\{\{\s*([a-zA-Z0-9_.]+)(\?)?\s*\}\}$/.exec(template);
+  if (!whole) {
+    const { text, missing: names } = fill(template, ctx);
+    names.forEach((n) => missing.add(n));
+    return text;
+  }
+  const value = valueAt(whole[1]!, sourceOf(ctx));
+  if (value === undefined && !whole[2]) missing.add(whole[1]!);
+  return value;
+}
+
+export const blank = (step: string, missing: string[], what: string): string =>
+  `"${step}" ${what} names ${missing.join(", ")}, and this run has no such value. A name that may be missing is written with a question mark: {{${missing[0]}?}}`;
+
+/**
+ * A look at a page may not reach out. Everybody who opens it would be paid for, or would press the same button outside
+ * again, and the answer would replace the last one.
+ */
+export class NotForAPage extends RunStopped {
+  constructor(step: string, does: string) {
+    super(`"${step}" ${does}, and a look at a page may not: that would happen again for everybody who opens it. Let the page show the last result, with kind = "artifact" for its route`);
+    this.name = "NotForAPage";
   }
 }
 
@@ -75,7 +109,7 @@ export interface AiExecutorOptions {
   /** the deployment's file for this cell's outside services, when it exists (out/config/mcp/<cell>.json) */
   mcpConfig?: string;
   /** whether the provider answers at all; absent = a refusal is an ordinary failure */
-  wait?: ModelWait;
+  wait?: Wait;
   /** the owner's standing words to this worker's model, read anew for every call */
   corrections?: () => Corrections;
 }
@@ -172,9 +206,11 @@ export function makeAiExecutor(o: AiExecutorOptions): StepFn {
       : undefined;
     // A question with a blank in it gets an answer, and one that looks like any other (issue 1 on GitHub, 2026-12-22).
     const { text: prompt, missing } = fill(step.prompt, shaped ? { ...ctx, state: shaped.state } : ctx);
-    if (missing.length) return { needsHuman: `"${step.name}" was not asked: its question names ${missing.join(", ")}, and this run has no such value. A name that may be missing is written with a question mark: {{${missing[0]}?}}` };
+    if (missing.length) return { needsHuman: blank(step.name, missing, "was not asked: its question") };
     const closed = o.wait?.closed();
     if (closed) throw closed;
+    const allowedRoots = [ctx.paths.cellOut, ...(o.territoryRoot ? [o.territoryRoot] : [])];
+    const folder = step.files_to ? answerFolder(interpolate(step.files_to, ctx), allowedRoots) : undefined;
 
     // Owned by the message and not by the try, so that whoever takes the message over finds what its predecessor left.
     const key = ctx.messageKey ?? ctx.runId;
@@ -192,20 +228,20 @@ export function makeAiExecutor(o: AiExecutorOptions): StepFn {
       } catch (e) {
         const refusal = e instanceof ModelFailure ? e : undefined;
         settled = settleHold(o.budget, hold, refusal ? { ...(refusal.costUsd !== undefined ? { costUsd: refusal.costUsd } : {}), ...(refusal.onPlan ? { onPlan: true } : {}) } : {});
-        throw (refusal && o.wait?.refused(refusal, key)) ?? e;
+        const later = refusal && o.wait?.refused(refusal, key);
+        if (later) throw later;
+        // four more tries would end the same way and cost the same
+        if (refusal?.askPerson) return { needsHuman: refusal.message, ...settled.spend };
+        throw e;
       }
       settled = settleHold(o.budget, hold, res);
       o.wait?.answered();
-      // The model has no hands; files it wants to leave travel in the answer and are written HERE, after
-      // the path check. An unfilled template is refused: "{{input.id}}" is not a folder name.
-      let files: string[] | undefined;
-      if (step.files_to) {
-        const dir = interpolate(step.files_to, ctx);
-        if (dir.includes("{{")) throw new Error(`step "${step.name}": files_to has a value this run does not carry: ${dir}`);
-        files = writeAnswerFiles(res.text, { dir, allowedRoots: [ctx.paths.cellOut, ...(o.territoryRoot ? [o.territoryRoot] : [])] });
-      }
+      // The model has no hands; files it wants to leave travel in the answer and are written HERE.
+      const files = folder ? writeAnswerFiles(res.text, { dir: folder, allowedRoots }) : undefined;
       return {
         output: { text: res.text, ...(files ? { files } : {}) },
+        ...(res.model ? { model: res.model } : {}),
+        ...(o.model.provider ? { provider: o.model.provider } : {}),
         ...(res.readOutside ? { trust: low(`model-read-outside:${o.cellName}/${step.name}`) } : {}),
         // Not claimed as evidence here: saying which files count is the checking step's job, and a file
         // listed by both would be counted twice. The paths are in the output for that step to read.
@@ -225,6 +261,70 @@ export function makeAiExecutor(o: AiExecutorOptions): StepFn {
   };
 }
 
+/** A service that did not say when to come back, and an owner who has to allow something first. */
+const LOOK_AGAIN_MS = 15 * 60_000;
+
+export interface ToolExecutorOptions {
+  tools: ToolsPort;
+  cellName: string;
+  /** the door to a service, or to one tool of it for this worker: closed for a while after it was found closed */
+  door: (name: string) => Wait;
+}
+
+/**
+ * One call to an outside service. What can go wrong has five ends:
+ *
+ *   forbidden the owner has not allowed this worker the tool. The work waits, and the note holds the command that allows it.
+ *   closed    nothing has left this machine: the service is down, or does not let us in. The work waits.
+ *   refused   the service has read the call and done nothing. The same call again would get the same answer: a person.
+ *   unknown   it was sent, and nobody knows. A step that acts outside goes to a person, a step that looks is tried again.
+ *   isError   the tool itself says that it went wrong, in words made for people. The same two ways as unknown.
+ */
+export function makeToolExecutor(o: ToolExecutorOptions): StepFn {
+  const call = async (ctx: StepContext, c: { server: string; tool: string; args: Record<string, unknown>; named: boolean }): Promise<ToolAnswer> => {
+    const later = (door: Wait, e: ToolFailure): Error => door.refused({ message: e.message, retryAfterMs: e.retryAfterMs ?? LOOK_AGAIN_MS }, ctx.messageKey ?? ctx.runId) ?? e;
+    const service = o.door(c.server);
+    const permission = o.door(`${c.server}/${c.tool} for ${o.cellName}`);
+    const closed = service.closed();
+    if (closed) throw closed;
+    let failure: ToolFailure | undefined;
+    const said = await o.tools.call({ cell: o.cellName, ...c }).catch((e: unknown) => {
+      if (!(e instanceof ToolFailure)) throw e;
+      failure = e;
+    });
+    if (failure?.kind === "forbidden") throw later(permission, failure);
+    permission.answered();
+    if (failure?.kind === "closed") throw later(service, failure);
+    service.answered();
+    if (failure) throw failure.kind === "unknown" ? new NoAnswer(`"${c.server}"`, failure.message, failure) : failure;
+    return said!;
+  };
+  return async (step, ctx) => {
+    const missing = new Set<string>();
+    const [server, tool, args] = [step.server, step.tool, step.args ?? {}].map((t) => fillAll(t, ctx, missing));
+    if (missing.size) return { needsHuman: blank(step.name, [...missing], "was not done: it") };
+    if (typeof args !== "object" || args === null || Array.isArray(args)) return { needsHuman: `"${step.name}" was not done: ${String(step.args)} leads to no table of values` };
+    const [to, what] = [String(server), String(tool)];
+    let said: ToolAnswer;
+    try {
+      said = await call(ctx, { server: to, tool: what, args: args as Record<string, unknown>, named: to === step.server && what === step.tool });
+    } catch (e) {
+      if (e instanceof ToolFailure) return { needsHuman: `"${step.name}" was not done: ${e.message}` };
+      throw e;
+    }
+    if (said.isError) {
+      const words = `"${to}" says that ${what} did not work: ${said.text.slice(0, 500) || "without a reason"}`;
+      if (!actsOnce(step, ctx.type)) throw new Error(words);
+      return { needsHuman: `${words}. "${step.name}" acts outside, so look whether a part of it happened. It will not start again by itself` };
+    }
+    return {
+      output: { text: said.text, ...(said.data !== undefined ? { data: said.data } : {}) },
+      trust: low(`tool:${to}/${what}`),
+      ...(actsOnce(step, ctx.type) ? { did: { what: `${to}/${what}`, to, content: args } } : {}),
+    };
+  };
+}
+
 /**
  * The medium's own housekeeping, scheduled by a cell that contains no code at all.
  *
@@ -235,8 +335,9 @@ export function makeAiExecutor(o: AiExecutorOptions): StepFn {
  * There is no evidence file to check: a deletion leaves nothing behind. The journal line and the run
  * record are the trace, and the counts are the output the next cell receives.
  */
-export function makeMaintainExecutor(o: { delivery: DeliveryPort; clock: ClockPort }): StepFn {
+export function makeMaintainExecutor(o: { delivery: DeliveryPort; clock: ClockPort; aboutCode?: StepFn }): StepFn {
   return async (step: StepDef, ctx: StepContext): Promise<StepResult> => {
+    if (step.action?.startsWith("code.") && o.aboutCode) return o.aboutCode(step, ctx);
     if (step.action !== "delivery.prune") throw new Error(`step "${step.name}": unknown maintenance action ${JSON.stringify(step.action)}`);
     const declared = step.retention_days ?? 0;
     const configured = ctx.config.retentionDays;
@@ -293,11 +394,12 @@ export const echoModel: ModelPort = {
  * Found by the mutation suite: enabling a cartridge to test the health gate made the gate refuse the
  * cartridge for a reason that had nothing to do with the cartridge.
  */
-export const refusingModel: ModelPort = {
+export const refusing = (why: string): ModelPort => ({
   name: "none",
   call: async () => {
     // It costs nothing and it is nobody's failed attempt: a timer without the variable used to bury, in five tries,
     // the work that the console next to it could have done.
-    throw new ModelFailure("no model is set for this process — STEM_CELL_MODEL_CMD=claude, codex or ollama switches spending on", { costUsd: 0, retryAfterMs: 15 * 60_000 });
+    throw new ModelFailure(why, { costUsd: 0, retryAfterMs: 15 * 60_000 });
   },
-};
+});
+export const refusingModel = refusing("no model is chosen on this machine — `stem-cell models find` lists what it has, and `stem-cell models use <name>` switches spending on");

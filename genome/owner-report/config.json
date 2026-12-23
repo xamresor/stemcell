@@ -1,0 +1,6 @@
+{
+  "_comment": "Off until there is somebody to write to: `stem-cell place add owner telegram` (or mail), then `stem-cell on owner-report`. every: \"week\" (the first morning of a new week) or \"day\". The hour is in config/schedule.json (task.ops.report_due). to: a name of the address book.",
+  "enabled": false,
+  "to": "owner",
+  "every": "week"
+}

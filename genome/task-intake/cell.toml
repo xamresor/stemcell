@@ -18,7 +18,7 @@ name = "task-intake"
 domain = "planning"
 workflow = "task-intake"
 cell_contract_version = 1
-cell_version = "0.5.1"
+cell_version = "0.6.0"
 # THREE inlets since 2026-09-09: a chat message, a human's reply to an escalation, and an e-mail — free text
 # all three. The mail inlet carries `reply_to` instead of `chat_id`, and route answers the way the text came.
 consumes = ["task.comms.telegram_message", "task.human.reply", "task.comms.mail_message"]
@@ -70,6 +70,12 @@ Known intents:
 Reply with ONLY one compact JSON object, no prose, no fences:
 {"intent":"spec_draft"|"crm_record"|"crm_query"|"other","key":"PROJ-1234"|null,"summary":"one-line task summary in the requester's language","reply":"short reply to the requester in their language: confirm what will happen, or ask exactly what is missing (e.g. the issue key)"}
 """
+
+# The two fields that decide where the work goes. The rest is wording, and code that has learned these two may word it
+# plainly (cell/src/learned.ts).
+[steps.compare]
+format = "json"
+equal = ["intent", "key"]
 
 [[steps]]
 name = "route"

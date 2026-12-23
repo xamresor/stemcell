@@ -1,0 +1,46 @@
+# owner-report — once a week (or every day) the owner gets one short letter: what needs a hand, what was done, what it
+# took. Zero LLM.
+#
+# WHY (2026-12-23). A reader of a job board had stood at the same error every hour for twenty-seven days. The journal had
+# it, the page had it, and nobody looks at a page that has been fine for months. So the letter comes to the owner, and it
+# also comes when all is well: that a letter comes is how one knows that the machine is alive.
+#
+# The facts are counted by the engine (view "report", cell/src/view-report.ts). This worker chooses and words them, and
+# hears of the questions that wait for a person, because nobody else tells it how many there are.
+#
+#   · First what needs the owner, then what was done, then the money. An empty part is left out.
+#   · It begins where the last report ended, so nothing is told twice and nothing falls in between.
+#   · It goes to a place of the address book (config `to`), by way of the courier. `stem-cell report` shows it any time.
+
+name = "owner-report"
+domain = "ops"
+workflow = "report-to-owner"
+cell_contract_version = 1
+cell_version = "0.1.0"
+consumes = ["task.ops.report_due", "task.human.decision_requested", "task.human.decided", "task.human.decision_overdue"]
+produces = ["task.comms.send_requested"]
+
+concurrency = 1
+queue_limit = 200
+max_runs_per_hour = 600
+needs = ["delivery", "journal", "budget", "clock"]
+effects = []
+
+# Keeps the questions, and says whether it is time.
+[[steps]]
+name = "remember"
+executor = "code"
+module = "steps/remember.ts"
+
+[[steps]]
+name = "look"
+executor = "observe"
+when = "state.remember.due > 0"
+view = "report"
+args = { since = "{{state.remember.since}}" }
+
+[[steps]]
+name = "write"
+executor = "code"
+when = "state.remember.due > 0"
+module = "steps/write.ts"

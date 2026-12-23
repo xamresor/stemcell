@@ -1,0 +1,8 @@
+{
+  "_comment": "me: who this machine is for its partners, {name, mail, url}: what `stem-cell partner card` hands out. partners: name → {key, firm, mail, url, takes}. key: the public key of their machine. url: the door of their machine; without one the parcels go by mail. takes: the kinds that go to the workers here (\"order\", \"invoice\" …); every other kind is shown to the owner. confirmHours: a parcel that went by mail and was not signed for in that time is shown to the owner. Edited by `stem-cell partner`.",
+  "enabled": false,
+  "_why_disabled": "there is no partner yet; `stem-cell partner add` adds one and switches this on",
+  "me": {},
+  "partners": {},
+  "confirmHours": 24
+}

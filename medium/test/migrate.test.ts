@@ -43,6 +43,29 @@ const TOY: Migration[] = [
 
 const columns = (db: SqlDatabase): string[] => (db.prepare(`PRAGMA table_info(t)`).all() as { name: string }[]).map((c) => c.name);
 
+// Two processes of one new release start at the same moment, and both have read that the store is old (2026-12-23).
+test("whoever comes second to a rung finds it done, and neither repeats it nor writes an older number over it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sc3-migrate-"));
+  const [first, second] = [openDatabase(join(dir, "s.sqlite")), openDatabase(join(dir, "s.sqlite"))];
+  let met = false;
+  const late: SqlDatabase = {
+    prepare: (sql) => second.prepare(sql),
+    close: () => second.close(),
+    exec: (sql) => {
+      if (sql.startsWith("BEGIN") && !met) {
+        met = true;
+        migrate(first, TOY);
+      }
+      second.exec(sql);
+    },
+  };
+  assert.deepEqual(migrate(late, TOY), { from: 0, to: 3, applied: [] });
+  assert.deepEqual([columns(first), schemaVersion(first)], [["id", "a", "b"], 3]);
+  first.close();
+  second.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
 test("a new store walks the whole ladder up", () => {
   const { db, cleanup } = freshDb();
   const res = migrate(db, TOY);
@@ -156,6 +179,19 @@ test("the real stores land on their ladder's top, and reopening is not an upgrad
   rmSync(dir, { recursive: true, force: true });
 });
 
+test("an older release is still offered what waits for its time", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sc3-migrate-waiting-"));
+  const path = join(dir, "bus.sqlite");
+  const bus = new Spool(path);
+  bus.enqueue("worker", { idemKey: "k", type: "task.demo", body: "{}" }, 60_000);
+  bus.close();
+  const db = openDatabase(path);
+  migrate(db, BUS_LADDER, { target: 1 });
+  assert.equal((db.prepare(`SELECT status FROM messages WHERE next_retry_at > 0`).get() as { status: string }).status, "pending");
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
 // A store deployed before this file existed sits at user_version 0 with its tables already built.
 // Adopting version 1 must be a stamp, not a rebuild.
 test("a store that predates versioning is adopted, not rebuilt", () => {
@@ -176,7 +212,7 @@ test("a store that predates versioning is adopted, not rebuilt", () => {
   bus.close();
 
   const check = openDatabase(path);
-  assert.equal(schemaVersion(check), 1, "and the store is stamped now");
+  assert.equal(schemaVersion(check), BUS_LADDER.length, "and the store is stamped now");
   check.close();
   rmSync(dir, { recursive: true, force: true });
 });

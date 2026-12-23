@@ -1,0 +1,48 @@
+# step-switch — lets the learned code of a step answer instead of the model, and it is the only one who may. Zero LLM.
+#
+# The nurse says that the code of a step has given the model's answer ten times in a row (`task.ops.step_codifiable`).
+# That is evidence, and no permission. So this worker shows a person the code and the numbers, with three buttons under
+# them: let it answer, let it go on learning, never. The question goes the way every question goes (genome/human-inbox).
+#
+# THE PRICE OF A MISTAKE (2026-12-23). An owner who has said what one wrong answer of a step costs (config `mistake`) is
+# not asked when the sum is plain: the mistakes that are to be expected cost less than asking the model does. The dearer
+# a mistake, the more runs have to be clean before that is so.
+#
+# What has begun to answer is checked with the model once in twenty runs, and loses its place when it differs. That is
+# the engine's work (cell/src/learned.ts), and it needs nobody.
+
+name = "step-switch"
+domain = "engineering"
+workflow = "let-code-answer"
+cell_contract_version = 1
+cell_version = "0.1.0"
+consumes = ["task.ops.step_codifiable", "task.human.decided", "task.step.switch_due"]
+produces = ["task.human.decision_requested", "task.step.switch_due", "task.step.switched"]
+
+concurrency = 1
+queue_limit = 200
+max_runs_per_hour = 600
+needs = ["delivery", "journal", "clock"]
+
+# it says which code runs on this machine
+effects = ["territory.write"]
+
+[[steps]]
+name = "look"
+executor = "observe"
+when = "input.cell > 0"
+view = "learned"
+args = { cell = "{{input.cell}}", step = "{{input.step}}" }
+
+# A person has pressed a button, or the sum was plain. Everybody's decisions come by here, and only ours name a step.
+[[steps]]
+name = "switch"
+executor = "maintain"
+when = "input.subject.learned > 0"
+action = "code.switch"
+args = { cell = "{{input.subject.learned.cell}}", step = "{{input.subject.learned.step}}", version = "{{input.subject.learned.version}}", state = "{{input.chose}}" }
+
+[[steps]]
+name = "tell"
+executor = "code"
+module = "steps/tell.ts"

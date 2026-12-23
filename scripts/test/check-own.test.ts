@@ -24,6 +24,8 @@ test("a type mistake is reported under its own worker, also when the genome fold
   const elsewhere = join(base, "repository");
   worker(elsewhere, "clean", "export default async () => ({ output: {} });\n");
   worker(elsewhere, "wrong", 'export const n: number = "x";\nexport default async () => ({ output: {} });\n');
+  worker(elsewhere, "trusting", "export default async () => ({ output: {} });\n");
+  writeFileSync(join(elsewhere, "trusting", "steps", "mail.py"), "box = imaplib.IMAP4_SSL(host)\n");
   mkdirSync(join(base, "machine"));
   symlinkSync(elsewhere, join(base, "machine", "genome"));
 
@@ -31,6 +33,6 @@ test("a type mistake is reported under its own worker, also when the genome fold
   t.mock.method(console, "log", (line: string) => void said.push(line));
   assert.equal(checkOwn(ROOT, join(base, "machine"), []), 1);
   const text = said.join("\n");
-  assert.match(text, /✅ clean\n❌ wrong\n {4}✗ types:\n.*wrong\/steps\/do\.ts.*TS2322/);
+  assert.match(text, /✅ clean\n❌ trusting\n {4}✗ steps\/mail\.py:1: this connection checks no certificate.*\n❌ wrong\n {4}✗ types:\n.*wrong\/steps\/do\.ts.*TS2322/);
   assert.equal(text.match(/TS2322/g)!.length, 1);
 });

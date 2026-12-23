@@ -10,6 +10,19 @@ Site: [stemcell.sereda.lv](https://stemcell.sereda.lv). It pairs with
 
 License: [AGPL-3.0](LICENSE). Author: Romans Sereda, Riga.
 
+## One command
+
+```bash
+curl -fsSL https://github.com/xamresor/stemcell/releases/latest/download/install.sh | sh
+```
+
+For Linux, without root. It brings its own Node when there is none, puts everything into `~/stem-cell`, starts with
+the machine, and asks three questions: which model the workers may ask, where they may write to you, and who shall
+begin. Until you switch a worker on, nothing runs that you did not ask for. The same command later brings the next
+version. On a bare Ubuntu 24.04 the first install took 26 seconds.
+
+What you can tell it then, in the order in which you need it, and how to remove it: **[docs/GUIDE.md](docs/GUIDE.md)**.
+
 ## How it is built
 
 Each worker (a **cell**) is one folder:
@@ -43,11 +56,13 @@ Everything else is written once and shared by all workers, in three layers:
 - **The machine grants permissions.** Anything outside the worker's folder (send mail, write elsewhere, give
   text to a model) is declared up front. If it does not match what the machine allows, the worker does not
   start.
-- **The operating system keeps each worker in its lane** when you switch the jail on
-  (`"sandbox": {"mode": "bwrap"}` in `config/organism.json`). A worker then runs in bubblewrap: the system
-  read-only, its own folders writable, other workers' folders and the machine's config read-only, and no network
-  for the workers you list as offline. Off by default: `health` says so, and whether it works on your machine.
-  Details in `scripts/systemd/README.md`.
+- **The operating system keeps each worker in its lane.** An install switches the jail on where bubblewrap works. A
+  worker then sees the system read-only and an empty home, writes into its own folders only, cannot read the
+  passwords, and has no network if you list it as offline. The model is asked by the process outside. `health` says
+  when the jail is off. In a clone it is off (`"sandbox": {"mode": "bwrap"}` in `config/organism.json`). Details in
+  `scripts/systemd/README.md`.
+- **Letters leave through one worker,** and one made from a stranger's text is shown to you first. What has left has a
+  receipt: the words, to whom, who allowed it, how it came to that (`stem-cell receipts`).
 - **The model has no hands.** A model step gets no tools, none of the services connected to the owner's
   account, and none of the owner's settings. A step that must read code asks for read tools and names the
   folders; files it wants to leave travel in its answer and the engine writes them after checking the path.
@@ -62,32 +77,34 @@ Everything else is written once and shared by all workers, in three layers:
   counted as a failure.
 - **You can tell it what to do differently.** `stem-cell correct lead-triage "never take work in another city"`:
   the model reads that line before every answer. It lives on your machine, and an update does not take it away.
-- **Steps can earn the right to become plain code.** A model step that keeps giving the same answer can be
-  replaced by code, with no model and no cost. If it drifts, it goes back to the model. Code that is not sure
-  hands that one case to the model, and `stem-cell rehearse` tries new code on the answers the model gave before.
+- **Steps earn the right to become plain code.** A model writes the code from its own past answers, the code passes an
+  exam on answers it has not seen, runs beside the model for a while, and then you are asked. From then on it answers for
+  nothing. Where it is not sure the model answers that one case, and code that drifts goes back.
 
-## Run it
+## Look at it without installing
 
 **Coding agents:** read [`skills/stem-cell/SKILL.md`](skills/stem-cell/SKILL.md) first. It installs, chains two
 workers and writes a new one in a few commands, without the long docs.
 
 ```bash
 npm install
-npm run try                           # one minute: two workers pass a message through the queue
+npm run try                              # one minute: two workers pass a message through the queue
+npx tsx examples/github-issue/run.ts     # an issue on GitHub, and its answer after a person's yes
+npx tsx examples/two-firms/run.ts        # a bakery's machine orders from a mill's machine, and is billed
+
+npx tsx scripts/stem-cell.ts help        # every command; after an install it is just `stem-cell`
+npx tsx scripts/stem-cell.ts mcp         # read-only MCP server on stdio: workers, runs, what waits for you
+npx tsx scripts/github-relay.ts --help   # GitHub webhooks into one worker: signature, redeliveries
+```
+
+Nothing in these three examples needs a model, a key or an account. To take the code apart:
+
+```bash
 npm run check                         # types, lint, tests, layer boundaries, catalogue freshness
 npm run mutations                     # does the installer notice a broken package?
 harness/cleanroom/cleanroom.sh run    # does it install on a wiped machine? (needs docker)
-
-npx tsx scripts/stem-cell.ts health   # is every worker ready to work here
-npx tsx scripts/stem-cell.ts due      # which scheduled reasons to work have come
-npx tsx scripts/stem-cell.ts pump     # work through the message queue
-npx tsx scripts/stem-cell.ts console  # open the workers' pages (one entry point)
-npx tsx scripts/stem-cell.ts cost     # which steps have earned the right to become code
-npx tsx scripts/stem-cell.ts rehearse lead-triage/judge   # new code against the model's earlier answers, free
-npx tsx scripts/stem-cell.ts correct lead-triage "..."    # what its model shall do differently
-npx tsx scripts/stem-cell.ts mcp      # read-only MCP server on stdio: workers, runs, what waits for you
-npx tsx scripts/github-relay.ts --help   # GitHub webhooks into one worker: signature, redeliveries
 npm run playgrounds                   # one organism, several different businesses
+npm run stress                        # many copies, and a process killed at every write
 npx tsx scripts/graph.ts              # map: who passes what to whom
 ```
 
@@ -120,13 +137,15 @@ npx tsx scripts/stem-cell.ts health    # theirs and yours
 A name that Stem Cell already ships is refused and shown in red, so an update cannot quietly swap one worker for
 another. How to write one: [`skills/stem-cell/SKILL.md`](skills/stem-cell/SKILL.md), section 3.
 
-## Install on a server
+## A package of your own
+
+The one command brings our release. To make one from your own copy of the code, with your own key:
 
 ```bash
 openssl genpkey -algorithm ed25519 -out release.pem
 openssl pkey -in release.pem -pubout -out release.pem.pub
 
-STEM_CELL_SIGNING_KEY=release.pem npx tsx scripts/pack.ts
+STEM_CELL_SIGNING_KEY=release.pem npx tsx scripts/pack.ts     # dist/: the package, its manifest, install.sh
 npx tsx scripts/land.ts --package dist/stem-cell-<version>.tar.gz \
                         --manifest dist/landing-<version>.json \
                         --target ~/stem-cell --key release.pem.pub
@@ -136,19 +155,25 @@ The new version is unpacked next to the running one. The signature and every fil
 connected, and every worker is asked "ready?". Only then does the switch happen. A red check switches
 nothing, and the previous version keeps running. `scripts/systemd/` has the units to keep it running.
 
-Measured: the first install took 4 seconds of machine time and 2 h 35 min of human time. On a familiar
-machine the human part was 34 minutes.
-
 ## What is in the box
 
-35 workers in `genome/`, 803 tests. Some of them: lead collectors for two Latvian marketplaces
-(`getapro-collect`, `sslv-it-collect`), `lead-triage`, `lead-letter`, `tg-desk` (the owner's Telegram desk),
-`mail-gateway`, a small CRM (`crm-gather`, `crm-view`), `day-collect` and `day-brief`, `weekly-digest`,
-`doc-search`, `code-graph`, `cell-smith` (drafts new workers), `nurse` (watches the others) and `runs-page`.
-The full list is generated into `registry/cells.toml`.
+42 workers in `genome/`, 1160 tests. `stem-cell workers` says of each what it is for. Some of them:
 
-Models: Claude or Codex through their command-line tools, or a model on your own machine through
-[Ollama](https://ollama.com), free and with nothing sent anywhere. The model is a replaceable part of the medium.
+- **mail and messages:** `mail-gateway`, `telegram-gateway`, `courier` (the address book, and what happens before a letter
+  leaves), `human-inbox` (the questions that wait for you), `partner-gateway` (orders from the machines of other firms);
+- **leads:** collectors for two Latvian marketplaces, `lead-triage`, `lead-letter`, `tg-desk`;
+- **the office:** a small card file (`crm-gather`, `crm-view`), `day-brief`, `weekly-digest`, `doc-search`, `code-graph`;
+- **that look after the others:** `nurse`, `owner-report`, `step-smith` (has code written for a step), `step-switch`
+  (asks you whether it may answer), `apprentice` (learns your habits with letters), `cell-smith` (drafts new
+  workers), `runs-page`.
+
+**Models:** Claude or Codex through their command-line tools, a model on your own machine through
+[Ollama](https://ollama.com), or any service with an OpenAI-shaped API, also one in your own house.
+`stem-cell measure` puts a step's past questions to all of them and says which cheap one gives the same answers.
+
+**Services:** GitHub, a mailbox, Google, Notion, Jira, Slack, Home Assistant, n8n, Zapier and a folder are known by
+name, and any other server that speaks [MCP](https://modelcontextprotocol.io) can be added. They are connected once
+for all workers, and each tool is allowed by hand.
 
 ## With Aegis: a payment that waits for a person
 
@@ -158,14 +183,17 @@ out by itself; one that a stranger's letter touched waits for a person. See `exa
 
 ## Docs
 
-Start with `docs/PLAIN.md`. It and `docs/STATUS.md` are in English; the other long docs are in Russian for now:
+Start with `docs/GUIDE.md` to use it, or with `docs/PLAIN.md` to understand it. `CLAUDE.md`, `CHANGELOG.md` and
+`docs/HISTORY.md` are in Russian for now:
 
 | | |
 |---|---|
-| `docs/PLAIN.md` | the whole design in plain words, with a glossary (Russian original: `docs/PLAIN.ru.md`) |
+| `docs/GUIDE.md` | every command, in the order in which a person needs it |
+| `docs/PLAIN.md` | the whole design in plain words, with a glossary (in Russian: `docs/PLAIN.ru.md`) |
 | `docs/LAYERS.md` | the same design in engineering terms, with the reason for each decision |
 | `CLAUDE.md` | the ten rules every change must keep (also read by coding agents) |
 | `docs/STATUS.md` | what works, what does not, and what comes next |
+| `docs/PARTNERS.md` | what the machines of two firms say to each other, exactly |
 | `docs/PRIOR_ART.md` | who reached these ideas before us |
 | `CHANGELOG.md` | what changed in each version and which defect it caught |
 | `harness/README.md` | five ways not to take this code on trust |

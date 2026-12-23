@@ -1,16 +1,19 @@
 // Questions about what already happened: `cost`, `time`, `trust`, `inbox`, `codes`. All of them read; only
 // `trust` writes, and it is a person's act.
 import { existsSync, readFileSync } from "node:fs";
+import { userInfo } from "node:os";
 import { join } from "node:path";
 import type { Medium } from "@stem-cell/medium";
 import { casesOf } from "../../cell/src/cases.js";
 import { loadPolicy } from "../../cell/src/config.js";
 import { readCodes } from "../../cell/src/diagnostics.js";
+import { loadManifest } from "../../cell/src/manifest.js";
 import { humanInbox } from "../../cell/src/projections.js";
 import { renderTimings, runTimings, stepTimings } from "../../cell/src/timings.js";
 import { renderVerdicts, stepVerdicts } from "../../cell/src/verdicts.js";
 import type { Args } from "./args.js";
-import { INSTANCE, ROOT, quarantine } from "./context.js";
+import { INSTANCE, ROOT, cellNames, modelList, quarantine, rootOf } from "./context.js";
+import { ended, startWorkers } from "./own-process.js";
 
 export interface Decision {
   id: string;
@@ -19,6 +22,10 @@ export interface Decision {
   dueAt: string;
   state: string;
   options: string[];
+  /** what the person has to read before the answer means anything: the whole letter, for one */
+  detail?: string;
+  /** the option that needs words with it */
+  wordsFor?: string;
   askedBy?: string;
 }
 
@@ -51,10 +58,18 @@ export function cost(m: Medium, args: Args): number {
     `\n${ready.length} step(s) have EARNED crystallization${ready.length ? `: ${ready.map((v) => `${v.cell}/${v.step}`).join(", ")}` : ""}` +
       `\n${verdicts.filter((v) => v.call === "unknown").length} unknown — not a no, a "we have not looked enough"`,
   );
-  const tryable = verdicts.map((v) => ({ v, n: casesOf(join(INSTANCE, "out", "cells", v.cell), v.step).length })).filter((x) => x.n > 0);
-  if (tryable.length) {
+  const kept = verdicts
+    .filter((v) => cellNames.includes(v.cell))
+    .map((v) => ({ at: `${v.cell}/${v.step}`, n: casesOf(join(INSTANCE, "out", "cells", v.cell), v.step).length, step: loadManifest(join(rootOf(v.cell), "cell.toml")).steps.find((s) => s.name === v.step) }))
+    .filter((k) => k.n > 0 && k.step);
+  const drafts = kept.filter((k) => k.step!.module || k.step!.worker);
+  if (drafts.length) {
     console.log(`\n🎭 a code draft can be tried on what the model has answered, for nothing:`);
-    for (const { v, n } of tryable) console.log(`   stem-cell rehearse ${v.cell}/${v.step} · ${n} case(s) kept`);
+    for (const { at, n } of drafts) console.log(`   stem-cell rehearse ${at} · ${n} case(s) kept`);
+  }
+  if (kept.length && (modelList().list?.names().length ?? 0) > 1) {
+    console.log(`\n⚖️  a cheaper model can be tried on the same questions (this one costs money, one dollar at most):`);
+    for (const { at, n } of kept) console.log(`   stem-cell measure ${at} · ${n} question(s) kept`);
   }
   if (held.length) {
     console.log(`\n🚧 de-optimized (running on the model until a person looks):`);
@@ -91,7 +106,25 @@ export function trust(_m: Medium, args: Args): number {
   return 0;
 }
 
-export function inbox(m: Medium): number {
+const INBOX = "human-inbox";
+/** So much of what is asked about stands in the list. A letter fits; a page of a report does not. */
+const LINES = 30;
+
+/** The button of the page, as a command. It goes through the queue like the button does, so both know the answer. */
+async function answer(name: string, chose: string | undefined, words: string): Promise<number> {
+  const d = openDecisions().find((x) => x.id === name || x.id.endsWith(`:${name}`));
+  if (!d) throw new Error(`no question "${name}" is waiting. The list: stem-cell inbox`);
+  if (!chose || !d.options.includes(chose)) throw new Error(`what is the answer? stem-cell inbox ${name} ${d.options.join(" | ")}`);
+  if (chose === d.wordsFor && !words) throw new Error(`"${chose}" needs your words: stem-cell inbox ${name} ${chose} "…"`);
+  const code = await ended(startWorkers([INBOX], ["run", INBOX, "--json", JSON.stringify({ decide: { id: d.id, chose, who: userInfo().username, text: words } })]));
+  if (code || openDecisions().some((x) => x.id === d.id)) return 1;
+  console.log(`✅ ${d.title} ${chose}`);
+  return 0;
+}
+
+export async function inbox(m: Medium, args: Args): Promise<number> {
+  const [name, chose, ...words] = args.names;
+  if (name !== undefined) return answer(name, chose, words.join(" "));
   // TWO different things wait for a person, and this command used to show only the first:
   //   · a STUCK run — a cell could not finish, nobody is named, it closes itself when a later run works;
   //   · a DECISION — somebody must choose from named options, by a date, and it is one person's job.
@@ -108,8 +141,11 @@ export function inbox(m: Medium): number {
   for (const d of decisions) {
     const left = Date.parse(d.dueAt) - Date.now();
     const when = left > 0 ? `${Math.round(left / 3_600_000)}h left` : `${Math.round(-left / 3_600_000)}h OVERDUE`;
-    console.log(`✋ decision · ${d.id}\n   ${d.title}\n   ${d.owner} · ${when} · choose: ${d.options.join(" | ")}${d.askedBy ? ` · asked by ${d.askedBy}` : ""}`);
+    const detail = (d.detail ?? "").trim().split("\n");
+    const shown = [...detail.slice(0, LINES), ...(detail.length > LINES ? [`… and ${detail.length - LINES} lines more, on the page`] : [])].filter((l, i) => l || i);
+    console.log(`✋ decision · ${d.id}\n   ${d.title}\n${shown.map((l) => `   │ ${l}\n`).join("")}   ${d.owner} · ${when} · choose: ${d.options.join(" | ")}${d.askedBy ? ` · asked by ${d.askedBy}` : ""}`);
   }
+  if (decisions.length) console.log(`\nan answer: stem-cell inbox ${decisions[0]!.id} ${decisions[0]!.options[0]}`);
   for (const i of items) console.log(`🖐 stuck · ${i.cell} · ${i.step} · ${i.ts}\n   ${i.note ?? "(no reason recorded)"}`);
   return 0;
 }

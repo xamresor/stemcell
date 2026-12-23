@@ -10,6 +10,7 @@ import { join, resolve } from "node:path";
 import { Ledger, SqliteJournal, collect } from "@stem-cell/medium";
 import { loadDayLimit } from "../../cell/src/config.js";
 import { humanInbox } from "../../cell/src/projections.js";
+import { canJail } from "../../cell/src/sandbox.js";
 import { instanceFlag, readArgs } from "../cli/args.js";
 import { roomLeft } from "../cli/health.js";
 
@@ -81,12 +82,19 @@ test("health says how much room the stores have, and too little of it is red", (
   assert.match(full.line, /10 MB/);
 });
 
-test("health says that the jail is off, until this machine switches it on", () => {
+test("health says that the jail is off, and is red when this machine wants one that does not stand", () => {
   const { dir, done } = fresh();
   assert.match(cli(dir, ["health", "crm-view"]).out, /jail is off/);
   mkdirSync(join(dir, "out", "config"), { recursive: true });
   writeFileSync(join(dir, "out", "config", "organism.json"), JSON.stringify({ sandbox: { mode: "bwrap" } }));
-  assert.doesNotMatch(cli(dir, ["health", "crm-view"]).out, /jail is off/);
+  for (const works of [true, false]) {
+    // in a container of its own the system may forbid what bubblewrap needs, although the program is there
+    writeFileSync(join(dir, "bwrap"), `#!/bin/sh\nexit ${works ? 0 : 1}\n`, { mode: 0o755 });
+    const r = cli(dir, ["health", "crm-view"], { PATH: `${dir}:${process.env.PATH}` });
+    assert.doesNotMatch(r.out, /jail is off/);
+    assert.equal(/❌ .*the jail does not stand/.test(r.out), !works);
+    assert.equal(r.code, works ? 0 : 1);
+  }
   done();
 });
 
@@ -243,6 +251,20 @@ test("pump does not say that nothing waits while a message waits for the model",
   assert.match(again, /1 message\(s\) wait/);
   assert.doesNotMatch(again, /nothing was waiting|message\(s\) handled/);
   assert.match(cli(dir, ["pump", "crm-view"]).out, /nothing was waiting/);
+
+  // with the jail every worker has a process of its own, and nobody was left to say it (2026-12-23)
+  for (const mode of ["off", ...(canJail() ? ["bwrap"] : [])]) {
+    const set = (enabled: boolean): void => {
+      writeFileSync(join(dir, "out", "config", "organism.json"), JSON.stringify({ effects_allow: ["corpus.egress"], sandbox: { mode } }));
+      writeFileSync(join(dir, "out", "config", "cells", "triage-lite.json"), JSON.stringify({ enabled }));
+    };
+    set(true);
+    assert.match(cli(dir, ["pump"], nobodyHome).out, /^1 message\(s\) wait in the queue/m, mode);
+    set(false);
+    const off = cli(dir, ["pump"]).out;
+    assert.match(off, /triage-lite: off here, and what has come for them waits/, mode);
+    assert.doesNotMatch(off, /nothing was waiting|wait in the queue/, mode);
+  }
   done();
 });
 
@@ -267,5 +289,22 @@ test("a copy that stays silent is one thing to look at, and it closes when the c
   beat(Date.now());
   assert.equal(cli(dir, ["supervise"]).code, 0);
   assert.equal(waiting(), 0);
+  done();
+});
+
+test("view makes a link for one person, lists who may look, and takes it back", () => {
+  const { dir, done } = fresh();
+  const env = { STEM_CELL_VIEW_URL: "https://look.example/" };
+  assert.match(cli(dir, ["view"]).out, /nobody but you may look here/);
+  const r = cli(dir, ["view", "add", "marina", "--pages", "dashboard,runs-page", "--days", "7"], env);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /marina may look at dashboard, runs-page until \d{4}-\d\d-\d\d/);
+  assert.match(r.out, /https:\/\/look\.example\/view\/[\w-]{32}\n/);
+  assert.match(cli(dir, ["view"]).out, /marina: dashboard, runs-page · until .* · has not looked yet/);
+  assert.match(cli(dir, ["view", "add", "x", "--pages", "weekly-digest"]).out, /has no page/);
+  assert.match(cli(dir, ["view", "add", "x", "--pages", "nobody"]).out, /no worker "nobody"/);
+  assert.match(cli(dir, ["view", "add", "x", "--pages", "office"]).out, /office is switched off here/);
+  assert.equal(cli(dir, ["view", "remove", "marina"]).code, 0);
+  assert.equal(cli(dir, ["view", "remove", "marina"]).code, 1);
   done();
 });

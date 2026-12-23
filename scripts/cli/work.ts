@@ -1,12 +1,13 @@
-// Putting work on the wire and doing it: `tick`, `due`, `run`, `pump`.
+// Putting work on the wire: `tick` and `due`; and one worker entered by hand: `run`.
 import { join } from "node:path";
 import { loadJson, type Medium } from "@stem-cell/medium";
 import { PERIODS, makeTick, type Period } from "../../cell/src/pulse.js";
 import { fanOut } from "../../cell/src/routing.js";
 import { dueNow, validateSchedule } from "../../cell/src/schedule.js";
-import { priceText, type Spend } from "../../cell/src/spend.js";
 import type { Args } from "./args.js";
 import { INSTANCE, ROOT, cellNames, open, requireRegistry } from "./context.js";
+import { goIntoJail, forgetForeign, wantsJail } from "./own-process.js";
+import { price } from "./pump.js";
 
 function periodOf(text: string): Period {
   const period = PERIODS.find((p) => p === text);
@@ -33,6 +34,8 @@ export function tick(m: Medium, args: Args): number {
 }
 
 export function due(m: Medium): number {
+  // Where nobody works any more, a tick a minute would only fill the queue. After a short pause the next minute comes.
+  if (m.delivery.paused?.()) return 0;
   // The scheduler, and deliberately not a daemon: cron or a systemd timer calls this once a minute
   // and the schedule — which lives with the INSTANCE, because a cadence is a fact about a machine —
   // says which occasions have come round. Every emission is keyed by its time bucket, so a daily
@@ -64,47 +67,16 @@ export function due(m: Medium): number {
   return silent === due.length ? 3 : 0;
 }
 
-/** " · $0.021", " · on plan", or nothing at all when no model was asked. */
-const price = (s: Spend): string => (priceText(s) ? ` · ${priceText(s)}` : "");
-
 export async function run(m: Medium, args: Args): Promise<number> {
   const name = args.names[0];
   if (!name || !cellNames.includes(name)) throw new Error(`stem-cell run <${cellNames.join("|")}>`);
   const payload = JSON.parse(args.text("json") ?? "{}") as Record<string, unknown>;
+  if (wantsJail()) return goIntoJail([name]);
+  forgetForeign([name]);
   const cell = await open(name, m);
   const receipt = await cell.invoke(payload, { idempotencyKey: args.text("key") ?? `cli:${name}:${Date.now()}` });
   console.log(`${receipt.status === "ok" ? "✅" : receipt.status === "refused" ? "·" : "🖐"} ${name} — ${receipt.deferred ? "waits in the queue, do not send it again" : receipt.status}${receipt.error ? `: ${receipt.error}` : ""}`);
   for (const s of receipt.steps) console.log(`    ${s.name} (${s.executor}) ${s.status} ${s.ms}ms${s.resumed ? " · done by an earlier try" : ""}${s.status === "skipped" ? ` · ${s.note}` : ""}${price(s)}`);
   if (receipt.recordPath) console.log(`    record: ${receipt.recordPath}`);
   return receipt.status === "failed" ? 1 : 0;
-}
-
-export async function pump(m: Medium, args: Args): Promise<number> {
-  // A misspelled name used to fall through to "every worker", which spends money on a typo.
-  const asked = args.names[0];
-  if (asked !== undefined && !cellNames.includes(asked)) throw new Error(`no such worker: ${asked}`);
-  const names = asked ? [asked] : cellNames;
-  const max = args.number("max") ?? 10;
-  let handled = 0;
-  let waits = 0;
-  for (const name of names) {
-    // `pump` with no name walks every worker. One that this machine has not granted its effects
-    // must not stop the others: on a fresh clone that turned the plain `pump` into exit 1
-    // (found by a clean-room agent, 2026-12-19). Named, it still fails loudly.
-    let cell;
-    try {
-      cell = await open(name, m);
-    } catch (e) {
-      if (names.length === 1) throw e;
-      console.log(`  · ${name}: not opened here — ${(e instanceof Error ? e.message : String(e)).split(" — ")[0]!.replace(`${name}: `, "")}`);
-      continue;
-    }
-    const receipts = await cell.pump(max);
-    for (const r of receipts) console.log(`  ${name}: ${r.status}${price(r)}${r.error ? ` — ${r.error}` : ""}`);
-    handled += receipts.filter((r) => !r.deferred).length;
-    waits += m.delivery.depth(name);
-  }
-  if (handled || !waits) console.log(handled ? `\n${handled} message(s) handled` : "\nnothing was waiting");
-  if (waits) console.log(`${handled ? "" : "\n"}${waits} message(s) wait in the queue; stem-cell inbox says when they wait for money or for the model`);
-  return 0;
 }

@@ -1,0 +1,14 @@
+# The mill's. An order that agrees with the price list gets its invoice. Anything else stops here and a person looks.
+name = "order-invoice"
+domain = "mill"
+workflow = "sales"
+consumes = ["task.partner.came"]
+produces = ["task.comms.send_requested"]
+needs = ["delivery", "journal", "clock"]
+
+[[steps]]
+name = "invoice"
+executor = "code"
+module = "steps/invoice.mjs"
+# whatever else comes from a partner is for another worker
+when = "input.order > 0"

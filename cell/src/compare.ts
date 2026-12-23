@@ -38,22 +38,40 @@ export interface CompareResult {
   differing: string[];
 }
 
+/** How `differing` is worded, for whoever reads it. */
+export interface CompareWords {
+  /** what the two sides are called */
+  names: readonly [string, string];
+  /** say both values too. Not for the journal: it holds no content of anybody's letters */
+  values?: boolean;
+}
+
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Strip a markdown fence the model wrapped its answer in. */
 const unfence = (t: string): string => t.replace(/^\s*```[a-zA-Z]*\s*\n?/, "").replace(/\n?```\s*$/, "");
 
+/** The value in an answer, also when the model said something before and after it. */
+function jsonIn(t: string): unknown {
+  const from = t.search(/[[{]/);
+  const whole = from < 0 ? "" : t.slice(from, t.lastIndexOf(t[from] === "[" ? "]" : "}") + 1);
+  for (const part of [t, whole]) {
+    try {
+      return JSON.parse(part) as unknown;
+    } catch {
+      // the next one
+    }
+  }
+  return undefined;
+}
+
 function fromText(text: string, format: CompareSpec["format"]): Rec[] {
   const t = unfence(text).trim();
   if (!t) return [];
   if (format === "json") {
-    try {
-      const v: unknown = JSON.parse(t);
-      return Array.isArray(v) ? v.filter(isRec) : isRec(v) ? [v] : [];
-    } catch {
-      return [];
-    }
+    const v = jsonIn(t);
+    return Array.isArray(v) ? v.filter(isRec) : isRec(v) ? [v] : [];
   }
   const out: Rec[] = [];
   for (const line of t.split("\n")) {
@@ -91,8 +109,9 @@ function norm(v: unknown): string {
 }
 
 const MAX_DIFF = 10;
+const short = (v: unknown): string => (JSON.stringify(v) ?? "nothing").slice(0, 60);
 
-export function compareOutputs(spec: CompareSpec, aiOutput: unknown, codeOutput: unknown): CompareResult {
+export function compareOutputs(spec: CompareSpec, aiOutput: unknown, codeOutput: unknown, { names, values }: CompareWords = { names: ["ai", "code"] }): CompareResult {
   const ai = recordsOf(aiOutput, spec.format);
   const code = recordsOf(codeOutput, spec.format);
   const differing: string[] = [];
@@ -100,7 +119,8 @@ export function compareOutputs(spec: CompareSpec, aiOutput: unknown, codeOutput:
   const pair = (label: string, a: Rec, c: Rec) => {
     for (const f of spec.equal) {
       compared++;
-      if (norm(at(a, f)) !== norm(at(c, f))) differing.push(`${label}.${f}`);
+      const [x, y] = [at(a, f), at(c, f)];
+      if (norm(x) !== norm(y)) differing.push(`${label}${f}${values ? ` ${short(y)} (${names[0]} ${short(x)})` : ""}`);
     }
   };
   if (spec.key) {
@@ -111,13 +131,13 @@ export function compareOutputs(spec: CompareSpec, aiOutput: unknown, codeOutput:
       const id = norm(a[k]);
       seen.add(id);
       const c = byKey.get(id);
-      if (!c) differing.push(`${String(a[k])} (missing in code)`);
-      else pair(String(a[k]), a, c);
+      if (!c) differing.push(`${String(a[k])} (missing in ${names[1]})`);
+      else pair(`${String(a[k])}.`, a, c);
     }
-    for (const c of code) if (!seen.has(norm(c[k]))) differing.push(`${String(c[k])} (missing in ai)`);
+    for (const c of code) if (!seen.has(norm(c[k]))) differing.push(`${String(c[k])} (missing in ${names[0]})`);
   } else {
-    if (ai.length !== code.length) differing.push(`count: ai ${ai.length}, code ${code.length}`);
-    for (let i = 0; i < Math.min(ai.length, code.length); i++) pair(`#${i + 1}`, ai[i]!, code[i]!);
+    if (ai.length !== code.length) differing.push(`count: ${names[0]} ${ai.length}, ${names[1]} ${code.length}`);
+    for (let i = 0; i < Math.min(ai.length, code.length); i++) pair(`#${i + 1}.`, ai[i]!, code[i]!);
   }
   if (compared === 0 && differing.length === 0) return { matched: undefined, compared: 0, differing: [] };
   return { matched: differing.length === 0, compared, differing: differing.slice(0, MAX_DIFF) };

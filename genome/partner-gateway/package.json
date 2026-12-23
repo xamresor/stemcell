@@ -1,0 +1,15 @@
+{
+  "name": "@stem-cell/partner-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Exchanges orders and invoices with the machines of other firms: signs what goes there, checks what comes, and keeps both signatures. By mail or over HTTP, with nobody in between.",
+  "scripts": {
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@stem-cell/cell": "*",
+    "@stem-cell/medium": "*"
+  }
+}

@@ -46,6 +46,22 @@ test("a step takes types from the shared part and nothing else; its tests may us
   assert.deepEqual(broken(t, tested, known), ["6 genome/a/steps/value.ts", "6 genome/a/steps/late.mjs"], "an exception nobody needs is named too");
 });
 
+test("a connection to whoever answers is named, in the spellings that look right as well", (t) => {
+  const mail = `import imaplib, smtplib, ssl
+a = imaplib.IMAP4_SSL(host, int(cfg.get("port", 993)), timeout=60)
+b = imaplib.IMAP4_SSL(
+    host, int(cfg.get("port", 993)),
+    ssl_context=ssl.create_default_context(),
+)
+with smtplib.SMTP(host) as s:
+    s.starttls()
+    s.starttls(context=tls)
+c = ssl._create_unverified_context()
+`;
+  const files = { ...tested, "genome/a/steps/mail.py": mail, "genome/a/steps/web.ts": 'export const o = { rejectUnauthorized: false };\n', "genome/a/test/fake.py": "imaplib.IMAP4_SSL(host)\n" };
+  assert.deepEqual(broken(t, files), ["7 genome/a/steps/mail.py:10", "7 genome/a/steps/mail.py:2", "7 genome/a/steps/mail.py:8", "7 genome/a/steps/web.ts:1"]);
+});
+
 test("code outside steps/ and a worker with no tests are named", (t) => {
   assert.deepEqual(broken(t, { ...tested, "genome/a/run.mts": "", "genome/b/cell.toml": "", "genome/b/test/seed.ts": "" }), ["1 genome/a/run.mts", "5 genome/b"]);
 });

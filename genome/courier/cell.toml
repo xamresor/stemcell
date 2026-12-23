@@ -1,0 +1,57 @@
+# courier — the one that takes letters out: any worker hands it a text and the name of a place, and the courier knows
+# where that is. A chat in Telegram, a mailbox, or any outside service that this machine is connected to. Zero LLM.
+#
+# WHY IT EXISTS (2026-12-23). Every worker that had something to say knew Telegram and the mail by heart, and the next
+# service would have been written into each of them again. Now a worker says `task.comms.send_requested {to, text}`, `to`
+# is a name out of the owner's address book (config `places`, `stem-cell place`), and one worker keeps the rules below. For
+# a partner's machine (`stem-cell partner`) it is `{to, kind: "order", order: {…}, answers?}`: a table instead of words, and
+# the rules are the same.
+#
+#   · A letter that nobody vouches for is shown to a person first, whole, with "send", "correct" and "no" under it. The
+#     yes is good for exactly these words to exactly this address: the letter's name is a hash of both.
+#   · A place may have the price of a mistake. Then a writer whose letters were good is asked about less and less, and one
+#     letter in twenty is shown all the same.
+#   · A letter that needs no question still lies for some minutes (`holdMinutes`) with a "stop" under it.
+#   · What goes to the owner's own place is neither asked nor held. It is how the owner is asked in the first place.
+#
+# It never writes and never changes a word. Who may be written to is the address book's word, not the sender's: a name
+# that is not in it goes nowhere.
+#
+# It sends itself a note for later (`letter_due`): that is the waiting. A machine that was off when the time came asks
+# instead of sending something old.
+
+name = "courier"
+domain = "comms"
+workflow = "letters"
+cell_contract_version = 1
+cell_version = "0.1.0"
+consumes = ["task.comms.send_requested", "task.human.decided", "task.comms.letter_due", "task.comms.answered"]
+produces = ["task.comms.telegram_reply_requested", "task.comms.mail_send_requested", "task.partner.send_requested", "task.human.decision_requested", "task.comms.letter_due"]
+
+concurrency = 1
+queue_limit = 200
+max_runs_per_hour = 600
+needs = ["delivery", "journal", "clock", "tools"]
+
+# The gateways send for it. A place behind another service is called from here.
+effects = ["external.send"]
+
+[[steps]]
+name = "letter"
+executor = "code"
+module = "steps/letter.ts"
+
+# Only for a place behind an outside service; which one is the address book's word.
+[[steps]]
+name = "send"
+executor = "tool"
+when = "state.letter.go > 0"
+server = "{{state.letter.go.server}}"
+tool = "{{state.letter.go.tool}}"
+args = "{{state.letter.go.args}}"
+once = true
+
+[[steps]]
+name = "conclude"
+executor = "code"
+module = "steps/conclude.ts"

@@ -14,7 +14,7 @@ import { accessSync, constants, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
-import type { DeliveryPort } from "@stem-cell/medium";
+import type { Connections, DeliveryPort } from "@stem-cell/medium";
 import { asksModel, type CellManifest, type EffectClass } from "./manifest.js";
 import { readCorrections } from "./corrections.js";
 import { interpolate } from "./executors.js";
@@ -41,6 +41,8 @@ export interface HealthInput {
   enabled: boolean;
   grants: EffectClass[];
   delivery?: DeliveryPort;
+  /** the services this machine is connected to. Only the list is read: nobody is called */
+  tools?: Pick<Connections, "whyNot">;
   /** the declared escape hatch, already loaded — health does no importing of its own */
   moduleProbe?: () => Promise<Probe> | Probe;
 }
@@ -94,6 +96,15 @@ export async function checkCell(i: HealthInput): Promise<HealthReport> {
         probes.push({ label: `step ${step.name}: worker script`, ok: existsSync(p), detail: p });
       }
     }
+  }
+
+  for (const step of m.steps) {
+    if (step.executor !== "tool" || !i.tools) continue;
+    const [server, tool] = [fill(step.server!, i), fill(step.tool!, i)];
+    // chosen by the message, so nobody can say it beforehand
+    if (/\{\{/.test(server + tool)) continue;
+    const why = i.tools.whyNot({ cell: m.name, server, tool, named: server === step.server && tool === step.tool });
+    probes.push({ label: `tool ${server}/${tool}`, ok: why === undefined, ...(why === undefined ? {} : { detail: why }) });
   }
 
   if (m.steps.some(asksModel)) {

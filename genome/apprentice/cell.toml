@@ -1,0 +1,39 @@
+# apprentice — watches what the owner does with things, day after day, proves that it would have done the same, and only
+# then asks for the job. Zero LLM.
+#
+# WHY (2026-12-23). Nobody describes their own habits: "every Monday I throw these away and put those into the folder for
+# the accountant" is done, and not said. But the things lie where their owner put them, and that is a year of examples.
+# So nothing has to be set up here. Another worker says what lay where (genome/mail-habits, for a mailbox), and this one
+#
+#   1. goes through the past from its first day. At every letter it says first what the owner will do, by the earlier ones
+#      only, and then looks. So the number that it shows was not made with the answers in hand.
+#   2. asks for one habit at a time, with that number, with the letters it was wrong about, and with three buttons: do it,
+#      go on watching, never. What it asks for is only what can be taken back: a folder, the archive, the trash.
+#   3. does it, once allowed. What the owner reads first stays until it has been read. One thing in twenty is left lying,
+#      to see what the owner does with it. When two of the last twenty were wrong, or were put back, it stops by itself,
+#      says so, and has to prove itself again.
+#
+# It knows nothing about mail. A thing has a name, the kinds it belongs to, and a place, and that is all; a worker that
+# watches a folder of documents can speak to it in the same words. What it remembers are heads (who, about what, when) and
+# never a text, and it stays on this machine: no model is asked anything.
+
+name = "apprentice"
+domain = "learning"
+workflow = "learn-by-watching"
+cell_contract_version = 1
+cell_version = "0.1.0"
+consumes = ["task.habits.seen", "task.human.decided"]
+produces = ["task.human.decision_requested", "task.habits.do_requested", "task.comms.send_requested"]
+
+concurrency = 1
+queue_limit = 500
+max_runs_per_hour = 600
+needs = ["delivery", "journal", "clock"]
+
+# It moves nothing itself. The worker that does has the right to, and has asked the owner for it.
+effects = []
+
+[[steps]]
+name = "learn"
+executor = "code"
+module = "steps/learn.ts"

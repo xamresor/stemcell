@@ -475,6 +475,23 @@ test("work over the hourly limit waits its turn and is done later — it never b
   f.cleanup();
 });
 
+// Found 2026-12-23: a worker that had been refused $5 went on waiting for $5 after its cap had been lowered to $3.50.
+test("a cap that was lowered counts at once, also for work that waits for money already", async () => {
+  const f = fixture();
+  const thinker = (cap: string): string =>
+    f.write("thinker", `name = "thinker"\ndomain = "demo"\nworkflow = "think"\nconsumes = ["task.demo.asked"]\nproduces = []\nneeds = ["delivery", "journal", "clock", "model", "budget"]\nmax_runs_per_hour = 100\nqueue_limit = 50\n\n[budget]\nmax_usd_per_run = ${cap}\n\n[[steps]]\nname = "look"\nexecutor = "code"\nmodule = "steps/look.mjs"\n\n[[steps]]\nname = "think"\nexecutor = "ai"\nprompt = "hello"\n`, { "steps/look.mjs": GREET_MJS });
+  thinker("5.0");
+  f.medium.budget.setLimit(4);
+  const first = await Cell.open({ cellRoot: f.cellDir("thinker"), medium: f.medium });
+  first.offer(asked(f, "a"));
+  assert.match((await first.pump(1))[0]!.error!, /this call may take \$5|budget refused \$5/);
+  thinker("3.5");
+  f.medium.clock.advance(61_000);
+  const again = await Cell.open({ cellRoot: f.cellDir("thinker"), medium: f.medium });
+  assert.equal((await again.pump(1))[0]!.status, "ok");
+  f.cleanup();
+});
+
 test("a cell with no money puts the message back, and does it when there is money again", async () => {
   const f = fixture();
   f.write(

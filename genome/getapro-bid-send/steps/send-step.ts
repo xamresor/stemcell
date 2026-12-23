@@ -98,14 +98,16 @@ export async function send(ctx: StepContext, http: Http, nowMs: number): Promise
       return {};
     }
   };
-  if (sent.includes(jobId)) return { ...answer({ ok: true, ...(await placeOf()) }), evidence: [seenFile] };
+  /** The bid stands on the site. The same request run again tells the same, and its receipt is the same file. */
+  const placed = (place: { position?: number; total?: number }): StepResult => ({ ...answer({ ok: true, ...place }), evidence: [seenFile], did: { what: "bid", to: base.url, content: { cost: base.cost, ...(base.costTo !== undefined ? { costTo: base.costTo } : {}), message } } });
+  if (sent.includes(jobId)) return placed(await placeOf());
 
   const before = await http.get(viewUrl);
   if (before.status !== 200) return answer({ ok: false, why: `GetaPro answered HTTP ${before.status} for the job` });
   const view = readView(before.text);
   if (view.kind === "placed" && mine?.posting) {
     recordSent();
-    return { ...answer({ ok: true, position: view.position, total: view.total }), evidence: [seenFile] };
+    return placed({ position: view.position, total: view.total });
   }
   if (view.kind === "placed") return answer({ ok: false, why: `a bid is already there (number ${view.position} of ${view.total})`, position: view.position, total: view.total });
   if (view.kind === "logged-out") return answer({ ok: false, why: "the GetaPro session cookie is dead — log in again and replace GETAPRO_COOKIE", sessionDead: true });
@@ -118,7 +120,7 @@ export async function send(ctx: StepContext, http: Http, nowMs: number): Promise
     return answer({ ok: false, why: `GetaPro did not take the bid: HTTP ${posted.status}${posted.location ? ` → ${posted.location}` : ""}` });
   }
   recordSent();
-  return { ...answer({ ok: true, ...(await placeOf()) }), evidence: [seenFile] };
+  return placed(await placeOf());
 }
 
 export default async function sendStep(ctx: StepContext): Promise<StepResult> {

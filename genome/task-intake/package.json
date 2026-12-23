@@ -3,7 +3,7 @@
   "version": "0.5.0",
   "private": true,
   "type": "module",
-  "description": "Free text in, a structured task out: a cheap classifier over mixed Russian/Latvian/English chat, and a deterministic router that never blindly trusts it.",
+  "description": "Turns a message in free words into a task: a cheap classifier for mixed Russian, Latvian and English chat, and a router in code that never trusts it blindly.",
   "scripts": {
     "test": "tsx --test test/*.test.mjs",
     "typecheck": "tsc --noEmit"

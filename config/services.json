@@ -1,0 +1,89 @@
+{
+  "_comment": "Outside services that many have, for `stem-cell connect add <name>`. `{{word}}` is asked and stands in the owner's list as it is; `${NAME}` is asked without being shown and goes into .env. A program is named with its version: what is fetched at the first start is then the one that was looked at. To move one on, try the new version first. `checked` says what was really tried and when. Nothing here allows anything: that is `stem-cell connect allow`.",
+  "services": {
+    "github": {
+      "about": "repositories, issues, pull requests. A fine-grained token with only the repositories and rights it needs is enough",
+      "connection": { "url": "https://api.githubcopilot.com/mcp/", "headers": { "Authorization": "Bearer ${GITHUB_TOKEN}" } },
+      "ask": { "GITHUB_TOKEN": "a token: github.com/settings/personal-access-tokens" },
+      "checked": "2026-12-23: the address answers and asks for a key. The program behind it (github-mcp-server 2.4.2) was started here with a made-up key and showed its 48 tools; no call was let in"
+    },
+    "mailbox": {
+      "about": "any mailbox with IMAP and SMTP: reads, looks for, sends. It sends only to the addresses that you name",
+      "connection": {
+        "command": "uvx",
+        "args": ["mcp-email-server@1.21.1", "stdio"],
+        "env": {
+          "MCP_EMAIL_SERVER_EMAIL_ADDRESS": "{{address}}",
+          "MCP_EMAIL_SERVER_PASSWORD": "${MAILBOX_PASSWORD}",
+          "MCP_EMAIL_SERVER_IMAP_HOST": "{{imap}}",
+          "MCP_EMAIL_SERVER_SMTP_HOST": "{{smtp}}",
+          "MCP_EMAIL_SERVER_ALLOWED_RECIPIENTS": "{{recipients}}"
+        }
+      },
+      "ask": {
+        "address": "the address of the mailbox",
+        "MAILBOX_PASSWORD": "its password (for Gmail an app password: myaccount.google.com/apppasswords)",
+        "imap": "the server it is read from, for example imap.gmail.com",
+        "smtp": "the server it sends through, for example smtp.gmail.com",
+        "recipients": "whom it may write to: addresses with commas between them, * for everybody"
+      },
+      "checked": "2026-12-23: started with a made-up password and showed its 21 tools; no call was made"
+    },
+    "google": {
+      "about": "Gmail and Google Calendar of one account. It needs an OAuth client of your own (console.cloud.google.com, type Desktop app); while that is in Testing, Google ends the login every 7 days",
+      "connection": {
+        "command": "uvx",
+        "args": ["workspace-mcp@2.11.0", "--tools", "gmail", "calendar"],
+        "env": { "GOOGLE_OAUTH_CLIENT_ID": "${GOOGLE_OAUTH_CLIENT_ID}", "GOOGLE_OAUTH_CLIENT_SECRET": "${GOOGLE_OAUTH_CLIENT_SECRET}", "USER_GOOGLE_EMAIL": "{{address}}" }
+      },
+      "ask": { "address": "the Google account", "GOOGLE_OAUTH_CLIENT_ID": "the client's ID", "GOOGLE_OAUTH_CLIENT_SECRET": "the client's secret" },
+      "checked": "2026-12-23: started with made-up keys and showed its 22 tools; the login was not tried"
+    },
+    "notion": {
+      "about": "pages and databases that you have shared with the integration",
+      "connection": { "command": "npx", "args": ["-y", "@notionhq/notion-mcp-server@2.7.0"], "env": { "NOTION_TOKEN": "${NOTION_TOKEN}" } },
+      "ask": { "NOTION_TOKEN": "the integration's token: notion.so/profile/integrations" },
+      "checked": "2026-12-23: started with a made-up key and showed its 24 tools; no call was made"
+    },
+    "jira": {
+      "about": "issues of one Jira Cloud",
+      "connection": {
+        "command": "uvx",
+        "args": ["mcp-atlassian@0.24.10"],
+        "env": { "JIRA_URL": "{{site}}", "JIRA_USERNAME": "{{address}}", "JIRA_API_TOKEN": "${JIRA_API_TOKEN}" }
+      },
+      "ask": { "site": "the address of your Jira, like https://name.atlassian.net", "address": "the e-mail that you log in with", "JIRA_API_TOKEN": "a token: id.atlassian.com/manage-profile/security/api-tokens" },
+      "checked": "2026-12-23: started with a made-up key and showed its 63 tools; no call was made"
+    },
+    "slack": {
+      "about": "channels that its bot is in: reads and writes",
+      "connection": { "command": "npx", "args": ["-y", "slack-mcp-server@1.3.0", "--transport", "stdio"], "env": { "SLACK_MCP_XOXB_TOKEN": "${SLACK_BOT_TOKEN}", "SLACK_MCP_ADD_MESSAGE_TOOL": "{{channels}}" } },
+      "ask": { "SLACK_BOT_TOKEN": "the bot's token, it begins with xoxb-", "channels": "the ids of the channels that it may write to, with commas between them; true for all" },
+      "checked": "2026-12-23: it starts, and ends by itself with a made-up token; nothing more was tried"
+    },
+    "home-assistant": {
+      "about": "the devices of your home, as Home Assistant's own MCP server offers them (switch the integration \"Model Context Protocol Server\" on there first)",
+      "connection": { "url": "{{address}}/api/mcp", "headers": { "Authorization": "Bearer ${HOME_ASSISTANT_TOKEN}" } },
+      "ask": { "address": "its address, like http://192.168.1.10:8123", "HOME_ASSISTANT_TOKEN": "a long-lived access token: your profile there, Security" },
+      "checked": "2026-12-23: from its documentation, not tried"
+    },
+    "n8n": {
+      "about": "workflows of your n8n, each one that you have opened to MCP there: a way to any service that n8n speaks to",
+      "connection": { "url": "{{address}}/mcp-server/http", "headers": { "Authorization": "Bearer ${N8N_MCP_TOKEN}" } },
+      "ask": { "address": "its address, like https://n8n.example.com", "N8N_MCP_TOKEN": "the access token: Settings, MCP access" },
+      "checked": "2026-12-23: from its documentation, not tried"
+    },
+    "zapier": {
+      "about": "what you have allowed in your Zapier account, from some thousands of services: Facebook pages and WhatsApp among them. The letters go through Zapier's servers",
+      "connection": { "url": "https://mcp.zapier.com/api/v1/connect", "headers": { "Authorization": "Bearer ${ZAPIER_MCP_TOKEN}" } },
+      "ask": { "ZAPIER_MCP_TOKEN": "the token: mcp.zapier.com, Connect" },
+      "checked": "2026-12-23: the address answers and asks for a key; nothing more was tried"
+    },
+    "files": {
+      "about": "one folder of this machine, to read and to write",
+      "connection": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@2.5.0", "{{folder}}"], "writes": ["{{folder}}"] },
+      "ask": { "folder": "the folder, with its whole path" },
+      "checked": "2026-12-23: started in the jail and showed its 18 tools"
+    }
+  }
+}

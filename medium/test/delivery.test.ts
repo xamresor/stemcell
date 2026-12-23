@@ -53,6 +53,22 @@ for (const impl of IMPLS) {
     cleanup();
   });
 
+  test(`${impl.name}: a message may be told to wait for its time, and is no backlog until then`, () => {
+    const { bus, clock, cleanup } = fresh();
+    assert.equal(bus.enqueue("worker", wire("later"), 60_000), true);
+    assert.equal(bus.enqueue("worker", wire("later"), 1), false, "the same key is the same message, whenever it is due");
+    assert.deepEqual([bus.depth("worker"), bus.ready(), bus.claimNext("worker")], [0, [], undefined]);
+    assert.deepEqual(bus.waiting("worker"), { count: 1, nextMs: clock.now() + 60_000 });
+    clock.advance(60_000);
+    assert.deepEqual(bus.ready(), ["worker"]);
+    const claimed = bus.claimNext("worker")!;
+    assert.equal(claimed.attempts, 0);
+    assert.deepEqual([bus.depth("worker"), bus.waiting("worker")], [1, { count: 0 }], "in work it counts like any other");
+    assert.equal(bus.fail(claimed.seq, claimed.attempts), "retry");
+    assert.deepEqual([bus.depth("worker"), bus.waiting("worker").count], [1, 0], "and what is tried again is owed, not planned");
+    cleanup();
+  });
+
   test(`${impl.name}: the same idempotency key is refused, however many times it arrives`, () => {
     const { bus, cleanup } = fresh();
     assert.equal(bus.enqueue("worker", wire("k1")), true);
@@ -60,6 +76,22 @@ for (const impl of IMPLS) {
     assert.equal(bus.enqueue("worker", wire("k1")), false);
     assert.equal(bus.depth("worker"), 1);
     assert.equal(bus.isDuplicate("worker", "k1"), true);
+    cleanup();
+  });
+
+  test(`${impl.name}: it can say who has something to do right now, without claiming it`, () => {
+    const { bus, clock, cleanup } = fresh({ leaseMs: 1000 });
+    assert.deepEqual(bus.ready(), []);
+    bus.enqueue("a", wire("k1"));
+    bus.enqueue("a", wire("k2"));
+    bus.enqueue("b", wire("k1"));
+    assert.deepEqual(bus.ready().sort(), ["a", "b"]);
+    const b = bus.claimNext("b")!;
+    assert.deepEqual(bus.ready(), ["a"], "b's only message is in work");
+    clock.advance(1001);
+    assert.deepEqual(bus.ready().sort(), ["a", "b"], "and its holder is gone");
+    bus.defer(bus.claimNext("b")!.seq, b.attempts + 1, 60_000);
+    assert.deepEqual(bus.ready(), ["a"], "what was put off is not to do now");
     cleanup();
   });
 
@@ -286,5 +318,28 @@ test("the spool creates its own directory — a new organism must be able to ope
   const bus = new Spool(path);
   assert.equal(existsSync(path), true);
   bus.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("a pause: nobody is offered anything, whoever is at work finishes, and it is over by itself", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sc3-pause-"));
+  const clock = fixedClock();
+  const [bus, other] = [0, 0].map(() => new Spool(join(dir, "bus.sqlite"), { clock })) as [Spool, Spool];
+  for (const k of ["k1", "k2"]) bus.enqueue("worker", wire(k));
+  const at = bus.claimNext("worker")!;
+  other.pause({ untilMs: clock.now() + 5000, why: "a copy is being made" });
+  assert.deepEqual([bus.paused(), bus.ready(), bus.claimNext("worker"), bus.atWork()], ["a copy is being made", [], undefined, ["worker"]]);
+  assert.equal(bus.complete(at.seq, at.attempts), true);
+  assert.deepEqual([bus.atWork(), bus.enqueue("worker", wire("k3"))], [[], true]);
+  clock.advance(5001);
+  assert.deepEqual([bus.paused(), bus.ready(), bus.claimNext("worker")?.seq], [undefined, ["worker"], 2]);
+  other.pause({ untilMs: Number.MAX_SAFE_INTEGER, why: "it lives elsewhere" });
+  assert.equal(bus.claimNext("worker"), undefined);
+  other.pause();
+  assert.equal(bus.claimNext("worker")?.seq, 3);
+  bus.bury(3);
+  assert.deepEqual([bus.owed().map((m) => m.seq), bus.deadCount("worker")], [[2], 1]);
+  bus.close();
+  other.close();
   rmSync(dir, { recursive: true, force: true });
 });

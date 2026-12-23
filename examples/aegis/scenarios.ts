@@ -26,7 +26,7 @@ export async function runScenarios(work: string, jail: boolean): Promise<Check[]
   const operatorSock = join(work, "gate", "operator.sock");
   const policy = loadSandboxPolicy(HERE);
   for (const c of CELLS) for (const d of [join("out", "cells", c), join("runs", c)]) mkdirSync(join(instance, d), { recursive: true });
-  mkdirSync(join(instance, "out", "config"), { recursive: true });
+  for (const d of ["config", "learned"]) mkdirSync(join(instance, "out", d), { recursive: true });
   const bus = new Spool(join(instance, "out", "bus.sqlite"));
 
   const checks: Check[] = [];
@@ -49,11 +49,11 @@ export async function runScenarios(work: string, jail: boolean): Promise<Check[]
     const cmd = !jail
       ? [process.execPath, ...args]
       : ["bwrap", ...bwrapArgs({
-          cell, root: ROOT, instance, home: homedir(), nodeDir: dirname(dirname(process.execPath)), needsModel: false,
+          cells: [cell], root: ROOT, instance, home: homedir(), nodeDir: dirname(dirname(process.execPath)),
           offline: policy.offline.includes(cell), extraWritable: [],
           extraReadable: door ? [join(work, door)] : [],
-          // the operator's door, and the sockets of system services (docker among them)
-          hidden: [...["gate", "verdict", "pay"].filter((d) => d !== door).map((d) => join(work, d)), "/run"],
+          // the operator's door, and the one of the other worker
+          hidden: ["gate", "verdict", "pay"].filter((d) => d !== door).map((d) => join(work, d)),
         }), "--", process.execPath, ...args];
     return (await run(cmd[0]!, cmd.slice(1), { cwd: ROOT, env, timeout: 60_000 })).stdout.trim();
   };

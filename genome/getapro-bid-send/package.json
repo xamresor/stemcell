@@ -1,9 +1,9 @@
 {
   "name": "@stem-cell/getapro-bid-send",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
-  "description": "Post one GetaPro bid from the tradesman's session after the owner pressed send, and report how it went.",
+  "description": "Posts one GetaPro bid from the tradesman's session after the owner has pressed send, and reports how it went.",
   "scripts": {
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit"

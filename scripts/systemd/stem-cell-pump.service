@@ -1,4 +1,5 @@
-# The queue. Separate from the console on purpose: a page falling over must not stop work being done.
+# The queue: one small process looks at it, and starts a worker in a process of its own when there is something for it.
+# Separate from the console on purpose: a page falling over must not stop work being done.
 [Unit]
 Description=Stem Cell — work the queue
 After=network.target
@@ -11,12 +12,14 @@ Environment=STEM_CELL_INSTANCE=@TARGET@/state
 Environment=STEM_CELL_BUDGET=@BUDGET@
 # this machine's secrets and switches, when the file is there; it lives with the state, never in a release
 EnvironmentFile=-@TARGET@/state/.env
-# `cd` on every pass: `current` is a link, and a shell keeps the folder it started in. Without it the loop runs
-# the OLD release after a landing, and when that folder is cleaned away it fails forever while systemd says
-# "active". Five failures in a row end the loop, so the unit itself fails and says so. ($$ is systemd's $.)
-ExecStart=/bin/sh -c 'n=0; while [ $$n -lt 5 ]; do if cd "@TARGET@/current" && npx tsx scripts/stem-cell.ts pump --max 50; then n=0; else n=$$((n+1)); fi; sleep 5; done; exit 1'
+# It ends by itself when a landing has moved `current`, and Restart brings up the new release.
+ExecStart=/usr/bin/env node --import tsx scripts/stem-cell.ts pump --stay --max 50
 Restart=always
 RestartSec=5s
+# `mixed`: only this process is told to stop, and it lets its workers finish the message they are at. The limit is a
+# little more than the longest answer of a model.
+KillMode=mixed
+TimeoutStopSec=200
 NoNewPrivileges=true
 
 [Install]

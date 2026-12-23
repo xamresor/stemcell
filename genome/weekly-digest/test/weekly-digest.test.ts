@@ -92,7 +92,8 @@ test("verify: a faithful digest passes; an invented name, a missing figure or a 
 });
 
 const REGISTRY = new StaticRegistry([
-  { name: "weekly-digest", domain: "crm", workflow: "weekly-digest", consumes: ["task.crm.week_due"], produces: ["task.comms.telegram_reply_requested", "task.comms.mail_send_requested"], cell_contract_version: 1 },
+  { name: "weekly-digest", domain: "crm", workflow: "weekly-digest", consumes: ["task.crm.week_due"], produces: ["task.comms.send_requested", "task.comms.telegram_reply_requested", "task.comms.mail_send_requested"], cell_contract_version: 1 },
+  { name: "courier", domain: "comms", workflow: "courier", consumes: ["task.comms.send_requested"], produces: [], cell_contract_version: 1 },
   { name: "telegram-gateway", domain: "comms", workflow: "chat", consumes: ["task.comms.telegram_reply_requested"], produces: [], cell_contract_version: 1 },
   { name: "mail-gateway", domain: "comms", workflow: "mail", consumes: ["task.comms.mail_send_requested"], produces: [], cell_contract_version: 1 },
 ]);
@@ -109,13 +110,13 @@ function writeBook(dir: string, b = book()) {
   writeFileSync(join(dir, "candidacies.json"), JSON.stringify(b.candidacies));
   writeFileSync(join(dir, "activities.json"), JSON.stringify(b.activities));
 }
-async function run(model: ModelPort, empty = false) {
+async function run(model: ModelPort, empty = false, set: object = {}) {
   const root = mkdtempSync(join(tmpdir(), "sc3-digest-"));
   const dataDir = join(root, "book");
   if (empty) mkdirSync(dataDir, { recursive: true }); else writeBook(dataDir);
   mkdirSync(join(root, "out", "config", "cells"), { recursive: true });
   writeFileSync(join(root, "out", "config", "organism.json"), JSON.stringify({ effects_allow: ["corpus.egress"], budget_usd_per_day: 5 }));
-  writeFileSync(join(root, "out", "config", "cells", "weekly-digest.json"), JSON.stringify({ dataDir, stages: STAGES, ownerChatId: 4242, ownerEmail: "owner@example.org" }));
+  writeFileSync(join(root, "out", "config", "cells", "weekly-digest.json"), JSON.stringify({ dataDir, stages: STAGES, ownerChatId: 4242, ownerEmail: "owner@example.org", ...set }));
   const clock = fixedClock(NOW);
   const medium = { delivery: new MemoryDelivery({ clock }), journal: new MemoryJournal(clock), budget: new Ledger(join(root, "out", "budget.sqlite"), { limitUsd: 5, clock }), clock, model };
   const cell = await Cell.open({ cellRoot: CELL_ROOT, orgRoot: ORG_ROOT, instanceRoot: root, medium, registry: REGISTRY });
@@ -132,6 +133,14 @@ test("through layer 2: facts go to the model, the digest is checked, written to 
   const file = join(root, "out", "cells", "weekly-digest", "digests", `${TODAY}.md`);
   assert.ok(existsSync(file), "the digest is on disk — evidence, not a claim");
   assert.deepEqual(receipt.emitted.flatMap((e) => e.delivered).sort(), ["mail-gateway", "telegram-gateway"]);
+  cleanup();
+});
+
+test("with a place of the courier named, the digest goes there and to no gateway", async () => {
+  const model = new ScriptedModel(JSON.stringify({ digest: GOOD.replace(/\n/g, "\\n"), mentions: ["Anna Berg", "Tom Reed", "KPMG", "Ryan Baum"] }));
+  const { receipt, cleanup } = await run(model, false, { place: "owner" });
+  assert.equal(receipt.status, "ok", receipt.error ?? "");
+  assert.deepEqual(receipt.emitted.flatMap((e) => e.delivered), ["courier"]);
   cleanup();
 });
 

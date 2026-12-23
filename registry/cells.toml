@@ -5,13 +5,27 @@
 # manifest agreed to.
 
 [[cell]]
+name = "apprentice"
+domain = "learning"
+workflow = "learn-by-watching"
+consumes = ["task.habits.seen", "task.human.decided"]
+produces = ["task.human.decision_requested", "task.habits.do_requested", "task.comms.send_requested"]
+cell_contract_version = 1
+cell_version = "0.1.0"
+concurrency = 1
+queue_limit = 500
+max_runs_per_hour = 600
+steps = [{ name = "learn", executor = "code" }]
+origin = "catalog"
+
+[[cell]]
 name = "cell-page"
 domain = "ops"
 workflow = "cell-anatomy"
 consumes = []
 produces = []
 cell_contract_version = 1
-cell_version = "0.2.0"
+cell_version = "0.3.0"
 concurrency = 1
 queue_limit = 20
 max_runs_per_hour = 600
@@ -25,7 +39,7 @@ workflow = "cell-forge"
 consumes = ["task.cell.build_requested"]
 produces = ["task.cell.built"]
 cell_contract_version = 1
-cell_version = "0.5.0"
+cell_version = "0.6.0"
 concurrency = 1
 queue_limit = 10
 max_runs_per_hour = 5
@@ -91,6 +105,20 @@ steps = [{ name = "parse", executor = "code" }, { name = "write", executor = "co
 origin = "catalog"
 
 [[cell]]
+name = "courier"
+domain = "comms"
+workflow = "letters"
+consumes = ["task.comms.send_requested", "task.human.decided", "task.comms.letter_due", "task.comms.answered"]
+produces = ["task.comms.telegram_reply_requested", "task.comms.mail_send_requested", "task.partner.send_requested", "task.human.decision_requested", "task.comms.letter_due"]
+cell_contract_version = 1
+cell_version = "0.1.0"
+concurrency = 1
+queue_limit = 200
+max_runs_per_hour = 600
+steps = [{ name = "letter", executor = "code" }, { name = "send", executor = "tool" }, { name = "conclude", executor = "code" }]
+origin = "catalog"
+
+[[cell]]
 name = "crm-gather"
 domain = "observability"
 workflow = "crm-gather"
@@ -125,11 +153,11 @@ workflow = "organism-snapshot"
 consumes = []
 produces = []
 cell_contract_version = 1
-cell_version = "0.2.1"
+cell_version = "0.3.0"
 concurrency = 1
 queue_limit = 20
 max_runs_per_hour = 600
-steps = [{ name = "look", executor = "observe" }, { name = "draw", executor = "code" }]
+steps = [{ name = "look", executor = "observe" }, { name = "week", executor = "observe" }, { name = "draw", executor = "code" }]
 origin = "catalog"
 ui = { tab = "Обзор", group = "core", icon = "🧬", order = 1 }
 
@@ -182,7 +210,7 @@ workflow = "getapro-bid-send"
 consumes = ["task.leads.bid_send_requested"]
 produces = ["task.leads.bid_sent"]
 cell_contract_version = 1
-cell_version = "0.3.0"
+cell_version = "0.4.0"
 concurrency = 1
 queue_limit = 20
 max_runs_per_hour = 30
@@ -207,10 +235,10 @@ origin = "catalog"
 name = "human-inbox"
 domain = "escalation"
 workflow = "human-inbox"
-consumes = ["task.human.decision_requested", "task.ops.wiring_broken"]
-produces = ["task.human.reply", "task.human.decided", "task.human.decision_overdue", "task.cell.build_requested"]
+consumes = ["task.human.decision_requested", "task.ops.wiring_broken", "task.comms.answered", "task.human.decision_waits"]
+produces = ["task.comms.send_requested", "task.human.decision_waits", "task.human.reply", "task.human.decided", "task.human.decision_overdue", "task.cell.build_requested"]
 cell_contract_version = 1
-cell_version = "0.3.0"
+cell_version = "0.4.0"
 concurrency = 1
 queue_limit = 100
 max_runs_per_hour = 600
@@ -282,10 +310,24 @@ workflow = "mail-bridge"
 consumes = ["task.comms.mail_poll_due", "task.comms.mail_send_requested"]
 produces = ["task.comms.mail_message", "task.comms.mail_feed"]
 cell_contract_version = 1
-cell_version = "0.3.0"
+cell_version = "0.4.0"
 concurrency = 1
 queue_limit = 100
 steps = [{ name = "bridge", executor = "code" }]
+origin = "catalog"
+
+[[cell]]
+name = "mail-habits"
+domain = "comms"
+workflow = "watch-mailbox"
+consumes = ["task.comms.mail_look_due", "task.habits.do_requested"]
+produces = ["task.habits.seen", "task.comms.mail_look_due"]
+cell_contract_version = 1
+cell_version = "0.1.0"
+concurrency = 1
+queue_limit = 100
+max_runs_per_hour = 600
+steps = [{ name = "mailbox", executor = "code" }]
 origin = "catalog"
 
 [[cell]]
@@ -293,9 +335,9 @@ name = "nurse"
 domain = "ops"
 workflow = "health-sweep"
 consumes = ["task.ops.sweep_due"]
-produces = ["task.ops.cell_unhealthy", "task.ops.cell_recovered", "task.ops.complexity_exceeded", "task.ops.step_codifiable", "task.ops.diagnostic_alert"]
+produces = ["task.ops.cell_unhealthy", "task.ops.cell_recovered", "task.ops.complexity_exceeded", "task.ops.step_codifiable", "task.ops.codability_moved", "task.ops.diagnostic_alert"]
 cell_contract_version = 1
-cell_version = "0.4.0"
+cell_version = "0.5.0"
 concurrency = 1
 queue_limit = 20
 steps = [{ name = "look", executor = "observe" }, { name = "codes", executor = "observe" }, { name = "judge", executor = "code" }]
@@ -317,13 +359,41 @@ origin = "catalog"
 ui = { tab = "Офис", group = "core", icon = "🏢", order = 3 }
 
 [[cell]]
+name = "owner-report"
+domain = "ops"
+workflow = "report-to-owner"
+consumes = ["task.ops.report_due", "task.human.decision_requested", "task.human.decided", "task.human.decision_overdue"]
+produces = ["task.comms.send_requested"]
+cell_contract_version = 1
+cell_version = "0.1.0"
+concurrency = 1
+queue_limit = 200
+max_runs_per_hour = 600
+steps = [{ name = "remember", executor = "code" }, { name = "look", executor = "observe" }, { name = "write", executor = "code" }]
+origin = "catalog"
+
+[[cell]]
+name = "partner-gateway"
+domain = "comms"
+workflow = "partner-bridge"
+consumes = ["task.partner.send_requested", "task.partner.parcel_came", "task.partner.receipt_due", "task.comms.mail_feed", "task.human.decided"]
+produces = ["task.partner.came", "task.partner.receipt_due", "task.comms.mail_send_requested", "task.human.decision_requested"]
+cell_contract_version = 1
+cell_version = "0.1.0"
+concurrency = 1
+queue_limit = 200
+max_runs_per_hour = 600
+steps = [{ name = "bridge", executor = "code" }]
+origin = "catalog"
+
+[[cell]]
 name = "pipeline-tracker"
 domain = "crm"
 workflow = "pipeline-tracker"
 consumes = ["task.crm.review_due", "task.crm.query_requested"]
-produces = ["task.human.decision_requested", "task.comms.telegram_reply_requested", "task.comms.mail_send_requested"]
+produces = ["task.human.decision_requested", "task.comms.send_requested", "task.comms.telegram_reply_requested", "task.comms.mail_send_requested"]
 cell_contract_version = 1
-cell_version = "0.2.0"
+cell_version = "0.3.0"
 concurrency = 1
 queue_limit = 20
 max_runs_per_hour = 60
@@ -415,13 +485,41 @@ steps = [{ name = "fetch", executor = "code" }, { name = "pick", executor = "cod
 origin = "catalog"
 
 [[cell]]
+name = "step-smith"
+domain = "engineering"
+workflow = "code-from-answers"
+consumes = ["task.ops.codability_moved"]
+produces = ["task.step.code_written"]
+cell_contract_version = 1
+cell_version = "0.1.0"
+concurrency = 1
+queue_limit = 50
+max_runs_per_hour = 6
+steps = [{ name = "lesson", executor = "observe" }, { name = "write", executor = "ai" }, { name = "keep", executor = "maintain" }]
+origin = "catalog"
+
+[[cell]]
+name = "step-switch"
+domain = "engineering"
+workflow = "let-code-answer"
+consumes = ["task.ops.step_codifiable", "task.human.decided", "task.step.switch_due"]
+produces = ["task.human.decision_requested", "task.step.switch_due", "task.step.switched"]
+cell_contract_version = 1
+cell_version = "0.1.0"
+concurrency = 1
+queue_limit = 200
+max_runs_per_hour = 600
+steps = [{ name = "look", executor = "observe" }, { name = "switch", executor = "maintain" }, { name = "tell", executor = "code" }]
+origin = "catalog"
+
+[[cell]]
 name = "task-intake"
 domain = "planning"
 workflow = "task-intake"
 consumes = ["task.comms.telegram_message", "task.human.reply", "task.comms.mail_message"]
 produces = ["task.uat.spec_requested", "task.crm.record_requested", "task.crm.query_requested", "task.comms.telegram_reply_requested", "task.comms.mail_send_requested"]
 cell_contract_version = 1
-cell_version = "0.5.1"
+cell_version = "0.6.0"
 concurrency = 1
 queue_limit = 100
 max_runs_per_hour = 60
@@ -433,9 +531,9 @@ name = "telegram-gateway"
 domain = "comms"
 workflow = "telegram-bridge"
 consumes = ["task.comms.poll_due", "task.comms.telegram_reply_requested"]
-produces = ["task.comms.telegram_message"]
+produces = ["task.comms.telegram_message", "task.comms.answered"]
 cell_contract_version = 1
-cell_version = "0.4.0"
+cell_version = "0.5.0"
 concurrency = 1
 queue_limit = 100
 steps = [{ name = "bridge", executor = "code" }]
@@ -489,9 +587,9 @@ name = "weekly-digest"
 domain = "crm"
 workflow = "weekly-digest"
 consumes = ["task.crm.week_due"]
-produces = ["task.comms.telegram_reply_requested", "task.comms.mail_send_requested"]
+produces = ["task.comms.send_requested", "task.comms.telegram_reply_requested", "task.comms.mail_send_requested"]
 cell_contract_version = 1
-cell_version = "0.2.0"
+cell_version = "0.3.0"
 concurrency = 1
 queue_limit = 5
 max_runs_per_hour = 4

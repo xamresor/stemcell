@@ -94,7 +94,7 @@ test("the step records an asked decision and hands the answer back to the wire",
 
   const asked = await pending(ctxFor(root, { decisionRequest: ASK }));
   assert.equal(asked.output.open, 1);
-  assert.equal(asked.output.emit, undefined, "asking is not news anybody downstream acts on");
+  assert.deepEqual([...new Set(asked.output.emit.map((e) => e.type))], ["task.human.decision_waits"], "asking is not news anybody downstream acts on: these are its own notes for later");
   assert.equal(readStore(storePath({ cellOut: root })).length, 1, "and it survives the run — that is the point of a store");
 
   const answered = await pending(ctxFor(root, { decide: { id: "d1", chose: "approve", who: "Romans" } }));

@@ -97,7 +97,7 @@ test("through layer 2: the REAL catalogue is gathered with run counts, and a for
 
   const prompt = model.calls[0]!.prompt;
   assert.ok(prompt.includes("## contact-intake"), "the real genome was read");
-  assert.ok(prompt.includes("what it is for: The картотека's one writer"), "a cell's purpose travels — contracts alone made the model miss the board (live run 2026-09-10)");
+  assert.ok(prompt.includes("what it is for: Writes into your contact book"), "a cell's purpose travels — contracts alone made the model miss the board (live run 2026-09-10)");
   assert.ok(prompt.includes("runs: ok 1 · failed 0 · needs_human 1"), "run outcomes are COUNTED, never shown");
   assert.ok(!prompt.includes("## office"), "a cell switched off in this deployment is not audited");
   assert.ok(prompt.includes("task.crm.review_due"), "the schedule is part of the picture");

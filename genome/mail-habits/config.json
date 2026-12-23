@@ -1,0 +1,10 @@
+{
+  "_comment": "Off until the owner switches it on, together with the apprentice (stem-cell on apprentice). imapHost, imapPort, user: the mailbox to watch (Google: imap.gmail.com with an app password). days: how far back it looks. maxPerLook: how many letters it reads in one go; the rest comes a second later. skipFolders: names of folders that it does not open at all.",
+  "enabled": false,
+  "imapHost": "",
+  "imapPort": 993,
+  "user": "",
+  "days": 365,
+  "maxPerLook": 3000,
+  "skipFolders": []
+}

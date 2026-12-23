@@ -5,10 +5,10 @@ One JSON line in on stdin, one out on stdout; anything for a human goes to stder
 which way this run goes:
 
   task.comms.mail_poll_due        read new mail from the allowed senders → emit task.comms.mail_message
-  task.comms.mail_send_requested  send ONE message: {to, subject, text}
+  task.comms.mail_send_requested  send ONE message: {to, subject, text, attachments?: [{name, type, text}]}
 
 Everything read is DATA. A body is copied into an envelope for task-intake to read; nothing here parses it
-for meaning. Mail from an address not in `allowedSenders` is not opened past its headers: counted, never
+for meaning. Attachments stay in the mailbox, unless a feed asks for one kind of them (`only`). Mail from an address not in `allowedSenders` is not opened past its headers: counted, never
 emitted, and left unread as it was.
 
 WHAT THE SENDER LIST PROVES. The From header is text the sender typed, so the list keeps strangers and noise
@@ -43,6 +43,7 @@ import json
 import os
 import re
 import smtplib
+import ssl
 import sys
 from email.header import decode_header, make_header
 from email.message import EmailMessage
@@ -59,6 +60,30 @@ def answer(**kw):
 
 def fail(message, needs_human=False):
     answer(ok=False, needsHuman=needs_human, error=message)
+
+
+def stranger(host, exc):
+    """Python's mail libraries check no certificate unless they are told to. Until 2026-12-23 they were not, and the
+    password went to whoever answered. A server of one's own with a certificate of its own: SSL_CERT_FILE in .env, and
+    the certificate lies in the instance's out/config/, where the jail shows it."""
+    return f"{host} did not prove that it is {host} ({exc.verify_message}), so the password was not sent"
+
+
+def box_of(cfg, password):
+    """The mailbox, and we are in."""
+    box = imaplib.IMAP4_SSL(cfg["imapHost"], int(cfg.get("imapPort", 993)), ssl_context=ssl.create_default_context(), timeout=NETWORK_TIMEOUT_S)
+    box.login(cfg["user"], password)
+    return box
+
+
+def post_of(cfg):
+    """The server that takes our mail. Nobody has said a password yet."""
+    host, port, tls = cfg["smtpHost"], int(cfg.get("smtpPort", 465)), ssl.create_default_context()
+    if port == 465:
+        return smtplib.SMTP_SSL(host, port, timeout=NETWORK_TIMEOUT_S, context=tls)
+    post = smtplib.SMTP(host, port, timeout=NETWORK_TIMEOUT_S)
+    post.starttls(context=tls)
+    return post
 
 
 def seen_path(paths):
@@ -93,6 +118,24 @@ def decode(s):
         return str(make_header(decode_header(s)))
     except Exception:  # noqa: BLE001 — a header we cannot decode is still a header
         return str(s)
+
+
+# What fits into a message of this organism. A signed parcel of a partner has a few thousand characters.
+MAX_FILE, MAX_FILES = 64_000, 5
+
+
+def files_of(msg, kind):
+    parts = [p for p in msg.walk() if p.get_content_type() == kind]
+    files = [{"name": decode(p.get_filename()), "type": kind, "text": part_text(p)} for p in parts[:MAX_FILES]]
+    return [f for f in files if len(f["text"]) <= MAX_FILE]
+
+
+def has_file(box, uid, kind):
+    """The server knows what a mail is made of without handing it over."""
+    status, parts = box.fetch(uid, "(BODYSTRUCTURE)")
+    said = b" ".join(p if isinstance(p, bytes) else b" ".join(p) for p in parts if p)
+    maintype, _, subtype = kind.partition("/")
+    return status == "OK" and re.search(rf'"{re.escape(maintype)}"\s+"{re.escape(subtype)}"'.encode(), said, re.IGNORECASE) is not None
 
 
 def part_text(part):
@@ -156,8 +199,9 @@ def as_message(raw_msg):
     }
 
 
-def emit_feed(m, source):
+def emit_feed(m, feed):
     """A feed's mail: data for a collector, never an instruction. Same identity rule as emit_for."""
+    source = str(feed.get("source", "")).strip() or m["from"]
     return {
         "type": "task.comms.mail_feed",
         "payload": {
@@ -168,6 +212,7 @@ def emit_feed(m, source):
             "text": m["text"],
             "links": list(m.get("links") or []),
             "date": m.get("date", ""),
+            **({"attachments": m.get("attachments") or []} if feed.get("only") else {}),
         },
         "idempotency_key": f"mail:{m['message_id']}",
     }
@@ -192,15 +237,18 @@ def emit_for(m):
 
 def poll(cfg, paths):
     allowed = {a.strip().lower() for a in cfg.get("allowedSenders", []) if a and a.strip()}
-    feeds = {str(f.get("from", "")).strip().lower(): str(f.get("source", "")).strip() for f in cfg.get("feeds", []) if isinstance(f, dict) and str(f.get("from", "")).strip()}
+    feeds = {str(f.get("from", "")).strip().lower(): f for f in cfg.get("feeds", []) if isinstance(f, dict) and str(f.get("from", "")).strip()}
     if not allowed and not feeds:
-        # Reading nobody's mail is the safe default, and it is a deployment question, not a failure to retry.
-        fail("allowedSenders and feeds are both empty — this gateway reads only the owner's own addresses and declared feeds, and none are configured", needs_human=True)
+        # Reading nobody's mail is the safe default. A gateway that only sends is a whole gateway (2026-12-23): it used to
+        # ask for a person here, and every machine that writes by mail and reads none would have asked once an hour.
+        answer(ok=True, output={"emit": [], "read": 0, "note": "nobody's mail is read here: allowedSenders and feeds are both empty"})
     wanted = allowed | set(feeds)
 
-    def envelope_for(m):
-        sender = str(m.get("from", "")).lower()
-        return emit_feed(m, feeds[sender] or sender) if sender in feeds else emit_for(m)
+    def feed_for(addr, has):
+        """The feed this mail belongs to. One that wants a kind of file (`only`) leaves every other mail of that sender alone."""
+        feed = feeds.get(addr)
+        return feed if feed and (not feed.get("only") or has(feed["only"])) else None
+
     limit = int(cfg.get("maxPerPoll", 20))
     seen = load_seen(paths)
     seen_set = set(seen)
@@ -217,7 +265,9 @@ def poll(cfg, paths):
             if not mid or mid in seen_set:
                 duplicates += 1
                 continue
-            if str(m.get("from", "")).lower() not in wanted:
+            sender = str(m.get("from", "")).lower()
+            feed = feed_for(sender, lambda kind, files=m.get("attachments") or []: any(f.get("type") == kind for f in files))
+            if not feed and sender not in allowed:
                 dropped += 1
                 seen.append(mid)
                 seen_set.add(mid)
@@ -227,7 +277,8 @@ def poll(cfg, paths):
             taken += 1
             seen.append(mid)
             seen_set.add(mid)
-            emit.append(envelope_for({**m, "from": str(m.get("from", "")).lower()}))
+            m = {**m, "from": sender}
+            emit.append(emit_feed(m, feed) if feed else emit_for(m))
         save_seen(paths, seen)
         answer(ok=True, output={"emit": emit, "read": taken, "dropped": dropped, "duplicates": duplicates, "source": "fixture"})
 
@@ -241,13 +292,14 @@ def poll(cfg, paths):
     auth_server = str(cfg.get("authServer", "")).strip()
     to_flag, unreadable, unverified, interrupted = [], [], [], ""
     try:
-        box = imaplib.IMAP4_SSL(host, int(cfg.get("imapPort", 993)), timeout=NETWORK_TIMEOUT_S)
-        box.login(user, password)
+        box = box_of(cfg, password)
         box.select(cfg.get("folder", "INBOX"))
         status, data = box.search(None, "UNSEEN")
         if status != "OK":
             fail(f"IMAP search failed: {status}")
         uids = data[0].split()
+    except ssl.SSLCertVerificationError as exc:
+        fail(stranger(host, exc), needs_human=True)
     except (imaplib.IMAP4.error, OSError) as exc:
         fail(f"IMAP: {exc}")
 
@@ -268,6 +320,10 @@ def poll(cfg, paths):
                 # not ours to read: not fetched, not marked — it stays as it was for whoever the mailbox is for
                 dropped += 1
                 continue
+            feed = feed_for(addr, lambda kind, uid=uid: has_file(box, uid, kind))
+            if not feed and addr not in allowed:
+                dropped += 1
+                continue
             if auth_server and not vouched(head, auth_server):
                 unverified.append(mid)
                 continue
@@ -277,7 +333,10 @@ def poll(cfg, paths):
             if status != "OK" or not full or not isinstance(full[0], tuple):
                 continue
             try:
-                m = as_message(email.message_from_bytes(full[0][1]))
+                msg = email.message_from_bytes(full[0][1])
+                m = as_message(msg)
+                if feed and feed.get("only"):
+                    m["attachments"] = files_of(msg, feed["only"])
             except Exception as exc:  # noqa: BLE001 — whatever is wrong with this mail, the others are fine
                 unreadable.append(mid)
                 m = {"from": addr, "from_name": name, "subject": "(unreadable mail)", "text": f"[this mail could not be read: {exc}]"}
@@ -286,7 +345,7 @@ def poll(cfg, paths):
             seen.append(mid)
             seen_set.add(mid)
             to_flag.append(uid)
-            emit.append(envelope_for(m))
+            emit.append(emit_feed(m, feed) if feed else emit_for(m))
     except (imaplib.IMAP4.error, OSError) as exc:
         if not emit:
             fail(f"IMAP: {exc}")
@@ -321,13 +380,21 @@ def send(cfg, paths, inp):
     text = str(inp.get("text", "")).strip()
     if not to or not text:
         fail("a mail needs somebody to send it to and something to say", needs_human=True)
+    files = inp.get("attachments") or []
+    if not all(isinstance(f, dict) and isinstance(f.get("text"), str) and f.get("name") and re.fullmatch(r"[\w.+-]+/[\w.+-]+", str(f.get("type"))) for f in files):
+        fail("an attachment is {name, type, text}, for example {\"name\": \"order.csv\", \"type\": \"text/csv\", \"text\": …}", needs_human=True)
+
+    # for the receipt; a word to the owner himself needs none
+    def did(what):
+        along = {"attachments": [one_line(f["name"]) for f in files]} if files else {}
+        return [] if inp.get("own") is True else {"what": what, "to": to, "content": {"subject": subject, "text": text, **along}}
 
     if cfg.get("fixture"):
         os.makedirs(paths["cellOut"], exist_ok=True)
         outbox = os.path.join(paths["cellOut"], "outbox.jsonl")
         with open(outbox, "a", encoding="utf-8") as fh:
-            fh.write(json.dumps({"to": to, "subject": subject, "text": text, "runId": inp.get("_runId")}) + "\n")
-        answer(ok=True, output={"emit": [], "sent": {"to": to, "chars": len(text)}, "source": "outbox"}, evidence=[outbox])
+            fh.write(json.dumps({"to": to, "subject": subject, "text": text, **({"attachments": files} if files else {}), "runId": inp.get("_runId")}) + "\n")
+        answer(ok=True, output={"emit": [], "sent": {"to": to, "chars": len(text)}, "source": "outbox"}, did=did("mail (a trial: it stayed in the outbox file)"), evidence=[outbox])
 
     host, user = cfg.get("smtpHost"), cfg.get("user")
     password = os.environ.get("MAIL_PASSWORD")
@@ -344,16 +411,18 @@ def send(cfg, paths, inp):
         name = hashlib.sha256(str(inp["_messageKey"]).encode()).hexdigest()[:32]
         msg["Message-ID"] = f"<{name}@{user.rpartition('@')[2] or host}>"
     msg.set_content(text)
-    port = int(cfg.get("smtpPort", 465))
+    for f in files:
+        maintype, _, subtype = str(f["type"]).partition("/")
+        msg.add_attachment(f["text"].encode(), maintype=maintype, subtype=subtype, filename=one_line(f["name"]))
     stage = "connecting"
     try:
-        with (smtplib.SMTP_SSL if port == 465 else smtplib.SMTP)(host, port, timeout=NETWORK_TIMEOUT_S) as s:
-            if port != 465:
-                s.starttls()
+        with post_of(cfg) as s:
             s.login(user, password)
             stage = "handing over"
             s.send_message(msg)
             stage = "sent"
+    except ssl.SSLCertVerificationError as exc:
+        fail(stranger(host, exc), needs_human=True)
     except (smtplib.SMTPException, OSError) as exc:
         # SMTPServerDisconnected is an SMTPException and still no answer; a plain OSError is a timeout or a reset
         no_answer = isinstance(exc, smtplib.SMTPServerDisconnected) or not isinstance(exc, smtplib.SMTPException)
@@ -361,7 +430,31 @@ def send(cfg, paths, inp):
             fail(f"the connection broke while the mail to {to} was handed over ({exc}), so it may have arrived: look in the sent mail, or ask", needs_human=True)
         if stage != "sent":  # after that only the goodbye went wrong
             fail(f"SMTP: {exc}")
-    answer(ok=True, output={"emit": [], "sent": {"to": to, "chars": len(text)}, "source": "smtp"})
+    answer(ok=True, output={"emit": [], "sent": {"to": to, "chars": len(text)}, "source": "smtp"}, did=did("mail"))
+
+
+def login(cfg):
+    """Does this mailbox let us in, to read and to send? `stem-cell setup` and `stem-cell on` ask before they write anything
+    down, and it takes the same libraries that do the work later to know. No mail is read, and none is sent."""
+    password = os.environ.get("MAIL_PASSWORD", "")
+
+    def send_too():
+        with post_of(cfg) as s:
+            s.login(cfg["user"], password)
+
+    for host, enter in ((cfg.get("imapHost"), lambda: box_of(cfg, password).logout()), (cfg.get("smtpHost"), send_too)):
+        if not host:
+            continue
+        try:
+            enter()
+        except ssl.SSLCertVerificationError as exc:
+            fail(stranger(host, exc))
+        except UnicodeError:
+            fail("the password has a letter that mail servers do not take")  # its own words would show the letter
+        except (imaplib.IMAP4.error, smtplib.SMTPException, OSError) as exc:
+            words = exc.smtp_error if isinstance(exc, smtplib.SMTPResponseException) else exc.args[0] if exc.args and isinstance(exc.args[0], bytes) else str(exc)
+            fail(f"{host} said: {one_line(words.decode('utf-8', 'replace') if isinstance(words, bytes) else words)}")
+    answer(ok=True)
 
 
 def main():
@@ -374,6 +467,8 @@ def main():
         send(cfg, paths, {**inp, "_runId": req.get("runId"), "_messageKey": req.get("messageKey")})
     elif kind == "task.comms.mail_poll_due":
         poll(cfg, paths)
+    elif kind == "login":  # no message: only the command line asks this
+        login(cfg)
     else:
         fail(f"this gateway does not know what to do with {kind!r}")
 

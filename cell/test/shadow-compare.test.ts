@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { MemoryJournal, fixedClock } from "@stem-cell/medium";
+import { compareOutputs } from "../src/compare.js";
 import { parseManifest } from "../src/manifest.js";
 import { runSteps } from "../src/steps.js";
 
@@ -69,14 +70,21 @@ test("nothing to compare is not a verdict: an empty answer leaves the window unt
   assert.equal(out.steps.find((s) => s.name === "judge")!.shadowMatched, undefined);
 });
 
+test("an answer in the middle of prose is still an answer: another model wraps it another way", () => {
+  const spec = { format: "json" as const, equal: ["fit"] };
+  const bare = { text: '{"fit": "keep"}' };
+  for (const text of ['Sure!\n{"fit": "keep"}\nAnything else?', '```json\n{"fit": "keep"}\n```\n\nBecause of the price.', '[{"fit": "keep"}]'])
+    assert.equal(compareOutputs(spec, bare, { text }).matched, true, text);
+  assert.equal(compareOutputs(spec, bare, { text: "keep it" }).matched, false);
+});
+
 test("the manifest refuses a compare block that cannot decide anything, or sits on a step with nothing to compare", () => {
   assert.throws(() => parseManifest(SHADOW.replace('equal = ["fit"]', "equal = []")), /compare\.equal/);
   assert.throws(() => parseManifest(SHADOW.replace('format = "jsonl"', 'format = "xml"')), /compare\.format/);
-  const onAi = `${HEAD}
+  const on = (how: string): string => `${HEAD}
 [[steps]]
 name = "judge"
-executor = "ai"
-prompt = "p"
+${how}
 [steps.compare]
 format = "json"
 equal = ["fit"]
@@ -86,7 +94,8 @@ name = "check"
 executor = "code"
 module = "steps/check.ts"
 `;
-  assert.throws(() => parseManifest(onAi), /compare/);
+  assert.throws(() => parseManifest(on('executor = "code"\nmodule = "steps/judge.ts"')), /compare.*asks no model/);
+  assert.doesNotThrow(() => parseManifest(on('executor = "ai"\nprompt = "p"')), "another model, or a draft that comes later, is compared by it");
 });
 
 test("a draft that disagrees is a measurement, not an alarm: a shadow miss raises no trouble code", async () => {

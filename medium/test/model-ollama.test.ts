@@ -52,7 +52,7 @@ test("an answer costs nothing, its tokens are counted, and one request holds eve
   const o = await ollama(t, () => said(" Hello.\n"));
   const m = new OllamaModel({ host: o.host, model: "qwen3:4b" });
   assert.equal(m.name, "ollama:qwen3:4b");
-  assert.deepEqual(await m.call(call()), { text: "Hello.", costUsd: 0, tokens: { input: 11, output: 3 } });
+  assert.deepEqual(await m.call(call()), { text: "Hello.", model: "qwen3:4b", costUsd: 0, tokens: { input: 11, output: 3 } });
   assert.deepEqual(o.asked.map((a) => a.path), ["/api/show", "/api/chat"]);
   assert.deepEqual(o.asked[1]!.body, {
     model: "qwen3:4b",

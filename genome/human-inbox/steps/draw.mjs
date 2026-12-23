@@ -51,9 +51,10 @@ const decisionCard = (d, nowMs) => {
   ${d.detail ? `<div class="note">${esc(d.detail)}</div>` : ""}
   <form class="rf" onsubmit="return sendDecision(this)">
     <input type="hidden" name="id" value="${esc(d.id)}">
-    <select name="chose">${d.options.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("")}</select>
+    <select name="chose">${d.options.map((o) => `<option value="${esc(o)}">${esc(d.labels?.[o] ?? o)}</option>`).join("")}</select>
     <input name="who" maxlength="80" placeholder="кто решает" value="${esc(d.owner)}">
     <button>решить</button>
+    ${d.wordsFor ? `<textarea name="text" rows="4" aria-label="свои слова">${esc(d.wordsFrom ?? "")}</textarea><div class="muted hint">текст уходит, если выбрано «${esc(d.labels?.[d.wordsFor] ?? d.wordsFor)}»</div>` : ""}
   </form>
   ${d.didInstead ? `<div class="note">решено <b>${esc(d.chose ?? "")}</b>, а сделано <b>${esc(d.didInstead)}</b>${d.correctedBy ? ` · записал ${esc(d.correctedBy)}` : ""}${d.correctionNote ? ` · ${esc(d.correctionNote)}` : ""}</div>` : ""}
   ${late ? `<div class="muted hint">срок прошёл, и это НЕ согласие: молчание ничего не разрешает</div>` : `<div class="muted hint">пока не выбрано — ничто ниже по течению не двинется</div>`}
@@ -79,7 +80,9 @@ ${open.map((i) => card(i, nowMs)).join("") || `<div class="card muted">пуст�
 h1{font-size:18px;margin:0 0 4px}a{color:#58a6ff;text-decoration:none}a:hover{text-decoration:underline}
 .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;overflow-x:auto}
 .item .note{color:var(--warn);margin:6px 0}
-.rf{display:flex;gap:8px;margin-top:8px}
+.item .note,.decision .note{white-space:pre-wrap}
+.rf{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.rf textarea{flex:1 0 100%;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--fg);padding:6px 8px;font:inherit}
 .rf input[name=text]{flex:1;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--fg);padding:6px 8px;font:inherit}
 .rf button{background:#238636;color:#fff;border:0;border-radius:6px;padding:6px 12px;font:inherit;cursor:pointer}
 .hint{margin-top:6px;font-size:12px}.muted{color:var(--muted)}
@@ -103,11 +106,12 @@ function sendReply(f){
   return false;
 }
 // A decision goes through the queue like everything else — /decide is an invoke route, not a private
-// door (LAYERS R1). One key per submission, so a double-clicked button is one answer.
+// door (LAYERS R1). One key per submission, so a double-clicked button is one answer. The key is not made of the choice:
+// an answer that was refused for want of words would then block the one that has them.
 function sendDecision(f){
   const d = Object.fromEntries(new FormData(f));
   f.querySelector("button").disabled = true;
-  fetch("decide", {method:"POST", headers:{"content-type":"application/json","idempotency-key":"decide:"+d.id+":"+d.chose}, body: JSON.stringify({decide:d})})
+  fetch("decide", {method:"POST", headers:{"content-type":"application/json","idempotency-key":"decide:" + (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()))}, body: JSON.stringify({decide:d})})
     .then(r => { if(!r.ok) throw new Error(r.status); location.reload(); })
     .catch(() => { f.querySelector("button").disabled = false; alert("не ушло — смотри лог окна"); });
   return false;

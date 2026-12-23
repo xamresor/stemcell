@@ -24,13 +24,14 @@ name = "mail-gateway"
 domain = "comms"
 workflow = "mail-bridge"
 cell_contract_version = 1
-cell_version = "0.3.0"
+cell_version = "0.4.0"
 consumes = ["task.comms.mail_poll_due", "task.comms.mail_send_requested"]
 # Two kinds of mail leave here under two names, and the difference is who may act on them:
 #   task.comms.mail_message — the OWNER's mail (allowedSenders): an instruction, read by task-intake.
 #   task.comms.mail_feed    — a FEED's mail (feeds[]): data from a machine (a marketplace's "new job"
 #                             notice), read by a collector that parses it. task-intake never sees it, so
 #                             no model classifies it and nobody replies to a no-reply address (2026-09-10).
+#                             A partner's machine is a feed, too: its parcels are attachments (2026-12-23).
 produces = ["task.comms.mail_message", "task.comms.mail_feed"]
 
 concurrency = 1
@@ -45,6 +46,12 @@ effects = ["external.send"]
 env = ["MAIL_PASSWORD"]
 config = ["imapHost", "smtpHost", "user"]
 commands = ["python3"]
+
+[health.ask]
+user = "your mail address"
+imapHost = "the server that your mail is read from (Google: imap.gmail.com)"
+smtpHost = "the server that your mail is sent through (Google: smtp.gmail.com)"
+MAIL_PASSWORD = "the app password, made for this program in the security settings of your mail account; not the one you log in with"
 
 [[steps]]
 name = "bridge"

@@ -188,6 +188,37 @@ export function codeOutsideSteps(cellRoot: string): string[] {
   return out.sort();
 }
 
+const NAMES_NOBODY = /\b(?:IMAP4_SSL|SMTP_SSL|POP3_SSL|FTP_TLS|starttls)\(/g;
+const TURNED_OFF = /_create_unverified_context|\bCERT_NONE\b|\bcheck_hostname\s*=\s*False|\bverify\s*=\s*False|\brejectUnauthorized\b["']?\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED/g;
+
+/** What stands between a bracket and the one that closes it. */
+function inBrackets(text: string, open: number): string {
+  let [i, depth] = [open + 1, 1];
+  for (; i < text.length && depth > 0; i++) depth += text[i] === "(" ? 1 : text[i] === ")" ? -1 : 0;
+  return text.slice(open + 1, i - 1);
+}
+
+/**
+ * Connections in which the other side does not have to prove who it is, as "steps/bridge.py:252".
+ *
+ * WHY (2026-12-23). Python's mail and FTP libraries check no certificate unless they are handed a context, and nothing in
+ * the code looks wrong: the mail gateway gave the password of the mailbox to whoever answered at that address, from its
+ * first release on. A test against a fake server does not see it either, so it is looked for here.
+ */
+export function trustsAnybody(cellRoot: string): string[] {
+  const steps = join(cellRoot, "steps");
+  if (!existsSync(steps)) return [];
+  return readdirSync(steps, { recursive: true, encoding: "utf8" })
+    .filter((f) => /\.(ts|js|mjs|cjs|py|sh)$/.test(f))
+    .flatMap((f) => {
+      const text = readFileSync(join(steps, f), "utf8");
+      const bare = [...text.matchAll(NAMES_NOBODY)].filter((m) => !inBrackets(text, m.index + m[0].length - 1).includes("context"));
+      const lines = new Set([...bare, ...text.matchAll(TURNED_OFF)].map((m) => text.slice(0, m.index).split("\n").length));
+      return [...lines].map((line) => `steps/${f}:${line}`);
+    })
+    .sort();
+}
+
 /** package.json `type`, asked because a step in TypeScript outside the checkout is loaded as CommonJS without it. */
 export function isModulePackage(cellRoot: string): boolean {
   try {

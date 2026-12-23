@@ -19,7 +19,7 @@ interface Row {
   idemKey: string;
   type: string;
   body: string;
-  status: "pending" | "processing" | "done" | "dead";
+  status: "pending" | "waiting" | "processing" | "done" | "dead";
   attempts: number;
   nextRetryAt: number;
   leaseUntil: number;
@@ -52,7 +52,7 @@ export class MemoryDelivery implements DeliveryPort {
     this.clock = opts.clock ?? realClock;
   }
 
-  enqueue(toCell: string, msg: Wire): boolean {
+  enqueue(toCell: string, msg: Wire, afterMs = 0): boolean {
     if (this.isDuplicate(toCell, msg.idemKey)) return false;
     this.rows.push({
       seq: ++this.seq,
@@ -60,9 +60,9 @@ export class MemoryDelivery implements DeliveryPort {
       idemKey: msg.idemKey,
       type: msg.type,
       body: msg.body,
-      status: "pending",
+      status: afterMs > 0 ? "waiting" : "pending",
       attempts: 0,
-      nextRetryAt: 0,
+      nextRetryAt: afterMs > 0 ? this.clock.now() + afterMs : 0,
       leaseUntil: 0,
       createdAt: this.clock.now(),
     });
@@ -73,23 +73,25 @@ export class MemoryDelivery implements DeliveryPort {
     return this.rows.some((r) => r.toCell === toCell && r.idemKey === idemKey);
   }
 
-  claimNext(cell: string, idemKey?: string): Claimed | undefined {
-    const now = this.clock.now();
+  /** Sorted by age. A deadline that a clock set back has moved is repaired first. */
+  private claimable(now: number): Row[] {
     this.watermark.sync(now, (delta) => {
       for (const r of this.rows) {
         if (r.leaseUntil > now) r.leaseUntil -= delta;
         if (r.nextRetryAt > now) r.nextRetryAt -= delta;
       }
     });
+    return this.rows.filter((r) => ((r.status === "pending" || r.status === "waiting") && r.nextRetryAt <= now) || (r.status === "processing" && r.leaseUntil <= now)).sort((a, b) => a.seq - b.seq);
+  }
+
+  ready(): string[] {
+    return [...new Set(this.claimable(this.clock.now()).map((r) => r.toCell))];
+  }
+
+  claimNext(cell: string, idemKey?: string): Claimed | undefined {
+    const now = this.clock.now();
     for (;;) {
-      const row = this.rows
-        .filter(
-          (r) =>
-            r.toCell === cell &&
-            (idemKey === undefined || r.idemKey === idemKey) &&
-            ((r.status === "pending" && r.nextRetryAt <= now) || (r.status === "processing" && r.leaseUntil <= now)),
-        )
-        .sort((a, b) => a.seq - b.seq)[0];
+      const row = this.claimable(now).find((r) => r.toCell === cell && (idemKey === undefined || r.idemKey === idemKey));
       if (!row) return undefined;
       const reclaim = row.status === "processing";
       const attempts = reclaim ? row.attempts + 1 : row.attempts;
@@ -152,8 +154,13 @@ export class MemoryDelivery implements DeliveryPort {
     return this.rows.filter((r) => r.toCell === cell && (r.status === "pending" || r.status === "processing")).length;
   }
 
-  deadCount(cell: string): number {
-    return this.rows.filter((r) => r.toCell === cell && r.status === "dead").length;
+  waiting(cell: string): { count: number; nextMs?: number } {
+    const times = this.rows.filter((r) => r.toCell === cell && r.status === "waiting").map((r) => r.nextRetryAt);
+    return { count: times.length, ...(times.length ? { nextMs: Math.min(...times) } : {}) };
+  }
+
+  deadCount(cell: string, sinceMs = 0): number {
+    return this.rows.filter((r) => r.toCell === cell && r.status === "dead" && r.createdAt >= sinceMs).length;
   }
 
   recordOutput(fromCell: string, msg: Wire): void {

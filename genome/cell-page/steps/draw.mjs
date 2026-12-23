@@ -23,7 +23,18 @@ const ago = (nowMs, iso) => {
 const money = (v) => (v === undefined || v === null ? "—" : `$${Number(v).toFixed(v >= 1 ? 2 : 3)}`);
 const list = (a) => (a && a.length ? a.map((x) => `<code>${esc(x)}</code>`).join(" ") : `<span class="muted">—</span>`);
 
-function stepRow(st, promptChars) {
+/** Who answers here: the model, or code that was written out of its answers. Silent while there is no code. */
+function whoAnswers(c) {
+  if (!c) return "";
+  const code = c.version ? `код версии ${c.version}` : "черновик кода";
+  const own = c.now !== undefined ? `, в последних прогонах он дал ${Math.round(c.now * 100)}% ответов` : "";
+  if (c.back) return `<div class="warnc">снова отвечает модель: ${code} начал расходиться с ней</div>`;
+  if (c.state === "on") return `<div class="okc">отвечает ${code}${own}; где он не уверен, спрашивают модель</div>`;
+  if (c.state === "off") return `<div class="muted">код здесь не отвечает: так решил владелец</div>`;
+  return c.version || c.now !== undefined ? `<div class="muted">отвечает модель, ${code} идёт рядом${own}</div>` : "";
+}
+
+function stepRow(st, promptChars, learning) {
   const how = st.module ? `module <code>${esc(st.module)}</code>` : st.worker ? `worker <code>${esc(st.worker)}</code>` : st.view ? `view <code>${esc(st.view)}</code>` : st.action ? `action <code>${esc(st.action)}</code>` : st.executor === "ai" ? "the model" : "";
   const flags = [st.when ? `when <code>${esc(st.when)}</code>` : "", st.record ? `record → ${esc(st.record)}` : "", st.shapeOnly ? "shape-only" : ""].filter(Boolean).join(" · ");
   const prompt = st.prompt
@@ -31,7 +42,22 @@ function stepRow(st, promptChars) {
       ? `<pre>${esc(st.prompt)}</pre>`
       : `<pre>${esc(st.prompt.slice(0, promptChars))}…</pre><details class="prompt"><summary>prompt · ${st.prompt.length} chars</summary><pre>${esc(st.prompt)}</pre></details>`
     : "";
-  return `<tr><td><b>${esc(st.name)}</b></td><td><span class="ex ex-${esc(st.executor)}">${esc(st.executor)}</span></td><td>${how}${flags ? `<div class="muted">${flags}</div>` : ""}${prompt}</td></tr>`;
+  return `<tr><td><b>${esc(st.name)}</b></td><td><span class="ex ex-${esc(st.executor)}">${esc(st.executor)}</span></td><td>${how}${whoAnswers(learning)}${flags ? `<div class="muted">${flags}</div>` : ""}${prompt}</td></tr>`;
+}
+
+const priceOf = (m) => [m.free ? "даром" : "", m.usdEach ? money(m.usdEach) : "", m.countedEach ? `цена неизвестна, учтено ${money(m.countedEach)}` : "", m.onPlan && !m.usdEach ? "по подписке" : ""].filter(Boolean).join(" + ") || "—";
+const agreed = (x) => (x.compared ? `${x.agreed} из ${x.compared}` : "—");
+
+/** Other models on this worker's own questions: who gives the same answer, for how much, how fast. */
+function measuredTable(t, nowMs) {
+  const row = (name, x, price, time, note) => `<tr><td><b>${esc(name)}</b></td><td>${agreed(x)}</td><td>${price}</td><td class="muted">${time}</td><td class="muted">${note}</td></tr>`;
+  const note = (m) => [m.self ? (m.name === t.reference ? "с ней сравнивали" : "сравнивали с её же ответами") : "", m.failed ? `не ответила: ${m.failed}` : "", m.out ? esc(m.out) : ""].filter(Boolean).join(" · ");
+  const rows = [
+    ...t.models.map((m) => row(m.name, m, esc(priceOf(m)), m.ms === undefined ? "—" : `${(m.ms / 1000).toFixed(1)} с`, note(m))),
+    ...(t.code ? [row("код", t.code, "даром", "сразу", "")] : []),
+  ];
+  return `<div class="card"><div class="muted">шаг <code>${esc(t.step)}</code> · вопросов ${t.cases} · ${esc(ago(nowMs, t.at))} назад · мерили по: ${esc(t.reference)}</div>
+<table><thead><tr><th>модель</th><th>согласна</th><th>один ответ</th><th>время</th><th></th></tr></thead><tbody>${rows.join("")}</tbody></table>${t.stopped ? `<div class="warnc">остановлен раньше: ${esc(t.stopped)}</div>` : ""}</div>`;
 }
 
 function runRow(r, nowMs) {
@@ -92,7 +118,7 @@ ${a.serve ? `<div>страницы</div><div>${a.serve.map((r) => `<code>${esc(r
     : "";
 
   const steps = a
-    ? `<div class="card"><table><thead><tr><th>шаг</th><th>кто делает</th><th>чем · когда · что остаётся</th></tr></thead><tbody>${a.steps.map((st) => stepRow(st, promptChars)).join("")}</tbody></table>
+    ? `<div class="card"><table><thead><tr><th>шаг</th><th>кто делает</th><th>чем · когда · что остаётся</th></tr></thead><tbody>${a.steps.map((st) => stepRow(st, promptChars, view.learning?.find((x) => x.step === st.name))).join("")}</tbody></table>
 <div class="muted" style="margin-top:8px">файлы в <code>steps/</code>: ${a.files.length ? a.files.map((f) => `<code>${esc(f)}</code>`).join(" ") : "нет — клетка целиком из объявлений"}</div></div>`
     : "";
 
@@ -102,6 +128,10 @@ ${a.serve ? `<div>страницы</div><div>${a.serve.map((r) => `<code>${esc(r
 
   const corrections = a?.corrections?.length
     ? `<h2>что сказал владелец</h2><div class="card"><ul>${a.corrections.map((c) => `<li>${esc(c)}</li>`).join("")}</ul><div class="muted">модель читает это перед каждым ответом · изменить: <code>stem-cell correct ${esc(name)}</code></div></div>`
+    : "";
+
+  const measured = a?.measured?.length
+    ? `<h2>замер на разных моделях</h2>${a.measured.map((t) => measuredTable(t, nowMs)).join("")}<div class="muted">повторить: <code>stem-cell measure ${esc(name)}/&lt;шаг&gt;</code> · выбрать: <code>stem-cell models use &lt;модель&gt; --for ${esc(name)}</code></div>`
     : "";
 
   const runs = (view.runs ?? []).slice(0, opts.recentRuns ?? 30);
@@ -125,7 +155,7 @@ ${a.serve ? `<div>страницы</div><div>${a.serve.map((r) => `<code>${esc(r
 <h1>🧬 ${esc(name)} ${nav}</h1>
 ${counters}
 <h2>кто это</h2><div class="card">${who}</div>
-${a ? `<h2>из чего состоит</h2>${steps}${corrections}<h2>как настроена</h2>${config}` : ""}
+${a ? `<h2>из чего состоит</h2>${steps}${corrections}${measured}<h2>как настроена</h2>${config}` : ""}
 <h2>прогоны</h2>${runsTable}
 <h2>журнал</h2>${stab}${eventsTable}
 ${waiting}

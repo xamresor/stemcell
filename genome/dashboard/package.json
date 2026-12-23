@@ -1,9 +1,9 @@
 {
   "name": "@stem-cell/dashboard",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "The console: what the organism owes, what it spent, and who it is waiting for — on one read-only page whose nav is a projection of the manifests.",
+  "description": "The first page of the console: what waits for a person, what was spent, and how the workers do. Read-only; its menu is made from the manifests.",
   "scripts": {
     "test": "tsx --test test/*.test.mjs",
     "typecheck": "tsc --noEmit"

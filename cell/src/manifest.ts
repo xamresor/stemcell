@@ -17,8 +17,9 @@ import { readFileSync } from "node:fs";
 import { parse as parseToml } from "smol-toml";
 
 import type { CompareSpec } from "./compare.js";
-import { MODEL_TOOLS } from "@stem-cell/medium";
-export type ExecutorKind = "ai" | "code" | "replay" | "shadow" | "maintain" | "observe";
+import { NOT_WORKERS } from "./projections.js";
+import { ANYBODY, MODEL_TOOLS } from "@stem-cell/medium";
+export type ExecutorKind = "ai" | "code" | "replay" | "shadow" | "maintain" | "observe" | "tool";
 
 /**
  * Housekeeping the MEDIUM owns and a cell only schedules.
@@ -32,12 +33,15 @@ export type ExecutorKind = "ai" | "code" | "replay" | "shadow" | "maintain" | "o
  * So the action is named here, from a closed catalogue the gate can check, and what stays the cell's own
  * is the only part that is a decision — what "old" means. spool-janitor is now a manifest and nothing
  * else, which is the strongest form the claim can take.
+ *
+ * `code.keep` and `code.switch` (2026-12-23) are the only two ways to touch the code that this machine has learned
+ * (learned.ts). The first one holds the exam, so a worker cannot keep code that has not passed it.
  */
-export const MAINTENANCE_ACTIONS = ["delivery.prune"] as const;
+export const MAINTENANCE_ACTIONS = ["delivery.prune", "code.keep", "code.switch"] as const;
 export type MaintenanceAction = (typeof MAINTENANCE_ACTIONS)[number];
 
 /** Which medium ports a cell requires. The runtime binds them; the cell constructs nothing. */
-export const MEDIUM_PORTS = ["delivery", "journal", "budget", "clock", "model"] as const;
+export const MEDIUM_PORTS = ["delivery", "journal", "budget", "clock", "model", "tools"] as const;
 export type MediumPort = (typeof MEDIUM_PORTS)[number];
 
 export interface StepDef {
@@ -92,21 +96,39 @@ export interface StepDef {
    */
   read_dirs?: string[];
   /**
-   * shadow steps, and code steps with a canary: which fields ARE the decision (cell/src/compare.ts).
-   * With it the two paths are compared field by field and wording may differ; without it, by hash — and
-   * a model step that returns free text then never matches.
+   * steps that ask the model: which fields of the answer ARE the decision (cell/src/compare.ts). With it a code path,
+   * or another model, is compared with the model's answer field by field, and wording may differ. Without it, by hash,
+   * and a model step that returns free text then never matches.
    */
   compare?: CompareSpec;
   /**
    * steps that ask the model: how many of its newest answers to keep, with their questions, so that a code path can be
-   * tried on them for nothing (`stem-cell rehearse`, cell/src/cases.ts). Fifty where a code path stands beside the
-   * model, none for a plain `ai` step unless this says so, and 0 switches it off. None is kept longer than 30 days.
+   * tried on them for nothing (`stem-cell rehearse`, cell/src/cases.ts), and another model too (`stem-cell measure`).
+   * Fifty unless this says another number, and 0 switches it off. None is kept longer than 30 days.
    */
   cases?: number;
   /** executor "maintain" only: which piece of the medium's housekeeping this step schedules */
   action?: MaintenanceAction;
   /** executor "observe" only: which projection of the organism this step asks for (see observe.ts) */
   view?: string;
+  /**
+   * executor "tool" only: one call to an outside service (2026-12-23). The way there and the key are the machine's
+   * (`out/config/connections.json`, medium/src/connections.ts), and its owner says which worker may call what. So no
+   * worker brings a way to the post of its own, and none of them sees a key.
+   *
+   * Both may be a template, `server = "{{config.server}}"`. The manifest then no longer says what is called, so the
+   * owner's list has to name this worker.
+   */
+  server?: string;
+  tool?: string;
+  /**
+   * What the tool is given, as a table with templates in its texts. A text that is one whole template keeps what it
+   * leads to: `urgent = "{{input.urgent}}"` stays true or false. `args = "{{state.letter}}"` hands on a whole object.
+   *
+   * An "observe" or "maintain" step about one step of one worker says in the same way which one it is:
+   * `args = { cell = "{{input.cell}}", step = "{{input.step}}" }`.
+   */
+  args?: string | Record<string, unknown>;
   /**
    * ai steps only: this prompt may see the SHAPE of earlier state, never its content.
    *
@@ -156,7 +178,7 @@ export interface StepDef {
    */
   when?: string;
   /**
-   * code steps only: this step acts outside, and doing it twice is worse than asking a person.
+   * code and tool steps only: this step acts outside, and doing it twice is worse than asking a person.
    *
    * Everything else here is retried freely, because writing the same file again changes nothing. A letter is not like
    * that: a process killed between the sending and the settling left a message that the next one sent again (measured
@@ -167,8 +189,10 @@ export interface StepDef {
    * runs out of time, says nothing, and a person is asked.
    *
    * A list names the message types it holds for: a gateway may send on one type and only look on another.
+   *
+   * A tool step has to say it, true or false: nothing about a call shows whether it only looks.
    */
-  once?: true | string[];
+  once?: boolean | string[];
 }
 
 export interface BudgetDecl {
@@ -293,6 +317,8 @@ export interface HealthDecl {
   env?: string[];
   /** config keys that must be present and non-empty */
   config?: string[];
+  /** how a person is asked for one of the two above, or for one of its effects, when this worker is switched on: name → plain words */
+  ask?: Record<string, string>;
   /** paths relative to the cell root that must exist */
   paths?: string[];
   /** paths relative to the cell root that must be writable */
@@ -337,7 +363,7 @@ export interface CellManifest {
   steps: StepDef[];
 }
 
-const EXECUTORS: ExecutorKind[] = ["ai", "code", "replay", "shadow", "maintain", "observe"];
+const EXECUTORS: ExecutorKind[] = ["ai", "code", "replay", "shadow", "maintain", "observe", "tool"];
 
 /**
  * The projections an observer cell may ask for — the SINGLE definition. It lives here rather than in
@@ -355,7 +381,10 @@ const EXECUTORS: ExecutorKind[] = ["ai", "code", "replay", "shadow", "maintain",
  * There were two hand-kept copies of this array until 2026-08-02, one here and one in observe.ts. Two
  * copies of a closed list is a list one edit away from not being closed.
  */
-export const OBSERVATION_VIEWS = ["inbox", "organism", "codes", "cell", "leads", "runs"] as const;
+export const OBSERVATION_VIEWS = ["inbox", "organism", "codes", "cell", "leads", "runs", "learned", "lesson", "report"] as const;
+/** Views and actions about ONE step of one worker, which `args` has to name. */
+export const ABOUT_A_STEP: readonly string[] = ["learned", "lesson", "code.keep", "code.switch"];
+/** Views that show what is in other workers' letters: only for a worker that may take it out of here. */
 /** executors whose run may call the model, and therefore may spend money */
 const AI_BACKED: ExecutorKind[] = ["ai", "replay", "shadow"];
 
@@ -388,6 +417,34 @@ export function parseWhen(expr: string): { path: string; op: string; value: numb
   const m = /^\s*([A-Za-z_][\w.]*)\s*(>=|<=|==|!=|>|<)\s*(-?\d+(?:\.\d+)?)\s*$/.exec(expr);
   if (!m) return undefined;
   return { path: m[1]!, op: m[2]!, value: Number(m[3]) };
+}
+
+/** A call to an outside service: what is called, and whether it does something there. */
+function toolProblems(s: StepDef, m: Partial<CellManifest>): string[] {
+  const no = (why: string): string => `steps.${s.name}: ${why}`;
+  const errs: string[] = [];
+  for (const key of ["server", "tool"] as const) if (typeof s[key] !== "string" || !s[key].trim()) errs.push(no(`a tool step needs a ${key}: server = "calendar", tool = "create_event"`));
+  const isTable = typeof s.args === "string" ? /^\{\{[^{}]+\}\}$/.test(s.args) : typeof s.args === "object" && !Array.isArray(s.args);
+  if (s.args !== undefined && !isTable) errs.push(no('args must be a table, or one template that leads to an object: args = "{{state.letter}}"'));
+  for (const forbidden of ["prompt", "module", "worker"] as const) if (s[forbidden] !== undefined) errs.push(no(`a tool step has no ${forbidden} — it is one call, and the service does the rest`));
+  if (!(m.needs ?? []).includes("tools")) errs.push(no('a tool step needs "tools" in needs[] — the runtime binds what you declare'));
+  if (s.once === undefined) errs.push(no("once must be said here. once = true: it does something out there, and must not do it twice. once = false: it only looks"));
+  else if (s.once !== false && !(m.effects ?? []).length) errs.push(no("it does something out there (once), so effects[] must say what kind of thing"));
+  return errs;
+}
+
+/** A step about one step of another worker: it has to say which, and what it may see or change is an effect. */
+function aboutProblems(s: StepDef, m: Partial<CellManifest>): string[] {
+  const no = (why: string): string => `steps.${s.name}: ${why}`;
+  const what = s.view ?? s.action ?? "";
+  if (what === "report") return s.args === undefined || (typeof s.args === "object" && Object.keys(s.args).join() === "since") ? [] : [no('report takes one thing: args = { since = "<ISO time>" }, and without it tells of the last seven days')];
+  if (!ABOUT_A_STEP.includes(what)) return s.args !== undefined ? [no(`args belongs to executor "tool", and to ${ABOUT_A_STEP.join(", ")}`)] : [];
+  const errs: string[] = [];
+  const args = typeof s.args === "object" && !Array.isArray(s.args) ? s.args : {};
+  if (!args.cell || !args.step) errs.push(no(`${what} is about one step of one worker: args = { cell = "{{input.cell}}", step = "{{input.step}}" }`));
+  if (what === "lesson" && !(m.effects ?? []).includes("corpus.egress")) errs.push(no(`${what} shows other workers' letters, so effects[] must have "corpus.egress"`));
+  if (s.action !== undefined && !(m.effects ?? []).includes("territory.write")) errs.push(no(`${what} changes the code that runs here, so effects[] must have "territory.write"`));
+  return errs;
 }
 
 /** What is wrong with one step, on its own terms. Rules about steps TOGETHER live in `validateManifest`. */
@@ -439,6 +496,11 @@ function stepProblems(s: StepDef, m: Partial<CellManifest>): string[] {
   } else if (s.view !== undefined) {
     errs.push(`steps.${s.name}: view belongs to executor "observe" — this one is "${s.executor}"`);
   }
+  if (s.executor === "tool") errs.push(...toolProblems(s, m));
+  else {
+    errs.push(...aboutProblems(s, m));
+    for (const key of ["server", "tool"] as const) if (s[key] !== undefined) errs.push(`steps.${s.name}: ${key} belongs to executor "tool" — this one is "${s.executor}"`);
+  }
   if (s.tools !== undefined) {
     if (!AI_BACKED.includes(s.executor) && !(s.canary ?? 0)) errs.push(`steps.${s.name}: tools are what a MODEL may use — this step is "${s.executor}" and calls no model`);
     const bad = Array.isArray(s.tools) ? s.tools.filter((t) => !(MODEL_TOOLS as readonly string[]).includes(t)) : ["(not a list)"];
@@ -468,8 +530,7 @@ function stepProblems(s: StepDef, m: Partial<CellManifest>): string[] {
   }
   if (s.compare !== undefined) {
     const c = s.compare as Partial<CompareSpec>;
-    if (s.executor !== "shadow" && !(s.executor === "code" && (s.canary ?? 0) > 0))
-      errs.push(`steps.${s.name}: compare says how two paths are judged — this step ("${s.executor}") runs only one. It belongs on a shadow step or a code step with a canary`);
+    if (!asksModel(s)) errs.push(`steps.${s.name}: compare says how two answers to the same question are judged — this step asks no model, so there is only one`);
     if (c.format !== "jsonl" && c.format !== "json") errs.push(`steps.${s.name}: compare.format must be "jsonl" or "json"`);
     if (!Array.isArray(c.equal) || c.equal.length === 0 || c.equal.some((f) => typeof f !== "string" || !f))
       errs.push(`steps.${s.name}: compare.equal must name at least one field — a comparison of nothing agrees with everything`);
@@ -480,9 +541,9 @@ function stepProblems(s: StepDef, m: Partial<CellManifest>): string[] {
     if (!Number.isInteger(s.cases) || s.cases < 0) errs.push(`steps.${s.name}: cases must be a whole number, 0 for none`);
   }
   if (s.once !== undefined) {
-    if (s.executor !== "code") errs.push(`steps.${s.name}: once is for a code step that acts outside — this one is "${s.executor}"`);
-    if (s.once !== true && !(Array.isArray(s.once) && s.once.length > 0 && s.once.every((t) => typeof t === "string")))
-      errs.push(`steps.${s.name}: once must be true or a list of message types`);
+    if (s.executor !== "code" && s.executor !== "tool") errs.push(`steps.${s.name}: once is for a code step or a tool step that acts outside — this one is "${s.executor}"`);
+    if (typeof s.once !== "boolean" && !(Array.isArray(s.once) && s.once.length > 0 && s.once.every((t) => typeof t === "string")))
+      errs.push(`steps.${s.name}: once must be true or a list of message types (false: it only looks)`);
     for (const t of Array.isArray(s.once) ? s.once : []) {
       if (!(m.consumes ?? []).includes(t)) errs.push(`steps.${s.name}: once names "${t}", which this cell does not consume`);
     }
@@ -496,7 +557,7 @@ function stepProblems(s: StepDef, m: Partial<CellManifest>): string[] {
   return errs;
 }
 
-function healthProblems(h: HealthDecl): string[] {
+function healthProblems(h: HealthDecl, effects: string[]): string[] {
   const errs: string[] = [];
   if (typeof h !== "object" || Array.isArray(h)) {
     errs.push("health: must be a table");
@@ -513,6 +574,10 @@ function healthProblems(h: HealthDecl): string[] {
     for (const key of h.env ?? []) {
       // A secret's NAME is fine here; a secret's value would be a leak in a public artefact.
       if (key.includes("=")) errs.push(`health.env.${key}: names only — a value in a manifest is a leaked secret`);
+    }
+    for (const [key, words] of Object.entries(h.ask ?? {})) {
+      if (![...(h.env ?? []), ...(h.config ?? []), ...effects].includes(key)) errs.push(`health.ask.${key}: neither in health.env, nor in health.config, nor one of its effects, so nobody would be asked`);
+      if (typeof words !== "string" || !words.trim()) errs.push(`health.ask.${key}: must be a question in words`);
     }
   }
   return errs;
@@ -582,7 +647,9 @@ export function validateManifest(m: Partial<CellManifest>): string[] {
   for (const f of ["name", "domain", "workflow"] as const) {
     if (!m[f] || typeof m[f] !== "string") errs.push(`${f}: required string`);
   }
-  if (m.name === "model") errs.push('name: "model" is taken — the journal keeps under it what the model\'s provider says (model-wait.ts)');
+  const taken = NOT_WORKERS.get(m.name ?? "");
+  if (taken) errs.push(`name: "${m.name}" is taken — the journal keeps under it ${taken}`);
+  if (m.name === ANYBODY) errs.push(`name: "${ANYBODY}" means every worker in the owner's list of connections, so no worker can have it`);
   const steps = m.steps ?? [];
   if (!Array.isArray(steps) || steps.length === 0) errs.push("steps: at least one step required");
 
@@ -643,7 +710,7 @@ export function validateManifest(m: Partial<CellManifest>): string[] {
   // landing gate would wave the cell through on a typo.
   const h = m.health;
   if (h !== undefined) {
-    errs.push(...healthProblems(h));
+    errs.push(...healthProblems(h, m.effects ?? []));
   }
 
   // A serve block that is wrong must not parse. Every failure below is one v2 hit at runtime, in

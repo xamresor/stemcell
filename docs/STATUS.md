@@ -1,16 +1,16 @@
-# What works, what does not, and what comes next — 2026-12-23 · 3.30.0
+# What works, what does not, and what comes next — 2026-12-23 · 3.31.0
 
-This file answers three questions and nothing else: what already works, what is still missing, and in what
-order it gets done. The whole design is in `docs/PLAIN.md`; why it is that way is in `docs/LAYERS.md`; what
-each failure taught us is in `docs/HISTORY.md` (Russian). The older Russian status page of 2026-08-20 is kept
-as `docs/STATUS.ru.md`.
+This file answers three questions and nothing else: what already works, what is still missing, and in what order it
+gets done. How to use it is in `docs/GUIDE.md`; the whole design is in `docs/PLAIN.md`; why it is that way is in
+`docs/LAYERS.md`; what each failure taught us is in `docs/HISTORY.md` (Russian). The older Russian status page of
+2026-08-20 is kept as `docs/STATUS.ru.md`.
 
 ## In short
 
 | | |
 |---|---|
-| workers | 35 |
-| tests | 803, green |
+| workers | 42 |
+| tests | 1160, green |
 | check suites | five: broken parcels, a clean machine, four other businesses, load, first install |
 | type check | all three levels plus the tools |
 | real work | since autumn 2026 one install reads job-board listings, judges them and drafts replies for the owner |
@@ -19,7 +19,8 @@ as `docs/STATUS.ru.md`.
 
 **The machine's household.** A message queue on SQLite and a second one in memory for tests; a journal in a
 file and in a database; a wallet with a limit per run, per day and in total; a clock that belongs to the test in
-tests; access to the model through a local program, with no keys, or to a model on this machine (Ollama). Both
+tests; one list of models: Claude Code and Codex with the login they have, a model on this machine (Ollama), and any
+service that asks and answers the way OpenAI's does. Both
 queues pass the same set of tests. Without that, "they are interchangeable" would be a promise and not a fact.
 
 **The shared part of a worker.** Take a message, check permissions, hold the money, call the steps, check the
@@ -32,13 +33,30 @@ marked `once` is not repeated, and a person is asked when nobody can tell whethe
 real kills, not with a power cut. A spent plan or a dead login makes the work wait; that was tried with a stand-in
 for the model's service, not yet with a plan that really ran out.
 
-**What the owner says.** `stem-cell correct` gives a worker's model a standing instruction, and `stem-cell rehearse`
-tries new code on the model's earlier answers. Both are new; no step of a live install has gone from model to code yet.
+**From a model to code.** A step's code is written by a model from its own past answers, examined on answers that
+were kept from the writer, and answers only on the ways through it that have proved themselves. On 81 kept answers
+of a live install the code that Claude wrote for 19 cents answered 8 of 31 later cases, all of them right, and left
+23 to the model. A step that runs for real has not gone over to code yet. Code learned on one job board answered
+nothing on another one: 0 of 32, none of them wrong.
 
-**Thirty-five workers,** and none of them carries shared plumbing. Among them: reading mail and a morning
-brief; turning a complaint into a task statement; search over documents and questions to a code map; a card
-file; a Telegram gateway; a nurse that watches and reports; a smith that builds new workers; the lead rail:
-listings, a verdict, a draft letter, the owner's button; a page of every run.
+**What the owner says.** `stem-cell correct` gives a worker's model a standing instruction, `stem-cell rehearse` tries new
+code on the model's earlier answers, and `stem-cell measure` puts the same questions to every model on the list.
+
+**Letters and services.** One worker takes letters out and knows the addresses. A letter that nobody vouches for is
+shown to a person whole, and what has left has a receipt. Outside services are connected once for all, over MCP.
+Tried with a real mail server (Dovecot, in a container), with a Telegram bot whose buttons were pressed by a
+stand-in. Of the ten services that are known by name, six were started here with made-up keys and showed their tools:
+GitHub, Google, Notion, Jira, a mailbox and a folder. No real account has been connected yet.
+
+**A pupil.** `apprentice` watches what the owner does with letters, proves on last year that it would have done the
+same, and then asks for one habit at a time. Tried on a mail server with 588 made-up letters. A real mailbox that a
+person sorts by hand has not been tried.
+
+**Forty-two workers,** and none of them carries shared plumbing. Among them: reading mail and a morning brief;
+turning a complaint into a task statement; search over documents and questions to a code map; a card file; a
+Telegram gateway; a nurse that watches and reports; a smith that builds new workers and another one that has code
+written for a step; the lead rail: listings, a verdict, a draft letter, the owner's button; a page of every run; a
+report to the owner.
 
 **Trust labels.** Every message carries a label that only goes down; without one it is low. `examples/aegis` runs a
 payment through it with the real Aegis and a made-up bank: 22 checks and nine tests of the gate alone, crashes among them, 2026-12-22. It has not run with a real bank or
@@ -46,34 +64,50 @@ a live index yet.
 
 **Workers of this machine.** `<instance>/genome/` holds the workers that are not ours; the engine reads it next to the
 shipped `genome/`, and `stem-cell check` tests it. The process jail was tried with that folder as a link to a repository
-elsewhere, 2026-12-22. Not tried: `cell-smith` drafting into it with a live model.
+elsewhere, 2026-12-22. On 2026-12-23 `cell-smith` had Claude Sonnet write a worker into it, inside the jail: 67 seconds,
+35 cents, no line changed by hand, and its first reminder about an unpaid invoice came to the owner as a question.
 
-**Install.** One signed parcel, no internet needed. The release folder is named after its content, so one
-version with different content is two folders and not an overwrite. A health check runs before the switch and
-after it; red after the switch means a rollback. After the install the file fingerprints are remembered, and
-manual edits show up later. Measured on the first install: 4 seconds of machine time, 2 h 35 min of human
-time.
+**Install.** One command, without root: 26 seconds on a bare Ubuntu 24.04, 6 for the next version. The parcel is
+signed. A few libraries come from npm, or inside the parcel for a machine without internet (`pack --vendor`). The
+release folder is named after its content, so one version with different content is two folders and not an
+overwrite. A health check runs before the switch and after it; red after the switch means a rollback. After the
+install the file fingerprints are remembered, and manual edits show up later. The first install of all took 4
+seconds of machine time and 2 h 35 min of human time.
+
+**A copy, and a new home.** The whole install in one file under a password: 2.4 seconds and 18 MB for a machine that
+has worked since autumn, and 2.8 seconds to bring it up again elsewhere. Moving onto a machine that is already
+running was tried too.
 
 **Reports.** Every run of every worker on one page (the Runs tab), and the same answers for an agent over MCP
-(`stem-cell mcp`, read-only). Where the money goes (`cost`), where the seconds go (`time`), what waits for a person (`inbox`),
-which faults stand (`codes`). All four read the same journal, so none of them can flatter.
+(`stem-cell mcp`, read-only). What was done and what it cost goes to the owner once a week or once a day (`report`).
+Where the money goes (`cost`), where the seconds go (`time`), what waits for a person (`inbox`), which faults stand
+(`codes`), what has left (`receipts`). All of them read the same journal, so none of them can flatter. The same runs
+go to OpenTelemetry when it is switched on; looked at in Jaeger.
+
+**Others may look.** `stem-cell view add <name>` gives a person a link to the pages that the owner picks. Nobody can press
+anything through it.
+
+**Firm talks to firm.** An order goes from one machine to another, and the invoice comes back, signed by both, by
+mail or through a door. Tried between two installs on one machine. Two firms have not done it yet.
 
 ## What is missing, by decision and not by oversight
 
-- **Roles and access control.** One owner, who is also the operator. Pages that act are locked: without a
-  token they refuse. Roles come when a second person needs to see a part and not the whole.
+- **Roles.** Others may look, but there is one owner, who is also the operator and answers every question.
 - **Spreading across several machines.** Copies of one worker: yes. A cluster: no.
-- **Ready adapters** to other systems. Each adapter is a separate worker that has to be written. Today there
-  are three: mail, Telegram and one job board.
 - **Automatic repair of the wiring.** A worker that nobody brings work to stands idle, and that is a lawful
   state. Only a person can ask for the missing sender to be built.
+- **Work through the night, a look back at a whole month, a phone call in the evening.** Thought of, and put off.
+
+**Not tried yet:** an ARM processor, a webhook sent by GitHub itself, a comment under a
+real issue, Grafana and Langfuse as the place where the runs go.
 
 ## What comes next, in order
 
-1. **A real install on an unfamiliar machine.** Everything measured so far was measured where the tools were
-   already in place. The goal is under 30 minutes of human time against 2 h 35 min of the first install.
-2. **A month of work for someone real.** Count two things: how many times it got up by itself and how many
-   times a person was needed. The check suites say it is sound; a month makes it trusted.
+1. **An install by a stranger.** The one command was typed by us, on machines of ours. The goal is under 30 minutes until
+   the first useful result, for somebody who has never seen it.
+2. **A month of work for someone real.** Count three things: how many times it got up by itself, how many
+   times a person was needed, and how many steps went over to code. The check suites say it is sound; a month makes it
+   trusted.
 3. **A public demo:** a separate throwaway install, a synthetic world, a quota per visitor and a daily
    spending cap.
 

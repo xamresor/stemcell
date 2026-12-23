@@ -13,6 +13,8 @@
 //   3. the medium imports neither, because the layer below must not know what stands on it
 //   4. a worker's steps import the shared part as TYPES only: a step is handed what it needs
 //   5. a worker that ships is born with tests. `node --test` over an empty folder is green, so nothing else asks
+//   6. an exception from these that nobody needs any more is taken off the list
+//   7. a password goes only to a server that has proved who it is
 //
 // Imports are read with the TypeScript parser. The first version matched `from ".../genome/"` line by line, and
 // `import("…")` or `from "@stem-cell/cell"` walked straight past it (2026-12-22).
@@ -22,6 +24,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { trustsAnybody } from "../cell/src/genomes.js";
 
 export interface Violation {
   file: string;
@@ -162,6 +165,14 @@ function untested(root: string, allowed: ReadonlyMap<string, string>): Violation
     .map((name) => ({ file: `genome/${name}`, rule: "5 · a worker is born with tests", why: "its `npm test` finds no file and is green for that reason — write one test in test/" }));
 }
 
+function trusting(root: string): Violation[] {
+  const genome = join(root, "genome");
+  if (!existsSync(genome)) return [];
+  return readdirSync(genome).flatMap((name) =>
+    trustsAnybody(join(genome, name)).map((at) => ({ file: `genome/${name}/${at}`, rule: "7 · the other side proves who it is", why: "this connection checks no certificate, so a password goes to whoever answers. In Python: context=ssl.create_default_context()" })),
+  );
+}
+
 export interface Exceptions {
   values: ReadonlyMap<string, string>;
   untested: ReadonlyMap<string, string>;
@@ -183,6 +194,7 @@ export function layerViolations(root: string, allowed: Exceptions = { values: VA
     ...reachingUpward(root),
     ...stepsCallingTheEngine(root, allowed.values),
     ...untested(root, allowed.untested),
+    ...trusting(root),
     ...staleExceptions(root, allowed),
   ];
 }

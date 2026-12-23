@@ -6,7 +6,7 @@
 // the caller hands over a Wire (dedupe key + type + opaque body) and this file contains no JSON.parse.
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { openDatabase, type SqlDatabase } from "./sqlite.js";
+import { openStore, type SqlDatabase } from "./sqlite.js";
 import { realClock } from "./clock.js";
 import { ClockWatermark } from "./clock-watermark.js";
 import { migrate, BUS_LADDER } from "./migrate.js";
@@ -20,6 +20,9 @@ export interface SpoolOptions {
   leaseMs?: number;
   clock?: ClockPort;
 }
+
+/** In the queue and due, or claimed by somebody whose lease has run out. Takes the time twice. */
+const CLAIMABLE = "((status IN ('pending', 'waiting') AND next_retry_at <= ?) OR (status = 'processing' AND lease_until <= ?))";
 
 export class Spool implements DeliveryPort {
   private readonly db: SqlDatabase;
@@ -35,17 +38,11 @@ export class Spool implements DeliveryPort {
     // not, so a brand-new organism could not open its own wire. Caught by the landing health gate
     // on 2026-07-31, and the reason that gate exists.
     mkdirSync(dirname(path), { recursive: true });
-    this.db = openDatabase(path);
+    this.db = openStore(path);
     this.baseRetryMs = opts.baseRetryMs ?? 1000;
     this.maxAttempts = opts.maxAttempts ?? 5;
     this.leaseMs = opts.leaseMs ?? 120_000;
     this.clock = opts.clock ?? realClock;
-    // Connection settings, not schema — they are not part of the ladder and cannot run inside its
-    // transactions.
-    this.db.exec(`
-      PRAGMA journal_mode = WAL;
-      PRAGMA busy_timeout = 5000; -- several copies of a cell share this file (mitosis)
-    `);
     // The shape lives in migrate.ts, versioned, because this file outlives every release that opens it.
     migrate(this.db, BUS_LADDER, { label: "bus" });
     // Both deadline columns here are wall-clock instants, and a wall clock steps backwards. See
@@ -53,13 +50,45 @@ export class Spool implements DeliveryPort {
     this.watermark = new ClockWatermark(this.db, [
       { table: "messages", column: "lease_until" },
       { table: "messages", column: "next_retry_at" },
+      { table: "pause", column: "until_ms" },
     ]);
   }
 
-  enqueue(toCell: string, msg: Wire): boolean {
+  /**
+   * Until then nobody is offered a message, whichever process asks, and `why` is what they are told. What is being
+   * worked on goes on to its end. Without an argument the pause is over.
+   */
+  pause(p?: { untilMs: number; why: string }): void {
+    if (p) this.db.prepare(`INSERT OR REPLACE INTO pause (id, until_ms, why) VALUES (1, ?, ?)`).run(p.untilMs, p.why);
+    else this.db.exec(`DELETE FROM pause`);
+  }
+
+  paused(): string | undefined {
+    return (this.db.prepare(`SELECT why FROM pause WHERE until_ms > ?`).get(this.clock.now()) as { why: string } | undefined)?.why;
+  }
+
+  /** The cells that are working on a message at this moment. */
+  atWork(): string[] {
+    const rows = this.db.prepare(`SELECT DISTINCT to_cell FROM messages WHERE status = 'processing' AND lease_until > ?`).all(this.clock.now()) as { to_cell: string }[];
+    return rows.map((r) => r.to_cell);
+  }
+
+  /** Every message that is not done yet, whenever its time comes. */
+  owed(): Omit<Claimed, "attempts">[] {
+    const rows = this.db.prepare(`SELECT seq, to_cell, body FROM messages WHERE status IN ('pending', 'waiting', 'processing') ORDER BY seq`).all() as { seq: number; to_cell: string; body: string }[];
+    return rows.map((r) => ({ seq: r.seq, toCell: r.to_cell, body: r.body }));
+  }
+
+  /** Not to be done any more. It lies among the dead letters, where a person can see it. */
+  bury(seq: number): void {
+    this.db.prepare(`UPDATE messages SET status = 'dead' WHERE seq = ? AND status <> 'done'`).run(seq);
+  }
+
+  enqueue(toCell: string, msg: Wire, afterMs = 0): boolean {
+    const now = this.clock.now();
     const res = this.db
-      .prepare(`INSERT OR IGNORE INTO messages (to_cell, idem_key, type, body, created_at) VALUES (?, ?, ?, ?, ?)`)
-      .run(toCell, msg.idemKey, msg.type, msg.body, this.clock.now());
+      .prepare(`INSERT OR IGNORE INTO messages (to_cell, idem_key, type, body, created_at, status, next_retry_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .run(toCell, msg.idemKey, msg.type, msg.body, now, afterMs > 0 ? "waiting" : "pending", afterMs > 0 ? now + afterMs : 0);
     return Number(res.changes) > 0;
   }
 
@@ -73,6 +102,20 @@ export class Spool implements DeliveryPort {
    * the reclaim counts as an attempt, so a poison message that keeps killing workers goes dead and
    * surfaces on the dead counter instead of looping forever.
    */
+  ready(): string[] {
+    const now = this.clock.now();
+    this.db.exec("BEGIN IMMEDIATE"); // the repair of the deadlines belongs to the question, as in claimNext
+    try {
+      this.watermark.sync(now);
+      const rows = this.paused() ? [] : (this.db.prepare(`SELECT DISTINCT to_cell FROM messages WHERE ${CLAIMABLE}`).all(now, now) as { to_cell: string }[]);
+      this.db.exec("COMMIT");
+      return rows.map((r) => r.to_cell);
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
   claimNext(cell: string, idemKey?: string): Claimed | undefined {
     const now = this.clock.now();
     this.db.exec("BEGIN IMMEDIATE");
@@ -80,14 +123,15 @@ export class Spool implements DeliveryPort {
       // Inside the transaction, because the repair and the comparison it protects must not be
       // separable: another copy claiming between the two would read half-healed deadlines.
       this.watermark.sync(now);
+      if (this.paused() !== undefined) {
+        this.db.exec("COMMIT");
+        return undefined;
+      }
       for (;;) {
         const row = this.db
           .prepare(
             `SELECT seq, to_cell, body, attempts, status FROM messages
-             WHERE to_cell = ? AND (? IS NULL OR idem_key = ?) AND (
-               (status = 'pending' AND next_retry_at <= ?)
-               OR (status = 'processing' AND lease_until <= ?)
-             ) ORDER BY seq LIMIT 1`,
+             WHERE to_cell = ? AND (? IS NULL OR idem_key = ?) AND ${CLAIMABLE} ORDER BY seq LIMIT 1`,
           )
           .get(cell, idemKey ?? null, idemKey ?? null, now, now) as { seq: number; to_cell: string; body: string; attempts: number; status: string } | undefined;
         if (!row) {
@@ -168,8 +212,13 @@ export class Spool implements DeliveryPort {
     ).n;
   }
 
-  deadCount(cell: string): number {
-    return (this.db.prepare(`SELECT COUNT(*) AS n FROM messages WHERE to_cell = ? AND status = 'dead'`).get(cell) as { n: number }).n;
+  waiting(cell: string): { count: number; nextMs?: number } {
+    const r = this.db.prepare(`SELECT COUNT(*) AS n, MIN(next_retry_at) AS at FROM messages WHERE to_cell = ? AND status = 'waiting'`).get(cell) as { n: number; at: number | null };
+    return { count: r.n, ...(r.at === null ? {} : { nextMs: r.at }) };
+  }
+
+  deadCount(cell: string, sinceMs = 0): number {
+    return (this.db.prepare(`SELECT COUNT(*) AS n FROM messages WHERE to_cell = ? AND status = 'dead' AND created_at >= ?`).get(cell, sinceMs) as { n: number }).n;
   }
 
   recordOutput(fromCell: string, msg: Wire): void {
@@ -191,7 +240,7 @@ export class Spool implements DeliveryPort {
   /**
    * Forget settled history: `done` messages and output rows older than the cutoff.
    *
-   * Never touches pending, processing or dead. Unfinished work is still owed to someone, and a dead
+   * Never touches pending, waiting, processing or dead. Unfinished work is still owed to someone, and a dead
    * letter is the only trace of a poison message — both must age out by being resolved, not by the
    * clock. This lives here rather than in a cell because the tables belong to the wire: the first
    * cell the organism ever forged wrote its own DELETE against them, and that is why a human reads

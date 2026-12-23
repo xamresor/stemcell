@@ -68,11 +68,13 @@ test("a bid is posted once with the form's token, and the outcome carries GetaPr
   assert.equal(post.form!.get("Cost"), "200");
   assert.equal(post.form!.get("JobId"), "486797");
   assert.equal(post.form!.get("AvailableDates"), "29/10/2026");
+  assert.deepEqual(r.did, { what: "bid", to: "https://getapro.lv/job/details/486797", content: { cost: 200, message: "Labdien! Teksts." } }, "for the receipt");
 
   // pressed twice: the second press never reaches the site
   const again = site([fx("view-486797-form.html")]);
   const r2 = await send(ctx, again.http, NOW + 1000);
   assert.equal(outcome(r2).payload["ok"], false);
+  assert.equal(r2.did, undefined, "nothing was done, so there is nothing to give a receipt for");
   assert.equal(again.calls.length, 0);
   cleanup();
 });

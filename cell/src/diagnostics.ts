@@ -42,6 +42,19 @@ export abstract class RunStopped extends Error {
   soFar?: Omit<RunOutcome, "status" | "error">;
 }
 
+/** Whoever was asked to act ended, or was ended, without saying how it went. What happened outside by then, nobody knows. */
+export class NoAnswer extends Error {
+  constructor(
+    /** "its worker", or the service */
+    readonly who: string,
+    message: string,
+    cause?: unknown,
+  ) {
+    super(message, { cause });
+    this.name = "NoAnswer";
+  }
+}
+
 export interface FreezeFrame {
   executor: string;
   /** the input-class signature, and also the pending→confirmed grouping key */
@@ -113,7 +126,7 @@ export function diagnose(journal: JournalPort, opts: { confirmAfter: number }): 
   const { confirmAfter } = opts;
   const all = journal.readRaw();
   const dtcs = all.filter((e) => (e as { kind?: string }).kind === "dtc") as unknown as DtcEvent[];
-  const okSteps = all.filter((e: StepEvent) => e.kind !== "dtc" && (e.status ?? "ok") === "ok");
+  const okSteps = all.filter((e: StepEvent) => e.kind === undefined && (e.status ?? "ok") === "ok");
 
   const groups = new Map<string, DtcEvent[]>();
   for (const d of dtcs) {

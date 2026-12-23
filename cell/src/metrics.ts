@@ -4,19 +4,15 @@
 // which is fine for one owner watching one box and useless for the case that matters: nobody is
 // looking, at three in the morning, and the backlog has been climbing for six hours.
 //
-// **Prometheus text, and deliberately not OTLP.** OTLP means a dependency, a background exporter, a
-// collector to run, and a second thing that can be misconfigured — for an organism whose whole shipping
-// story is "one signed tarball, no network at landing" that is a bad trade. The text exposition format
-// is a string this file builds from the ports it is handed, every scraper on earth reads it, and the
-// Otel collector reads it too via its prometheus receiver. If OTLP is ever genuinely needed, it is a
-// receiver away and nothing here changes.
+// **Prometheus text**: a string this file builds from the ports it is handed, for whoever comes and asks. A
+// monitoring service that wants to be told instead, and the story of single runs, is telemetry.ts.
 //
 // Everything here is READ. It opens nothing the console does not already open, it computes nothing the
 // pages do not already compute, and it is exactly as safe to expose as `/_health` — which is to say: on
 // loopback, to somebody who could read the pages anyway.
 import type { BudgetPort, DeliveryPort, JournalPort } from "@stem-cell/medium";
 import { humanInbox, runsInLastHour } from "./projections.js";
-import { judgeCopies, readHeartbeats } from "./liveness.js";
+import { copiesOf } from "./liveness.js";
 
 /** One cell, as much of it as the door knows without reading a manifest off disk. */
 export interface MetricCell {
@@ -128,8 +124,8 @@ export function renderMetrics(input: MetricsInput): string {
     // A dead copy used to be invisible: the lease quietly covered for it and nothing said so. Two
     // gauges, because "gone" and "silent" want different alerts — one is restarted, the other is looked
     // at by a person before anybody starts a second one. See liveness.ts.
-    const copies = judgeCopies(readHeartbeats(input.instanceRoot), input.nowMs);
-    e.family("stemcell_copy_state", "gauge", "1 for the state this copy is in, 0 for the others: alive · gone (pid missing) · silent (running but not beating).");
+    const copies = copiesOf(input.instanceRoot, input.nowMs);
+    e.family("stemcell_copy_state", "gauge", "1 for the state this copy is in, 0 for the others: alive · gone (not running any more) · silent (running but not beating).");
     for (const c of copies) {
       for (const state of ["alive", "gone", "silent"] as const) {
         e.sample("stemcell_copy_state", c.state === state ? 1 : 0, { copy: c.id, role: c.role, state });

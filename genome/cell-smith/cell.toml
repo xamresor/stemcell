@@ -20,7 +20,7 @@ name = "cell-smith"
 domain = "engineering"
 workflow = "cell-forge"
 cell_contract_version = 1
-cell_version = "0.5.0"
+cell_version = "0.6.0"
 consumes = ["task.cell.build_requested"]
 produces = ["task.cell.built"]
 
@@ -38,8 +38,10 @@ effects = ["territory.write", "corpus.egress"]
 
 [budget]
 # $2.00 was a guess; the first real forge spent $2.95 and produced a good cell, so the guess was simply
-# wrong rather than protective — a cap that trips on correct work teaches people to raise it blindly.
-max_usd_per_run = 5.0
+# wrong rather than protective — a cap that trips on correct work teaches people to raise it blindly. The next one took
+# $0.39 (2026-12-23, Claude Sonnet 5.6). 5.0 was the whole day of a new install: whoever had asked a model for anything
+# that day got no worker built.
+max_usd_per_run = 3.5
 
 [[codes]]
 code = "P1-duplicate-cell"
@@ -62,7 +64,9 @@ executor = "ai"
 files_to = "{{paths.instanceRoot}}/genome/{{input.name}}"
 # The model reads code here, so it is given the read tools and nothing else (default: no tools at all).
 tools = ["Read", "Glob", "Grep"]
-read_dirs = ["{{paths.instanceRoot}}"]
+# Its examples are the docs and the shipped workers of the engine that runs, and this machine's own workers. Never the
+# whole instance: its .env holds the secrets of everybody (2026-12-23).
+read_dirs = ["{{paths.cellRoot}}/../../docs", "{{paths.cellRoot}}/../../genome", "{{paths.instanceRoot}}/genome"]
 # R7, as a declaration rather than a promise: whatever the survey step found reaches this prompt as SHAPE —
 # names, types, counts, structure — and never as content. Layer 2 does the redaction at the moment the
 # prompt is built, and records how many values it kept out, so "no client data reached the model" is a line
@@ -70,9 +74,9 @@ read_dirs = ["{{paths.instanceRoot}}"]
 # somebody else's machine is switched on at all.
 shape_only = true
 prompt = """
-You are building ONE new cell for this organism. Read `docs/LAYERS.md` first — the three layers and the
-seven rules — then `CLAUDE.md` for the ten invariants, then a live sibling as a shape reference. Read
-`genome/spool-janitor/` before anything else: it is the smallest legal cell and it contains NO CODE AT ALL.
+You are building ONE new cell for this organism. The engine stands in `{{paths.cellRoot}}/../..`. Read
+`genome/spool-janitor/` there before anything else: it is the smallest legal cell and it contains NO CODE AT ALL.
+Then `docs/LAYERS.md` — the three layers and the rules — and a live sibling in `genome/` as a shape reference.
 
 THE REQUEST
   name:     {{input.name}}
@@ -121,6 +125,13 @@ machinery, it means you are reaching for something layer 2 already has, and the 
   · choosing a model                  → nothing. Which model answers is the medium's business.
   · sending your output               → nothing. Return it, and layer 2 emits what produces[] declares.
     Several produced types? The last step returns `emit: [{type, payload}]`. Nothing to send? `emit: []`.
+    Not now but later? `after_ms` on that item; the queue holds it until then.
+  · a letter or a message to a person → produce `task.comms.send_requested` with {to, text, subject?}, where `to` is the
+    name of a place in the owner's address book. Never an address, a password, a mail or chat library: the courier has
+    them, and it is the courier that decides whether a person must see the letter first.
+  · another outside service           → executor = "tool" with server, tool, args and once, and "tools" in needs[]. The
+    owner has connected the service and holds its key. Never a connector of your own.
+  · something was done out there       → the step that did it returns `did: {what, to, content}`: that is the receipt.
   · a step in another language        → worker = "python3 steps/thing.py" instead of module.
   · "a human must look"               → return { needsHuman: "the reason" }. Never a deliberately missing
     file, and never a lie about success.

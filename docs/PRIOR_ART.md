@@ -36,7 +36,7 @@ ours; these ideas are theirs:
 | a price nobody named is unknown, and counts at the whole reserve | `medium/src/ledger.ts`, `cell/src/spend.ts` |
 | a cut run goes on from the steps it finished | `medium/src/progress.ts`, `cell/src/progress.ts` |
 | an action outside is marked first and never replayed | `once` in the manifest |
-| a provider that says "later" is waited for, and costs no attempt | `medium/src/model-price.ts`, `cell/src/model-wait.ts` |
+| a provider that says "later" is waited for, and costs no attempt | `medium/src/model-price.ts`, `cell/src/wait.ts` |
 | code may abstain, and then the model answers | `askModel` in a step's result |
 | new code is tried on past inputs first | `cell/src/cases.ts`, `cell/src/rehearsal.ts` |
 | the owner's standing corrections, in the owner's words | `cell/src/corrections.ts` |
@@ -44,7 +44,24 @@ ours; these ideas are theirs:
 | local models through Ollama's own API, with the room named in each request | `medium/src/model-ollama.ts` |
 | kill the program at every write and look | `cell/test/crash.test.ts`, `harness/stress` |
 
-Not taken, on purpose: several agent harnesses, telemetry, installing from the network, Docker as a must.
+Not taken, on purpose: several agent harnesses, Docker as a must.
+
+**3.31.0 closes the gap that stood in this table (2026-12-23).** A model now writes the code of a step from its own past
+answers, and an install takes one command. AgentRun had both before us. Two things we do differently: the owner is
+asked before the code answers, unless the price of a mistake is written down; and every part of the code has to be
+right on a real case before it may answer alone. What else in 3.31.0 is not our idea:
+
+| idea | whose | where it lives here |
+|---|---|---|
+| outside services are reached over one protocol | [Model Context Protocol](https://modelcontextprotocol.io) | `medium/src/mcp-client.ts` |
+| machines of different owners exchange messages, and each names its card | [A2A](https://a2a-protocol.org) 1.0; ours is one message with one answer, not the whole of it | `docs/PARTNERS.md` |
+| a signed text that anybody can check | JWS, RFC 7515, with Ed25519 | `cell/src/identity.ts` |
+| the names for a model's call in telemetry | the GenAI conventions of [OpenTelemetry](https://opentelemetry.io) | `cell/src/telemetry.ts` |
+| "answer later if I cannot wait" | RFC 7240, `Prefer` | `cell/src/http.ts` |
+| a shared skill can be good on every ordinary case and bad on its trigger | Qiao et al., [Cross-Client Skill Poisoning in Federated Agent Systems](https://arxiv.org/abs/2612.26296), December 2026 | `cell/src/ways.ts`, `cell/src/skill.ts` |
+
+The answer to that last paper, a score for each part of the code by the coverage counters of V8, we have not seen
+elsewhere. We looked for one evening, so that says little.
 
 The harness layer is commoditising in parallel — multi-agent orchestration, scaffolding, managed
 agent platforms. Nothing there is a moat either.

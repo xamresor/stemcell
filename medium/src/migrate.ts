@@ -83,6 +83,11 @@ export function migrate(db: SqlDatabase, ladder: Migration[], opts: { target?: n
     const step = steps[v - 1]!;
     db.exec("BEGIN IMMEDIATE");
     try {
+      // asked again with the store in hand: another process may have taken this step while this one waited for it
+      if (schemaVersion(db) >= v) {
+        db.exec("ROLLBACK");
+        continue;
+      }
       step.up(db);
       stamp(db, v);
       db.exec("COMMIT");
@@ -130,7 +135,7 @@ export const BUS_LADDER: Migration[] = [
           idem_key      TEXT NOT NULL,
           type          TEXT NOT NULL,
           body          TEXT NOT NULL,
-          status        TEXT NOT NULL DEFAULT 'pending', -- pending|processing|done|dead
+          status        TEXT NOT NULL DEFAULT 'pending', -- pending|waiting|processing|done|dead
           attempts      INTEGER NOT NULL DEFAULT 0,
           next_retry_at INTEGER NOT NULL DEFAULT 0,
           lease_until   INTEGER NOT NULL DEFAULT 0,
@@ -154,6 +159,16 @@ export const BUS_LADDER: Migration[] = [
     // in it are owed to someone. Version 0 is "before this file existed", and the tables are
     // compatible with it, so the honest down is to stamp and keep the data.
     down: () => {},
+  },
+  {
+    // A message may be told to wait for its time (2026-12-23), under a status of its own: 'waiting'. The table is the
+    // same. An older release claims 'pending' only and would never offer these, so on the way down they become that:
+    // it still keeps their time, and only counts them as backlog.
+    //
+    // And everybody may be told to rest: while a copy of the instance is made, or because it lives elsewhere now.
+    version: 2,
+    up: (db) => db.exec(`CREATE TABLE IF NOT EXISTS pause (id INTEGER PRIMARY KEY CHECK (id = 1), until_ms INTEGER NOT NULL, why TEXT NOT NULL)`),
+    down: (db) => db.exec(`UPDATE messages SET status = 'pending' WHERE status = 'waiting'; DROP TABLE IF EXISTS pause`),
   },
 ];
 

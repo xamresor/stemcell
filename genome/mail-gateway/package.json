@@ -1,9 +1,9 @@
 {
   "name": "@stem-cell/mail-gateway",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
-  "description": "The e-mail organ: the owner's mail in as envelopes (allowed senders only), the book's replies and digests out over SMTP; IMAP/SMTP from the Python standard library, zero LLM, fixture-driven offline.",
+  "description": "Reads and sends mail: in from the senders you allow and nobody else, out over SMTP. IMAP and SMTP from Python's standard library, zero LLM, and it can be tried without a mailbox.",
   "scripts": { "test": "tsx --test test/*.test.ts", "typecheck": "tsc --noEmit" },
   "dependencies": { "@stem-cell/cell": "*" }
 }

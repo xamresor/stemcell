@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MemoryDelivery, MemoryJournal, Ledger, fixedClock } from "@stem-cell/medium";
-import { Cell, StaticRegistry, parseManifest } from "@stem-cell/cell";
+import { Cell, StaticRegistry, parseManifest, readReceipts } from "@stem-cell/cell";
 
 const CELL_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const ORG_ROOT = join(CELL_ROOT, "..", "..");
@@ -65,11 +65,11 @@ test("a poll turns the OWNER's mail into envelopes, drops the stranger's unread,
   f.cleanup();
 });
 
-test("with no allowed senders the gateway reads nobody and says so to a person", { skip }, async () => {
+test("with no allowed senders the gateway reads nobody, and a machine that only sends is not asked about it every hour", { skip }, async () => {
   const f = await open({});
   const r = await f.cell.invoke({}, { type: "task.comms.mail_poll_due", idempotencyKey: "poll:3" });
-  assert.equal(r.status, "needs_human");
-  assert.match(r.error ?? "", /allowedSenders/);
+  assert.equal(r.status, "ok", r.error ?? "");
+  assert.deepEqual(r.emitted, []);
   f.cleanup();
 });
 
@@ -81,6 +81,9 @@ test("a send request in fixture mode lands in the outbox as evidence and leaves 
   assert.ok(existsSync(outbox));
   assert.match(readFileSync(outbox, "utf8"), /Contact book/);
   assert.deepEqual(r.emitted, [], "sending produces nothing on the wire");
+  assert.deepEqual(readReceipts(f.root).map((x) => x.deed), [{ what: "mail (a trial: it stayed in the outbox file)", to: "owner@example.org", content: { subject: "Contact book · 2026-09-10", text: "⏰ Overdue (1)\n• Anna Berg …" } }]);
+  await f.cell.invoke({ to: "owner@example.org", text: "May I?", own: true }, { type: "task.comms.mail_send_requested", idempotencyKey: "send:own" });
+  assert.equal(readReceipts(f.root).length, 1, "a word to the owner himself needs no receipt");
   const empty = await f.cell.invoke({ to: "", text: "" }, { type: "task.comms.mail_send_requested", idempotencyKey: "send:2" });
   assert.equal(empty.status, "needs_human");
   f.cleanup();
@@ -131,7 +134,7 @@ test("feeds alone are enough to read a mailbox — an instance may have no owner
 });
 
 // ── the IMAP half, against a mailbox that misbehaves ─────────────────────────
-interface Answer { ok: boolean; needsHuman?: boolean; error?: string; flagged: number; timeout: number | null; output?: { emit: { payload: Record<string, unknown> }[]; [k: string]: unknown } }
+interface Answer { ok: boolean; needsHuman?: boolean; error?: string; flagged: number; bodies: number; timeout: number | null; output?: { emit: { payload: Record<string, unknown> }[]; [k: string]: unknown } }
 
 /** test/fake_imap.py runs the worker's own poll() with a fake server; one answer for each poll. */
 function imap(scenario: Record<string, unknown>): Answer[] {
@@ -180,6 +183,27 @@ test("with authServer set, the owner's address is not enough: that server must h
   assert.equal(again!.ok, true, "and it is said once, not on every poll");
 });
 
+test("a feed that wants one kind of attachment takes the mails that have it, and leaves the others as they were", { skip }, () => {
+  const parcel = { name: "order.jose", type: "application/jose", text: "a.b.c" };
+  const mill = { from: "mill@example.com" };
+  const feeds = [{ ...mill, source: "partner:mill", only: "application/jose" }];
+  const mails = [
+    { id: 1, ...mill, files: [{ name: "price.pdf", type: "application/pdf", text: "%PDF" }] },
+    { id: 2, ...mill },
+    { id: 3, ...mill, files: [{ name: "price.pdf", type: "application/pdf", text: "%PDF" }, parcel] },
+    { id: 4, ...mill, files: [{ ...parcel, text: "x".repeat(70_000) }] },
+  ];
+  const [a] = imap({ mails, config: { feeds } });
+  assert.equal(a!.ok, true, a!.error);
+  assert.deepEqual(ids(a!), ["<3@x>", "<4@x>"]);
+  assert.deepEqual([a!.flagged, a!.bodies, a!.output!["dropped"]], [2, 2, 2], "a letter written by a person there stays unread for the owner");
+  const [third, fourth] = a!.output!.emit.map((e) => e.payload);
+  assert.deepEqual([third!["source"], third!["text"], third!["attachments"]], ["partner:mill", "hi 3", [parcel]]);
+  assert.deepEqual(fourth!["attachments"], [], "what is too large for a message is not taken along");
+  const [plain] = imap({ mails: [mails[2]!], config: { feeds: [{ ...mill, source: "mill" }] } });
+  assert.equal("attachments" in plain!.output!.emit[0]!.payload, false, "and a feed that asks for none gets none");
+});
+
 test("a subject with a line break is one header line, not a crash", { skip }, async () => {
   const f = await open({ allowedSenders: ["owner@example.org"] });
   const r = await f.cell.invoke({ to: "owner@example.org", subject: "Re: note\nBcc: everyone@example.org", text: "ok" }, { type: "task.comms.mail_send_requested", idempotencyKey: "send:nl" });
@@ -189,8 +213,24 @@ test("a subject with a line break is one header line, not a crash", { skip }, as
   f.cleanup();
 });
 
+test("whoever shows a certificate of their own at the mail server's address never hears the password", { skip: skip || spawnSync("openssl", ["version"]).status !== 0 }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "sc3-tls-"));
+  const [crt, key] = [join(dir, "c.pem"), join(dir, "k.pem")];
+  assert.equal(spawnSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=stranger.example", "-keyout", key, "-out", crt]).status, 0);
+  for (const type of ["task.comms.mail_poll_due", "login"]) {
+    const request = { protocol: 1, runId: "r", type, config: { user: "me@example.org", allowedSenders: ["me@example.org"], imapHost: "127.0.0.1", imapPort: "PORT" }, paths: { cellOut: dir } };
+    const p = spawnSync("python3", [join(CELL_ROOT, "test", "stranger.py"), crt, key, JSON.stringify(request)], { encoding: "utf8", timeout: 20_000 });
+    assert.equal(p.status, 0, p.stderr);
+    const a = JSON.parse(p.stdout) as Answer & { heard: string[] };
+    assert.equal(a.ok, false);
+    assert.match(a.error!, /127\.0\.0\.1 did not prove that it is 127\.0\.0\.1 .*so the password was not sent/);
+    assert.deepEqual(a.heard, []);
+  }
+  rmSync(dir, { recursive: true, force: true });
+});
+
 // ── the SMTP half: a mail that may have gone is not sent again ───────────────
-interface Sent { ok: boolean; needsHuman?: boolean; error?: string; taken: string[]; output?: { sent: { to: string } } }
+interface Sent { ok: boolean; needsHuman?: boolean; error?: string; taken: string[]; files: string[][]; output?: { sent: { to: string } }; did?: { what: string; to: string; content?: { attachments?: string[] } } }
 
 /** test/fake_smtp.py runs the worker's own send() with a server that breaks where it is told to. */
 function smtp(scenario: Record<string, unknown>): Sent {
@@ -214,11 +254,38 @@ test("the connection dies while the mail is handed over: it may have gone, so a 
   }
 });
 
+test("a login is tried both ways, and what is wrong is said in the server's words and never in the password's", { skip }, () => {
+  const tried = (o: object): [boolean, string | undefined] => {
+    const a = smtp({ login: true, config: { imapHost: "in.example" }, ...o });
+    assert.deepEqual(a.taken, [], "nothing is sent");
+    return [a.ok, a.error];
+  };
+  assert.deepEqual(tried({}), [true, undefined]);
+  assert.deepEqual(tried({ config: {}, breaks: "login" }), [false, "h said: bad credentials"], "a mailbox that is only sent from");
+  assert.deepEqual(tried({ breaks: "box" }), [false, "in.example said: [AUTHENTICATIONFAILED] Invalid credentials"]);
+  assert.deepEqual(tried({ breaks: "connect" }), [false, "h said: timed out"]);
+  assert.deepEqual(tried({ breaks: "letter" }), [false, "the password has a letter that mail servers do not take"]);
+});
+
 test("a server that says goodbye badly has the mail all the same", { skip }, () => {
   for (const smtpPort of [465, 587]) {
     const a = smtp({ breaks: "goodbye", config: { smtpPort } });
     assert.equal(a.ok, true, a.error);
     assert.equal(a.taken.length, 1);
+    assert.deepEqual([a.did!.what, a.did!.to], ["mail", "you@example.org"]);
+  }
+});
+
+test("a mail takes a file along, and its receipt names it", { skip }, () => {
+  const a = smtp({ files: [{ name: "order.jose", type: "application/jose", text: "a.b.c" }] });
+  assert.equal(a.ok, true, a.error);
+  assert.deepEqual(a.files, [["order.jose", "application/jose", "a.b.c"]]);
+  assert.deepEqual(a.did!.content!.attachments, ["order.jose"]);
+  for (const bad of [{ name: "x", type: "jose", text: "a" }, { name: "x", type: "application/jose" }, "x"]) {
+    const no = smtp({ files: [bad] });
+    assert.equal(no.needsHuman, true);
+    assert.match(no.error!, /an attachment is \{name, type, text\}/);
+    assert.deepEqual(no.taken, []);
   }
 });
 

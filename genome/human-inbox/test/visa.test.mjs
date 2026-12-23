@@ -30,13 +30,16 @@ const REGISTRY = new StaticRegistry([
 
 const ctxFor = (root, type, input) => ({ type, input, config: { defaultOwner: "Romans", defaultDueHours: 48 }, paths: { cellOut: root }, state: {} });
 const VERDICT = { cell: "waiter", type: "task.nobody.sends_this" };
+/** What others may hear. The notes that this worker sends itself for later are not among it. */
+const news = (res) => (res.output.emit ?? []).map((e) => e.type).filter((t) => t !== "task.human.decision_waits");
 
 test("only human-inbox may put the organism's one imperative on the wire", () => {
   const m = parseManifest(readFileSync(join(CELL_ROOT, "cell.toml"), "utf8"));
   assert.ok(m.produces.includes("task.cell.build_requested"));
   assert.ok(m.consumes.includes("task.ops.wiring_broken"), "and it is woken by the nurse's finding");
-  // Layer 2 refuses an undeclared emission, so this list IS the bound on what a person may authorise.
-  assert.deepEqual(m.produces.filter((t) => /_requested$/.test(t)), ["task.cell.build_requested"]);
+  // Layer 2 refuses an undeclared emission, so this list IS the bound on what a person may authorise. The other one is
+  // the question itself on its way to the owner; whatever else it might carry, the courier asks about it again.
+  assert.deepEqual(m.produces.filter((t) => /_requested$/.test(t)), ["task.comms.send_requested", "task.cell.build_requested"]);
 });
 
 test("the nurse's finding becomes a question with an owner, a deadline and real options", async () => {
@@ -44,7 +47,7 @@ test("the nurse's finding becomes a question with an owner, a deadline and real 
   const res = await pending(ctxFor(root, "task.ops.wiring_broken", VERDICT));
 
   assert.equal(res.output.open, 1);
-  assert.equal(res.output.emit, undefined, "asking is not work — nothing downstream moves yet");
+  assert.deepEqual(news(res), [], "asking is not work — nothing downstream moves yet");
   const [d] = res.output.decisions;
   assert.equal(d.id, "wiring:waiter:task.nobody.sends_this");
   assert.equal(d.owner, "Romans");
@@ -88,7 +91,7 @@ test("a deadline running out does NOT authorise the work", async () => {
   ctx.config = { ...ctx.config, defaultDueHours: -1 }; // already past due when it is written
   const res = await pending(ctx);
 
-  const types = res.output.emit.map((e) => e.type);
+  const types = news(res);
   assert.deepEqual(types, ["task.human.decision_overdue"], "the silence is announced, loudly");
   assert.ok(!types.includes("task.cell.build_requested"), "and it authorises nothing");
   assert.equal(res.output.decisions[0].chose, undefined, "nothing was chosen, and nothing pretends otherwise");

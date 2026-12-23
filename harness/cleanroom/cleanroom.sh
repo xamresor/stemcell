@@ -97,8 +97,8 @@ cmd_land() {
     set -e
     rm -rf /stage && mkdir -p /stage
     tar -xzf /pkg/$TARBALL -C /stage
-    cd /stage && npm ci --no-audit --no-fund --silent
-  "
+    cd /stage && npm ci --no-audit --no-fund --loglevel=error
+  " || { echo "  ❌ the libraries did not come, see npm above"; return 1; }
   local landargs=(--package "/pkg/$TARBALL" --manifest "/pkg/$MANIFEST" --target /organism)
   if [ -n "${STEM_CELL_PUBLIC_KEY:-}" ]; then
     in_box mkdir -p /keys

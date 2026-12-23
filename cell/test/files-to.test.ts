@@ -92,11 +92,14 @@ name = "check"
 executor = "code"
 module = "steps/check.ts"
 `);
-  const ai = makeAiExecutor({ model: { name: "fake", call: async () => ({ text: ANSWER, costUsd: 0 }) }, budget: { authorize: () => ({ holdId: "h" }), capture: () => {}, release: () => {} }, capUsd: 1, cellName: "t", cwd: "/c" } as never);
+  let asked = 0;
+  const ai = makeAiExecutor({ model: { name: "fake", call: async () => (asked++, { text: ANSWER, costUsd: 0 }) }, budget: { authorize: () => ({ holdId: "h" }), capture: () => {}, release: () => {} }, capUsd: 1, cellName: "t", cwd: "/c" } as never);
   const ctx = (id: string) => ({ runId: "r", cell: "t", workflow: "w", type: "x", input: { id }, state: {}, config: {}, paths: { cellRoot: "/c", cellOut: out, cellRuns: "/c/runs", instanceRoot: "/i" } });
   const r = await ai(m.steps[0]!, ctx("T-7") as never);
   assert.deepEqual((r.output as { files: string[] }).files, [join(out, "T-7", "description.md"), join(out, "T-7", "notes", "reasoning.md")]);
   assert.equal(r.evidence, undefined, "which files count as evidence is the checking step's call");
   await assert.rejects(() => ai(m.steps[0]!, ctx("../../etc") as never), /outside/);
+  await assert.rejects(() => ai(m.steps[0]!, ctx(undefined as never) as never), /a value this run does not carry/);
+  assert.equal(asked, 1, "an answer that could be put nowhere is not bought");
   rmSync(out, { recursive: true, force: true });
 });

@@ -1,0 +1,5 @@
+{
+  "_comment": "Off until the owner switches it on: it shows a model what other workers have read (stem-cell on step-smith). It writes when the nurse says that it is time, and `stem-cell learn <worker>/<step>` makes it write now.",
+  "enabled": false,
+  "model": "sonnet"
+}

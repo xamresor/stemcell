@@ -1,6 +1,7 @@
 # deployment data — per client, never here
 out/
 runs/
+/before-*/
 *.sqlite
 *.sqlite-*
 events.jsonl

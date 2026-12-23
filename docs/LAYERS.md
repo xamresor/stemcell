@@ -107,6 +107,11 @@ site carry the instance's, and provenance is then visible from the file itself.
 shapes — never rows, mail bodies or names. A filter sits between recon and the model, and a test proves
 it ran. Real values, when genuinely needed, are a human-approved list.
 
+(2026-12-23: this holds for the smith that builds workers. `genome/step-smith` writes code for one step from what a
+model has answered there, and a rule cannot be read off a shape. So it does show real letters to a model, but only to one
+of the maker that has read them already or to one on this machine; it ships switched off; and what comes out is
+treated as a stranger's program, see "Learned code" below.)
+
 **R8 · There are two kinds of cell, and they are allowed different things.**
 
 The invariants above are written for a cell that does WORK. A cell that draws a SCREEN has a different
@@ -178,6 +183,61 @@ unless the owner vouched for that cell. The vouch counts only when the cell's fo
 same name. A step that reads other runs (`observe`) or a model that can read files by itself (Codex) always lowers the run, and an
 answer kept for replay keeps the label it was made with. The label is not signed: it stops poisoned text, not a process that
 can write to the queue. An irreversible act needs a gateway at the exit as well.
+
+## What stands where since 3.31.0
+
+Each of these has its reason at the head of the file that is named. Here is only what holds them together.
+
+**Services and models belong to the medium.** A worker names a tool (`executor = "tool"`, `server`, `tool`, `args`)
+and holds neither the address nor the key. The owner's list of services is `out/config/connections.json`
+(`medium/src/connections.ts`, spoken to over MCP by `medium/src/mcp-client.ts`), the list of models
+`out/config/models.json` (`medium/src/model-list.ts`). To connect allows nothing: a tool is granted by name and to a
+worker by name. A call without an answer is `closed`, `refused` or `unknown`: the first waits, the second is said to
+a person, the third is never repeated by itself.
+
+**A jailed worker asks through its parent.** In the jail there are no logins and no keys. The process outside
+(`cell/src/sandbox.ts`, `medium/src/way-out.ts`) puts the question to the model or the tool and hands the answer in.
+It gives the worker only what the worker's manifest names.
+
+**Sent for later.** An emitted item may carry `after_ms`: the queue holds it until then. That is how the courier
+waits before a letter leaves and how `human-inbox` reminds. A cell never receives its own output, unless it has sent
+it for later.
+
+**One story, one `trace`.** A message carries the run that caused it (`cause`) and the story it belongs to
+(`trace`). When a run is over, one journal line of the kind `run` says who asked, how it ended, how long it took and
+what it cost (`cell/src/run-line.ts`). The owner's report (`cell/src/view-report.ts`) and OpenTelemetry
+(`cell/src/telemetry.ts`) are made from these lines, and a receipt (`cell/src/receipt.ts`) names the runs that led to it.
+Nobody counts anything a second time.
+
+**Out through one worker.** `task.comms.send_requested {to, text}` names a place, and `genome/courier` alone knows
+where that is and what has to happen before. A letter's name is a hash of its words and its address, so a person's
+yes is good for exactly these. With the price of a mistake given, it asks only while the chance of one, by what the
+owner has corrected, refused or stopped of this writer, times that price is more than a question costs; one in
+twenty is shown anyway.
+
+**Learned code** (`cell/src/lesson.ts`, `learned.ts`, `pure.ts`, `ways.ts`). It lies with the machine's data in
+`out/learned/<cell>/<step>/`, never in the worker's folder, so a release does not touch it.
+- The engine holds the exam, not the worker that asks for one. Every third answer is kept from the writer.
+- The code runs in a jail of its own without files, network, clock or chance. All that is left to it is a wrong answer.
+- V8 tells which parts of the code a question went through. A part answers alone once it has been right on a real
+  case, and in at least four of five (`policy.codability.wayAt`). Otherwise the model is asked.
+- One answer in twenty is checked against the model. Code that is wrong goes back to `trying`.
+- The nurse says when it is due, `step-smith` has it written, `step-switch` asks the owner. The engine starts none of
+  this by itself.
+
+**A skill** (`cell/src/skill.ts`) is that code in one signed file, for another machine. What the giver says of it
+decides nothing: the taker's machine tries it on its own answers, and after that every way through it has to prove
+itself again. The key that signs is the machine's own (`cell/src/identity.ts`), the same that partners know it by.
+
+**Doors for others stand apart from the door for the owner.** The glass door (`cell/src/glass.ts`) asks the working door
+for one named page with GET, and passes nothing else on. The partners' door (`scripts/cli/partner-door.ts`) puts a signed
+parcel on the queue and runs no worker. Both are processes of their own, and off until they are wanted.
+
+**An `invoke` route answers when the run is over, unless the caller cannot wait.** With `Prefer: respond-async,
+wait=7` (RFC 7240) it answers 202 after seven seconds and the run goes on. GitHub hangs up after ten.
+
+**A gateway proves who it is, and so does the other side.** A shipped worker that opens a connection with a password
+checks the certificate of whoever answers (`scripts/lint-layers.ts`, rule 7). Up to 3.30.0 the mail gateway did not.
 
 ## Replacing v2
 

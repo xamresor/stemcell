@@ -1,0 +1,50 @@
+# mail-habits — sees where the owner puts the letters of a mailbox, and puts them there itself once that was allowed. In
+# Python, whose standard library speaks IMAP. Zero LLM.
+#
+# WHY IT EXISTS (2026-12-23). The apprentice (genome/apprentice) learns by watching, and somebody has to watch. This is
+# the eyes and the hands; what is a habit, and whether it may be taken over, is not decided here.
+#
+#   · It looks once an hour, with the folders opened read-only. It reads the heads of the letters (who, about what, when)
+#     and never the text of one. Heads stay on this machine: they go to another worker, and no model is asked anything.
+#   · It moves a letter only out of the inbox, only the ones that it was told, and not when a star or an answer shows that
+#     the owner is at it. It deletes nothing: what goes to the trash lies there as long as the mail service keeps it.
+#   · It tells apart what it has moved from what the owner has, and says when the owner has put something back. That is
+#     how the apprentice hears that it was wrong.
+#
+# The mailbox is the owner's own. The one of genome/mail-gateway, where this machine reads its orders and writes from,
+# may be another one, so each has a login of its own. Microsoft 365 lets nobody in with a password, so it cannot be used.
+# A server of one's own with a certificate of its own: SSL_CERT_FILE=<its certificate> in .env, and the certificate lies
+# in the instance's out/config/, where the jail shows it.
+
+name = "mail-habits"
+domain = "comms"
+workflow = "watch-mailbox"
+cell_contract_version = 1
+cell_version = "0.1.0"
+consumes = ["task.comms.mail_look_due", "task.habits.do_requested"]
+# The first look may take several turns, so it wakes itself for the rest.
+produces = ["task.habits.seen", "task.comms.mail_look_due"]
+
+concurrency = 1
+queue_limit = 100
+max_runs_per_hour = 600
+needs = ["delivery", "journal", "clock"]
+
+# it puts letters into other folders of a mailbox
+effects = ["territory.write"]
+
+[health]
+env = ["MAIL_WATCH_PASSWORD"]
+config = ["imapHost", "user"]
+commands = ["python3"]
+
+[health.ask]
+"territory.write" = "move letters out of your inbox into another folder of the same mailbox, once you have said yes to letters of that kind"
+user = "the mail address whose letters it may watch"
+imapHost = "the server that this mail is read from (Google: imap.gmail.com)"
+MAIL_WATCH_PASSWORD = "the app password, made for this program in the security settings of the mail account; not the one you log in with"
+
+[[steps]]
+name = "mailbox"
+executor = "code"
+worker = "python3 steps/habits.py"

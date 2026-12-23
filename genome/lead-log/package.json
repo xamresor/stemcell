@@ -3,7 +3,7 @@
   "version": "0.1.1",
   "private": true,
   "type": "module",
-  "description": "The ledger of listings: every advert the rails judged, the letter drafted for it and the decision a person made — one read-only page, verdicts from the engine's records, decisions off the wire.",
+  "description": "Shows every listing that was judged, the letter drafted for it and what a person decided. One read-only page: verdicts from the engine's records, decisions off the wire.",
   "scripts": {
     "test": "tsx --test test/*.test.mjs",
     "typecheck": "tsc --noEmit"

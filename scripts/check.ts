@@ -24,8 +24,8 @@ interface Outcome {
   output: string;
 }
 
-/** Half the machine: the tests start processes of their own, and somebody is working on this computer. */
-const AT_ONCE = Math.max(1, Math.min(4, Math.floor(availableParallelism() / 3)));
+/** Not the whole machine: the tests start processes of their own, and somebody is working on this computer, but for CI. */
+const AT_ONCE = Math.max(1, Math.min(4, Math.floor(availableParallelism() / (process.env.CI ? 2 : 3))));
 
 const types = (name: string, project: string): Part => ({ name: `types ${name}`, command: [bin("tsc"), "--noEmit", "-p", project] });
 

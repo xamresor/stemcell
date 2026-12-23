@@ -1,0 +1,15 @@
+{
+  "name": "@stem-cell/mail-habits",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Sees where the owner puts the letters of a mailbox, and puts them there itself once that was allowed. Reads heads and never a text.",
+  "scripts": {
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@stem-cell/cell": "*",
+    "@stem-cell/medium": "*"
+  }
+}

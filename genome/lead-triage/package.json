@@ -3,7 +3,7 @@
   "version": "0.4.0",
   "private": true,
   "type": "module",
-  "description": "Judge new listings against one written rule set: keep or drop, with a reason, and a verifier that refuses invented listings.",
+  "description": "Judges new listings by one written set of rules: keep or drop, with a reason, and a check that refuses invented listings.",
   "scripts": {
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit"

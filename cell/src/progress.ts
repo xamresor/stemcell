@@ -14,6 +14,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, readlinkSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { ClockPort, ProgressPort } from "@stem-cell/medium";
+import type { Deed } from "./receipt.js";
 import type { Spend } from "./spend.js";
 import type { TrustLabel } from "./trust.js";
 
@@ -25,6 +26,8 @@ export interface KeptResult {
   evidence: string[];
   trust?: TrustLabel;
   spend?: Spend;
+  /** what it did outside, in case the process died before the receipt was written */
+  did?: Deed | Deed[];
 }
 
 interface Entry {

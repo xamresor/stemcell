@@ -1,0 +1,8 @@
+{
+  "_comment": "places: the address book, name → where. {\"telegram\": <chat id>}, {\"mail\": \"anna@example.com\"}, {\"mail\": \"*\"} (the letter names the address itself: `address`), {\"partner\": \"mill\"} (a machine from `stem-cell partner`), or {\"server\", \"tool\", \"args\"} for a service from out/config/connections.json, where args may hold {{text}}, {{subject}}, {{address}} and any other field of the letter. \"own\": true = this is the owner: never asked about, never held. Each place may have its own `ask` and `holdMinutes`. ask: \"unverified\" = a person sees a letter first when its content was not vouched for (its trust label is not high); \"always\"; \"never\" (one that was marked as poisoned is asked about even then). \"mistake\": what one wrong letter to this place costs, in dollars; then the unvouched ones are asked about only while the chance of a mistake, by what a person has corrected, refused or stopped of this writer, times this price is more than a question costs (`prices.minute` in organism.json), and one in twenty is shown anyway. holdMinutes: how long a letter that nobody was asked about lies with a \"stop\" under it; 0 = it leaves at once. The stop is a button in the owner's own chat, so without such a place nothing is held. answerPage: the address of the page where you answer, for example https://cells.example.com/cell/human-inbox/; it is written under a question that goes to a place without buttons. Edited by `stem-cell place`.",
+  "enabled": false,
+  "_why_disabled": "the address book is empty; `stem-cell place add` fills it and switches this on",
+  "places": {},
+  "ask": "unverified",
+  "holdMinutes": 5
+}

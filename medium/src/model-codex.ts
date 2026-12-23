@@ -132,6 +132,7 @@ interface CodexEvent {
 
 export class CodexCliModel implements ModelPort {
   readonly name: string;
+  readonly provider = "openai";
   private login?: { onPlan: boolean; at: number };
   constructor(private readonly o: CodexModelOptions = {}) {
     this.name = `cli:${o.command ?? "codex"}${o.model ? `:${o.model}` : ""}`;
@@ -196,7 +197,7 @@ export class CodexCliModel implements ModelPort {
 
     try {
       const { stdout, stderr, code } = await Promise.resolve()
-        .then(() => collect(spawnFn(run, runArgs, { ...(jail === "off" && c.cwd ? { cwd: c.cwd } : {}), stdio: ["ignore", "pipe", "pipe"] }), { timeoutMs, label }))
+        .then(() => collect(spawnFn(run, runArgs, { ...(jail === "off" && c.cwd ? { cwd: c.cwd } : {}), stdio: ["ignore", "pipe", "pipe"], detached: true }), { timeoutMs, label, whole: true, ...(c.signal ? { signal: c.signal } : {}) }))
         .catch((e: unknown) => {
           const f = notAnswered(e, label);
           throw failed(f.message, { nothingSent: f.costUsd === 0, ...(f.retryAfterMs !== undefined ? { retryAfterMs: f.retryAfterMs } : {}) });
@@ -229,7 +230,7 @@ export class CodexCliModel implements ModelPort {
       if (!text.trim()) throw new ModelFailure(`${cmd} answered with no text`, price);
 
       // Codex has no switch for "no tools", so it may have opened any file its jail shows
-      return { text, readOutside: true, ...price, ...(tokens ? { tokens } : {}) };
+      return { text, readOutside: true, ...(model ? { model } : {}), ...price, ...(tokens ? { tokens } : {}) };
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }

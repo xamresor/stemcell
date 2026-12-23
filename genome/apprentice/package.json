@@ -1,0 +1,15 @@
+{
+  "name": "@stem-cell/apprentice",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Watches what the owner does with letters, proves on the past ones that it would have done the same, and only then asks for the job.",
+  "scripts": {
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@stem-cell/cell": "*",
+    "@stem-cell/medium": "*"
+  }
+}

@@ -22,6 +22,15 @@ export interface CollectOptions {
   label: string;
   /** written to its stdin, which is then closed */
   input?: string;
+  /** more characters than this on its stdout, and it is killed: for a program that nobody trusts */
+  most?: number;
+  /** nobody waits for it any more: it is killed */
+  signal?: AbortSignal;
+  /**
+   * It was started with `detached`, so that a Ctrl-C in the terminal does not reach it: an answer that is being paid for
+   * is waited for. Then it is ended here, together with what it has started itself, and also when this process ends.
+   */
+  whole?: boolean;
 }
 
 /** Whether the program ever ran is the difference between "nothing happened" and "nobody knows what happened". */
@@ -40,12 +49,35 @@ export function collect(child: ChildProcess, o: CollectOptions): Promise<Collect
   return new Promise((resolve, reject) => {
     let stdout = "";
     let stderr = "";
-    const timer = setTimeout(() => {
-      child.kill("SIGKILL");
-      reject(new ProcessFailure(`${o.label} timed out after ${o.timeoutMs} ms`, true));
-    }, o.timeoutMs);
+    const kill = (): void => {
+      try {
+        if (o.whole && child.pid) process.kill(-child.pid, "SIGKILL");
+        else child.kill("SIGKILL");
+      } catch {
+        /* it is gone already */
+      }
+    };
+    if (o.whole) {
+      process.once("exit", kill);
+      child.once("close", () => process.removeListener("exit", kill)).once("error", () => process.removeListener("exit", kill));
+    }
+    const giveUp = (why: string): void => {
+      clearTimeout(timer);
+      kill();
+      reject(new ProcessFailure(`${o.label} ${why}`, true));
+    };
+    const timer = setTimeout(() => giveUp(`timed out after ${o.timeoutMs} ms`), o.timeoutMs);
+    const nobodyWaits = (): void => giveUp("was ended: nobody waits for it any more");
+    if (o.signal?.aborted) nobodyWaits();
+    o.signal?.addEventListener("abort", nobodyWaits, { once: true });
+    child.once("close", () => o.signal?.removeEventListener("abort", nobodyWaits));
 
-    child.stdout?.setEncoding("utf8").on("data", (d: string) => (stdout += d));
+    child.stdout?.setEncoding("utf8").on("data", (d: string) => {
+      stdout += d;
+      if (o.most === undefined || stdout.length <= o.most) return;
+      child.stdout?.removeAllListeners("data").resume();
+      giveUp(`said more than ${o.most} characters`);
+    });
     child.stderr?.setEncoding("utf8").on("data", (d: string) => (stderr += d));
     child.on("error", (e) => {
       clearTimeout(timer);

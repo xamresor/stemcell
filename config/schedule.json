@@ -7,6 +7,12 @@
       "why": "the nurse looks the organism over"
     },
     {
+      "emit": "task.ops.report_due",
+      "every": "day",
+      "atHour": 8,
+      "why": "the owner's report, after the night and before the day; the worker itself writes once a week unless it is told to write daily"
+    },
+    {
       "emit": "task.ops.retention_due",
       "every": "day",
       "atHour": 3,
@@ -49,6 +55,11 @@
       "emit": "task.comms.mail_poll_due",
       "every": "hour",
       "why": "the owner's mailbox, once an hour — a note by e-mail is not a chat, and an hour is a consultant's pace"
+    },
+    {
+      "emit": "task.comms.mail_look_due",
+      "every": "hour",
+      "why": "what the owner has done with the letters since the last look: the apprentice learns from it, and puts away what it may"
     },
     {
       "emit": "task.leads.getapro_scan_due",

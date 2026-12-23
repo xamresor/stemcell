@@ -88,6 +88,7 @@
         "stemcell.source": { "type": "string", "minLength": 1 },
         "stemcell.idempotency_key": { "type": "string", "minLength": 1 },
         "stemcell.result": { "type": "object" },
+        "stemcell.run": { "type": "string", "minLength": 1, "description": "The run that sent it, when a worker did. For telling the story of a message, never for routing." },
         "stemcell.trust": {
           "type": "object",
           "required": ["level"],

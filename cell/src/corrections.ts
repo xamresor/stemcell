@@ -43,6 +43,12 @@ function write(file: string, text: string): void {
   renameSync(`${file}.tmp`, file);
 }
 
+/** What a model's answer depends on besides its prompt. A file that cannot be used is a change too: the model is not asked then. */
+export const whatIsCorrected = (instanceRoot: string, cell: string): string[] => {
+  const { lines, problem } = readCorrections(instanceRoot, cell);
+  return problem ? [problem] : lines;
+};
+
 /** The list items of the file. Anything else in it is the person's own note. */
 export function readCorrections(instanceRoot: string, cell: string): Corrections {
   const file = correctionsFile(instanceRoot, cell);

@@ -34,7 +34,7 @@ export class FileJournal implements JournalPort {
     appendFileSync(this.path, JSON.stringify({ ts: new Date(this.clock.now()).toISOString(), ...e }) + "\n");
   }
 
-  /** Diagnostics: same file, discriminated by kind:"dtc", and deliberately invisible to read(). */
+  /** Same file, told apart by their `kind`, and deliberately invisible to read(). */
   appendDtc(e: Record<string, unknown>): void {
     mkdirSync(dirname(this.path), { recursive: true });
     appendFileSync(this.path, JSON.stringify({ ts: new Date(this.clock.now()).toISOString(), ...e }) + "\n");
@@ -42,7 +42,7 @@ export class FileJournal implements JournalPort {
 
   read(filter?: JournalFilter): StepEvent[] {
     return applyFilter(
-      this.all().filter((e) => e.kind !== "dtc"),
+      this.all().filter((e) => e.kind === undefined),
       filter,
     );
   }
@@ -74,7 +74,7 @@ export class MemoryJournal implements JournalPort {
   }
   read(filter?: JournalFilter): StepEvent[] {
     return applyFilter(
-      this.lines.filter((e) => e.kind !== "dtc"),
+      this.lines.filter((e) => e.kind === undefined),
       filter,
     );
   }

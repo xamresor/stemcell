@@ -1,0 +1,13 @@
+# The bakery's. Somebody counts the flour in the evening. When there is little left, it writes an order to the mill, and
+# tells the bakery's other workers what was ordered.
+name = "flour-order"
+domain = "bakery"
+workflow = "flour"
+consumes = ["task.bakery.flour_counted"]
+produces = ["task.comms.send_requested", "task.bakery.flour_ordered"]
+needs = ["delivery", "journal", "clock"]
+
+[[steps]]
+name = "order"
+executor = "code"
+module = "steps/order.mjs"

@@ -1,23 +1,17 @@
 // Processes that stay: the doors, one worker on its own, and the look at who is still alive.
-import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, realpathSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
 import { realClock, type Medium } from "@stem-cell/medium";
-import { ownGenomeDir } from "../../cell/src/genomes.js";
-import { Liveness, judgeCopies, readHeartbeats } from "../../cell/src/liveness.js";
+import { Liveness, copiesOf } from "../../cell/src/liveness.js";
 import { loadManifest } from "../../cell/src/manifest.js";
-import type { Cell } from "../../cell/src/runtime.js";
-import { bwrapArgs, dropForeignSecrets, loadSandboxPolicy, type SandboxPolicy } from "../../cell/src/sandbox.js";
+import { loadSandboxPolicy } from "../../cell/src/sandbox.js";
 import { serveCellSocket, serveConsole, serveDoor, socketPathFor } from "../../cell/src/serve.js";
 import type { Args } from "./args.js";
-import { INSTANCE, ROOT, VERSION, cellNames, consoleGuard, open, rootOf } from "./context.js";
+import { INSTANCE, ROOT, VERSION, cellNames, consoleGuard, isOn, open, rootOf } from "./context.js";
+import { forgetForeign, goIntoJail, wantsJail, whenAskedToStop } from "./own-process.js";
+import { keepTelling } from "./telemetry.js";
 
-const untilStopped = (): Promise<void> =>
-  new Promise((done) => {
-    process.once("SIGINT", () => done());
-    process.once("SIGTERM", () => done());
-  });
+export const untilStopped = (): Promise<void> => new Promise((done) => whenAskedToStop(done));
 
 const portOf = (args: Args): { port?: number } => {
   const port = args.number("port");
@@ -41,22 +35,24 @@ export async function windows(m: Medium, args: Args, only: boolean): Promise<num
     }
     if (!names.length) throw new Error("no cell declares a [serve] block — there is no window to open");
   }
+  // A cartridge switched off in this deployment gets no window. Mounting it would put a tab in the
+  // nav that answers "disabled" — and the nav is supposed to be a projection of what is RUNNING,
+  // not a list of what was shipped.
+  const [on, off] = [names.filter(isOn), names.filter((n) => !isOn(n))];
+  if (!on.length) throw new Error(`every cell with a window is switched off in this deployment (${off.join(", ")})`);
+  if (wantsJail()) {
+    const heard = loadSandboxPolicy(ROOT, INSTANCE).offline.filter((n) => on.includes(n));
+    if (heard.length) console.log(`· ${heard.join(", ")}: offline for its work, but not for its page, which this process draws and has to be reached`);
+    return goIntoJail(on);
+  }
+  forgetForeign(on);
   const opened = [];
-  const skipped: string[] = [];
-  for (const n of names) {
+  for (const n of on) {
     const cell = await open(n, m);
     if (!cell.manifest.serve) throw new Error(`${n} declares no [serve] block — there is no window to open`);
-    // A cartridge switched off in this deployment gets no window. Mounting it would put a tab in the
-    // nav that answers "disabled" — and the nav is supposed to be a projection of what is RUNNING,
-    // not a list of what was shipped.
-    if (!cell.enabled) {
-      skipped.push(n);
-      continue;
-    }
     opened.push(cell);
   }
-  if (!opened.length) throw new Error(`every cell with a window is switched off in this deployment (${skipped.join(", ")})`);
-  console.log(`🧬 ${opened.length} window(s)${skipped.length ? ` · off here: ${skipped.join(", ")}` : ""}`);
+  console.log(`🧬 ${opened.length} window(s)${off.length ? ` · off here: ${off.join(", ")}` : ""}${process.env.STEM_CELL_SANDBOXED === "1" ? " · in the jail" : ""}`);
   const byName = new Map(opened.map((c) => [c.manifest.name, c]));
   const serving = await serveConsole(opened, {
     journal: m.journal,
@@ -80,39 +76,12 @@ export async function windows(m: Medium, args: Args, only: boolean): Promise<num
   });
   // Resident until Ctrl-C. The ports close in main()'s finally, after this resolves — a window
   // that leaves a SQLite lock behind is what makes the next start mysterious.
+  const stopTelling = only ? undefined : keepTelling(m); // one door tells, and `serve` is one cell's window for debugging
   await untilStopped();
   await serving.close();
+  await stopTelling?.();
   console.log("\n· window closed");
   return 0;
-}
-
-/**
- * The jail (cell/src/sandbox.ts). Under `sandbox.mode = "bwrap"` this process starts itself again
- * inside bubblewrap and only relays signals; the copy inside does the work. Fail CLOSED: a deployment
- * that asked for a jail and has no bubblewrap gets no cell, not an unjailed one.
- */
-async function runInJail(cell: Cell, copy: number, sandbox: SandboxPolicy): Promise<number> {
-  const name = cell.manifest.name;
-  if (spawnSync("bwrap", ["--version"]).status !== 0) throw new Error(`sandbox.mode is "bwrap" here and bubblewrap is not installed — refusing to run ${name} outside the jail`);
-  for (const d of [join(INSTANCE, "out", "cells", name), join(INSTANCE, "out", "config"), join(INSTANCE, "runs", name)]) mkdirSync(d, { recursive: true });
-  const jail = bwrapArgs({
-    cell: name, root: ROOT, instance: INSTANCE, home: homedir(), nodeDir: dirname(dirname(process.execPath)),
-    needsModel: cell.manifest.needs.includes("model"),
-    offline: sandbox.offline.includes(name),
-    extraWritable: sandbox.writable[name] ?? [],
-    // `<instance>/genome` may be a link to a repository elsewhere in home, and home is empty in the jail
-    ...(existsSync(ownGenomeDir(INSTANCE)) ? { extraReadable: [realpathSync(ownGenomeDir(INSTANCE))] } : {}),
-  });
-  console.log(`🧬 ${name} copy ${copy} · in the jail${sandbox.offline.includes(name) ? " · offline" : ""}`);
-  // detached = its own process group, so a stop reaches the cell INSIDE, not only bubblewrap — measured:
-  // a signal to bubblewrap alone kills the inner process without letting it finish its run.
-  const child = spawn("bwrap", [...jail, "--", process.execPath, ...process.execArgv, ...process.argv.slice(1)], {
-    stdio: "inherit", detached: true, env: { ...process.env, STEM_CELL_SANDBOXED: "1" },
-  });
-  const relay = (sig: NodeJS.Signals) => () => { try { process.kill(-child.pid!, sig); } catch { /* already gone */ } };
-  process.on("SIGINT", relay("SIGINT"));
-  process.on("SIGTERM", relay("SIGTERM"));
-  return await new Promise<number>((done) => child.on("exit", (code, sig) => done(code ?? (sig ? 1 : 0))));
 }
 
 export async function worker(m: Medium, args: Args): Promise<number> {
@@ -125,15 +94,12 @@ export async function worker(m: Medium, args: Args): Promise<number> {
   if (!name || !cellNames.includes(name) || !Number.isInteger(copy) || copy < 1) {
     throw new Error(`stem-cell cell <${cellNames.join("|")}>[:copy]  — e.g. cell task-intake:2`);
   }
-  // Before anything of the cell runs: this process forgets the secrets only other cells declared.
-  const declared = (n: string) => loadManifest(join(rootOf(n), "cell.toml")).health?.env ?? [];
-  dropForeignSecrets(process.env, declared(name), cellNames.map(declared));
+  forgetForeign([name]); // before anything of the cell runs
   const cell = await open(name, m);
   if (!cell.enabled) throw new Error(`${name} is switched off in this deployment — nothing to run`);
 
-  const sandbox = loadSandboxPolicy(ROOT, INSTANCE);
-  if (sandbox.mode === "bwrap" && process.env.STEM_CELL_SANDBOXED !== "1") return runInJail(cell, copy, sandbox);
-  console.log(`🧬 ${name} copy ${copy}`);
+  if (wantsJail()) return goIntoJail([name]);
+  console.log(`🧬 ${name} copy ${copy}${process.env.STEM_CELL_SANDBOXED === "1" ? " · in the jail" : ""}`);
 
   // The window, on a socket, and only for copy 1.
   let window: { close: () => Promise<void> } | undefined;
@@ -163,11 +129,7 @@ export async function worker(m: Medium, args: Args): Promise<number> {
   // to catch. See cell/src/liveness.ts and `stem-cell supervise`.
   const alive = new Liveness(INSTANCE, `${name}:${copy}`, "cell");
   let running = true;
-  const stop = (): void => {
-    running = false;
-  };
-  process.once("SIGINT", stop);
-  process.once("SIGTERM", stop);
+  whenAskedToStop(() => (running = false));
   while (running) {
     const receipts = await cell.pump(10, { onClaim: () => alive.busy() });
     for (const r of receipts) console.log(`  ${r.status}${r.error ? ` — ${r.error}` : ""} · ${r.runId}`);
@@ -208,8 +170,10 @@ export async function door(m: Medium, args: Args): Promise<number> {
   const doorAlive = new Liveness(INSTANCE, "door", "door");
   const doorBeat = setInterval(() => doorAlive.beat(), 15_000);
   doorBeat.unref();
+  const stopTelling = keepTelling(m);
   await untilStopped();
   await door.close();
+  await stopTelling();
   clearInterval(doorBeat);
   doorAlive.stop();
   console.log("\n· door closed");
@@ -220,12 +184,11 @@ export function supervise(m: Medium, args: Args): number {
   // A oneshot the minute timer calls. It does not hold a process open, it does not decide whether
   // a release is healthy, and it never starts a copy that is already running — see the difference
   // between `gone` and `silent` in liveness.ts, which is the whole point of the command.
-  const beats = readHeartbeats(INSTANCE);
-  if (!beats.length) {
+  const statuses = copiesOf(INSTANCE);
+  if (!statuses.length) {
     console.log("no heartbeats — nothing long-lived has run in this instance");
     return 0;
   }
-  const statuses = judgeCopies(beats, Date.now());
   const restart = args.has("restart");
   let trouble = 0;
   // One silent copy is one thing for a person to look at. The timer asks every minute, and a line each time

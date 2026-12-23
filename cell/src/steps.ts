@@ -14,16 +14,29 @@ import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import type { ClockPort, JournalPort } from "@stem-cell/medium";
 import { join } from "node:path";
-import { parseWhen } from "./manifest.js";
+import { casesKept, questionOf, type CaseStore } from "./cases.js";
+import type { Corrections } from "./corrections.js";
+import { actsOnce, asksModel, parseWhen } from "./manifest.js";
 import type { CellManifest, StepDef } from "./manifest.js";
 import { collect, loadJson, saveJson } from "@stem-cell/medium";
-import { CellFault, SPINE_CODES, codeForError, emitDtc } from "./diagnostics.js";
+import { CellFault, RunStopped, SPINE_CODES, codeForError, emitDtc } from "./diagnostics.js";
 import { canaryVerdict, shouldSample, type Quarantine } from "./canary.js";
-import { BudgetRefused } from "./executors.js";
+import { ModelStepFailed } from "./executors.js";
+import type { KeptResult, Progress } from "./progress.js";
+import { addSpend, spendFields, type Spend, type TotalSpend } from "./spend.js";
 import { low, readTrust, worst, type TrustLabel } from "./trust.js";
+import { WorkerSilent } from "./worker.js";
 
 /** Throw this from a step for "a human must look". Everything else thrown means "failed". */
 export class NeedsHuman extends Error {}
+
+/** The lease ran out while this copy worked, or slept: the message is another copy's now. */
+export class ClaimLost extends RunStopped {
+  constructor() {
+    super("the lease expired while this run was working, and another copy owns the message now — it stopped before it paid or did anything outside");
+    this.name = "ClaimLost";
+  }
+}
 
 export interface StepContext {
   runId: string;
@@ -57,19 +70,26 @@ export interface StepContext {
    * step that can disagree with the ledger.
    */
   spent: number;
+  /** and what was taken from the budget for calls whose price nobody knows. A page that shows `spent` alone says too little. */
+  counted?: number;
+  /** a subscription paid for a call of this run, so a `spent` of zero does not mean free */
+  onPlan?: boolean;
   /** the label of this run so far: the message, then everything the steps read. Only goes down. */
   trust?: TrustLabel;
 }
 
 /** What every step result carries, whether it finished the work or handed it to a person. */
-export interface StepResultBase {
+export interface StepResultBase extends Spend {
   /** files the step claims to have produced. Verified below; existence is the truth. */
   evidence?: string[];
-  costUsd?: number;
+  /** set by the ai executor: the answer cost more than the call was allowed, in the ledger's words */
+  overCap?: string;
   /** what the step read, when it is worse than the message: `{ level: "low", reasons: ["…"] }`. It cannot raise. */
   trust?: TrustLabel;
   /** set by the ai executor for a `shape_only` step: how much content the filter kept out of the prompt */
   shapeOnly?: { dropped: number; kept: number };
+  /** set by the ai executor: the owner's corrections the model read before it answered */
+  corrections?: string[];
 }
 
 /**
@@ -88,8 +108,13 @@ export interface StepResultBase {
  * into the human inbox instead of being smuggled out as a deliberately missing file.
  */
 export type StepResult =
-  | (StepResultBase & { output: unknown; needsHuman?: undefined })
-  | (StepResultBase & { needsHuman: string; output?: unknown });
+  | (StepResultBase & { output: unknown; needsHuman?: undefined; askModel?: undefined })
+  | (StepResultBase & { needsHuman: string; output?: unknown; askModel?: undefined })
+  /**
+   * "I am not sure about this one", with the reason: the engine puts the case to the model, with the step's own prompt,
+   * and the model's answer is the step's output. So rules that settle nine cases of ten can work without the tenth.
+   */
+  | (StepResultBase & { askModel: string; output?: undefined; needsHuman?: undefined });
 
 export type StepFn = (step: StepDef, ctx: StepContext) => Promise<StepResult>;
 
@@ -137,9 +162,15 @@ export interface EngineOptions {
   /** record-replay store path; required when any step uses executor "replay" */
   replayPath?: string;
   signature?: (step: StepDef, ctx: StepContext) => string;
+  /** what earlier tries of this message have got done. Absent = every run starts from its first step */
+  progress?: Progress;
+  /** does this copy still own the message? Asked before money is spent and before an outside action */
+  stillOurs?: () => boolean;
+  /** where the model's answers are kept for trying a code path on them. Absent = they are not */
+  cases?: CaseStore;
 }
 
-export interface StepOutcome {
+export interface StepOutcome extends Spend {
   name: string;
   executor: StepDef["executor"];
   ms: number;
@@ -147,18 +178,22 @@ export interface StepOutcome {
   /** "skipped": the step's declared `when` did not hold, so it never ran — a fact of its own, because
    *  calling it "ok" would let a cost or stability report count work that did not happen. */
   status: "ok" | "failed" | "needs_human" | "skipped";
-  costUsd?: number;
   /** why a step was skipped, in the words of its own declaration */
   note?: string;
   shadowMatched?: boolean;
   replayed?: boolean;
+  /** taken over from an earlier try of the same message; what it cost stands in that try's line */
+  resumed?: boolean;
+  /** the code path said it was not sure, and the answer is the model's */
+  unsure?: boolean;
+  /** the owner's corrections the model read. The run record keeps the words, the journal only their number */
+  corrections?: string[];
 }
 
-export interface RunOutcome {
+export interface RunOutcome extends TotalSpend {
   status: "ok" | "failed" | "needs_human";
   steps: StepOutcome[];
   evidence: string[];
-  costUsd: number;
   error?: string;
 }
 
@@ -166,7 +201,7 @@ export interface RunOutcome {
  * Did the code path agree with the model? By the step's `compare` block when it has one — the decision,
  * field by field — and by hash otherwise. `matched: undefined` = nothing was compared: not a verdict.
  */
-function judge(step: StepDef, aiOutput: unknown, codeOutput: unknown): { matched: boolean | undefined; note?: string } {
+export function judge(step: StepDef, aiOutput: unknown, codeOutput: unknown): { matched: boolean | undefined; note?: string } {
   if (!step.compare) return { matched: hashOutput(codeOutput) === hashOutput(aiOutput) };
   const r = compareOutputs(step.compare, aiOutput, codeOutput);
   return { matched: r.matched, ...(r.matched === false ? { note: `differs: ${r.differing.join(", ")}`.slice(0, 200) } : {}) };
@@ -175,8 +210,9 @@ function judge(step: StepDef, aiOutput: unknown, codeOutput: unknown): { matched
 export const hashOutput = (v: unknown): string =>
   createHash("sha256").update(JSON.stringify(v) ?? "undefined").digest("hex").slice(0, 16);
 
-const defaultSignature = (step: StepDef, ctx: StepContext): string =>
-  createHash("sha256").update(`${step.name}\n${JSON.stringify(ctx.input)}`).digest("hex");
+/** What a recorded answer is found by: the step, its input and, when there are any, the owner's corrections. */
+export const signatureOf = (step: StepDef, ctx: StepContext, said?: Corrections): string =>
+  createHash("sha256").update(`${step.name}\n${JSON.stringify(ctx.input)}${said?.problem || said?.lines.length ? `\n${JSON.stringify(said)}` : ""}`).digest("hex");
 
 /** `trust` = the label of the run that produced the output. An entry without one is low. */
 type ReplayStore = Record<string, { output: unknown; evidence?: string[]; trust?: TrustLabel }>;
@@ -246,6 +282,9 @@ async function guardByAcceptance(manifest: CellManifest, step: StepDef, ctx: Ste
   return false;
 }
 
+/** Nobody but a person can tell now, and the person has to know what to look for. */
+const unknownEnd = (step: string, how: string): string => `"${step}" acts outside, and ${how} — look whether it happened. Nothing was repeated, and it will not start again by itself`;
+
 /** How many messages a step put into `emit` — asked only of a step that hands its run to a person. */
 function unsentMessages(output: unknown): number {
   if (!output || typeof output !== "object" || !("emit" in output) || !output.emit) return 0;
@@ -274,14 +313,29 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
   };
   const steps: StepOutcome[] = [];
   const evidence: string[] = [];
-  let costUsd = 0;
+  // What this copy spent is what the receipt says. What the whole run took is what its cap counts, and that includes
+  // the steps an earlier copy had paid for before it died.
+  let own: TotalSpend = { costUsd: 0 };
+  let whole: TotalSpend = { costUsd: 0 };
+  const count = (s: Spend): void => {
+    own = addSpend(own, s);
+    whole = addSpend(whole, s);
+  };
   // the input-class signature: the grouping key for a trouble code's pending→confirmed state
   const inputHash = hashOutput(ctx.input);
   const now = () => opts.clock.now();
+  const trouble = (step: StepDef, code: string, note: string): void =>
+    emitDtc(opts.journal, { code, cell: manifest.name, step: step.name, runId: ctx.runId, freeze: { executor: step.executor, inputHash, costUsd: own.costUsd, note } });
+  const stopped = (e: RunStopped): RunStopped => {
+    e.soFar = { steps, evidence, ...own };
+    return e;
+  };
 
   for (const step of manifest.steps) {
     const t0 = now();
-    ctx.spent = costUsd;
+    ctx.spent = whole.costUsd;
+    ctx.counted = whole.countedUsd ?? 0;
+    ctx.onPlan = whole.onPlan ?? false;
 
     // The precondition, before anything can cost anything. A skipped step is recorded as skipped —
     // never as ok — because "it did not need to run" and "it ran and produced nothing" are different
@@ -297,16 +351,61 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
     let result: StepResult;
     let shadowMatched: boolean | undefined;
     let shadowNote: string | undefined;
+    /** why the code path was not sure, in its own words */
+    let unsure: string | undefined;
     let referenceHash: string | undefined;
+    /** a canary's model call: real money, though its answer is only compared */
+    let reference: Spend = {};
     let replayed = false;
     let canaryRun = false;
-    let deoptimized = false;
     let acceptance: boolean | undefined;
+    // De-optimized: drift was confirmed here, so the compiled path is not trusted until a
+    // human clears it. The manifest still says `code` — trust was withdrawn, intent was not.
+    const deoptimized = step.executor === "code" && Boolean(opts.quarantine?.has(manifest.name, step.name));
+    const act = opts.progress !== undefined && actsOnce(step, ctx.type);
+    const question = opts.cases && casesKept(step) > 0 ? questionOf(ctx) : undefined;
+    let answer: StepResult | undefined;
+    const model: StepFn = async (s, c) => {
+      const said = await executors.ai(s, c);
+      if (!said.needsHuman) answer = said;
+      return said;
+    };
+
+    /** The work goes to a person: said in the journal, in a trouble code and in the outcome, in the same words. */
+    const handOver = (code: string, note: string, error: string, gave: { output?: unknown; spend?: Spend } = {}): RunOutcome => {
+      const outcome: StepOutcome = {
+        name: step.name,
+        executor: step.executor,
+        ms: now() - t0,
+        outputHash: hashOutput(gave.output),
+        status: "needs_human",
+        ...spendFields(gave.spend ?? {}),
+      };
+      steps.push(outcome);
+      opts.journal.append({ runId: ctx.runId, cell: manifest.name, step: step.name, ...outcome, note });
+      trouble(step, code, note);
+      return { status: "needs_human", steps, evidence, ...own, error };
+    };
+
+    let kept = opts.progress?.reuse(step.name, ctx);
+    if (!kept && (act || deoptimized || asksModel(step)) && opts.stillOurs && !opts.stillOurs()) throw stopped(new ClaimLost());
+    if (!kept && act) {
+      const began = opts.progress!.begin(step.name);
+      if (began === "lost") throw stopped(new ClaimLost());
+      if (began === "unknown") {
+        const reason = unknownEnd(step.name, "an earlier try died in the middle of it");
+        return handOver(SPINE_CODES.NEEDS_HUMAN, reason.slice(0, 200), reason);
+      }
+      if (began !== "go") kept = began;
+    }
+
+    if (kept) whole = addSpend(whole, kept.spend ?? {});
 
     try {
-      switch (step.executor) {
+      if (kept) result = { output: kept.output, evidence: kept.evidence, ...(kept.trust ? { trust: kept.trust } : {}) };
+      else switch (step.executor) {
         case "ai":
-          result = await executors.ai(step, ctx);
+          result = await model(step, ctx);
           break;
 
         case "maintain": {
@@ -327,11 +426,8 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
         }
 
         case "code": {
-          // De-optimized: drift was confirmed here, so the compiled path is not trusted until a
-          // human clears it. The manifest still says `code` — trust was withdrawn, intent was not.
-          if (opts.quarantine?.has(manifest.name, step.name)) {
-            result = await executors.ai(step, ctx);
-            deoptimized = true;
+          if (deoptimized) {
+            result = await model(step, ctx);
             break;
           }
           // The free guard first. A canary asks the model whether it agrees; this asks reality. It
@@ -342,31 +438,44 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
           const sampler = opts.sample ?? shouldSample;
           if (rate > 0 && step.prompt && sampler(rate, ctx.runId, step.name)) {
             // The code path is still production truth; the model is only the reference.
-            const [codeRes, aiRes] = await Promise.allSettled([executors.code(step, ctx), executors.ai(step, ctx)]);
+            const [codeRes, aiRes] = await Promise.allSettled([executors.code(step, ctx), model(step, ctx)]);
+            if (codeRes.status === "fulfilled" && codeRes.value.askModel !== undefined) {
+              if (aiRes.status === "rejected") throw aiRes.reason;
+              unsure = codeRes.value.askModel;
+              result = aiRes.value;
+              break;
+            }
+            reference = aiRes.status === "fulfilled" ? spendFields(aiRes.value) : aiRes.reason instanceof ModelStepFailed ? aiRes.reason.settled.spend : {};
             if (codeRes.status === "rejected") throw codeRes.reason;
             result = codeRes.value;
             canaryRun = true;
-            if (aiRes.status === "fulfilled") {
+            // a model that was not asked, because the run had used up its cap, said nothing to compare with
+            if (aiRes.status === "fulfilled" && !aiRes.value.needsHuman) {
               referenceHash = hashOutput(aiRes.value.output);
               ({ matched: shadowMatched, note: shadowNote } = judge(step, aiRes.value.output, codeRes.value.output));
-              costUsd += aiRes.value.costUsd ?? 0; // the reference call is real money
             }
             break;
           }
           result = await executors.code(step, ctx);
+          if (result.askModel !== undefined) {
+            if (!step.prompt) throw new Error(`"${step.name}" asks the model (${result.askModel}) and has no prompt to ask it with`);
+            unsure = result.askModel;
+            result = await model(step, ctx);
+          }
           break;
         }
 
         case "replay": {
           if (!opts.replayPath) throw new Error(`step "${step.name}": executor replay needs opts.replayPath`);
-          const sig = (opts.signature ?? defaultSignature)(step, ctx);
+          const sig = (opts.signature ?? signatureOf)(step, ctx);
           const store = loadJson<ReplayStore>(opts.replayPath, {});
           const hit = store[sig];
           if (hit) {
             result = { output: hit.output, trust: readTrust(hit.trust), ...(hit.evidence !== undefined ? { evidence: hit.evidence } : {}) };
             replayed = true;
           } else {
-            result = await executors.ai(step, ctx);
+            result = await model(step, ctx);
+            if (result.needsHuman) break; // not an answer, so not a recording
             store[sig] = {
               output: result.output,
               trust: after(label ?? low("unlabelled"), step, result),
@@ -380,11 +489,14 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
         case "shadow": {
           // ai stays the truth; code runs alongside and is judged. Promotion needs a clean window,
           // and this comparison stream is exactly what that decision reads.
-          const [aiRes, codeRes] = await Promise.allSettled([executors.ai(step, ctx), executors.code(step, ctx)]);
+          const [aiRes, codeRes] = await Promise.allSettled([model(step, ctx), executors.code(step, ctx)]);
           if (aiRes.status === "rejected") throw aiRes.reason;
           result = aiRes.value;
-          if (codeRes.status === "fulfilled") ({ matched: shadowMatched, note: shadowNote } = judge(step, aiRes.value.output, codeRes.value.output));
-          else {
+          if (result.needsHuman) break; // the model was not asked: there is nothing to judge the draft against
+          if (codeRes.status === "fulfilled") {
+            unsure = codeRes.value.askModel;
+            if (unsure === undefined) ({ matched: shadowMatched, note: shadowNote } = judge(step, aiRes.value.output, codeRes.value.output));
+          } else {
             shadowMatched = false;
             shadowNote = `code path threw: ${(codeRes.reason instanceof Error ? codeRes.reason.message : String(codeRes.reason)).slice(0, 160)}`;
           }
@@ -392,55 +504,39 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
         }
       }
     } catch (e) {
-      // A budget refusal is not a step that went wrong — it is the brake working, and it must reach the
-      // caller as a REFUSAL. Swallowing it here made this catch record "failed": the attempt was
-      // consumed, a trouble code was raised, and a message the organism simply could not afford yet was
-      // on its way to the dead letters. Found by porting v2's "anabiosis, not overdraft" test.
-      if (e instanceof BudgetRefused) throw e;
-      const status = e instanceof NeedsHuman ? "needs_human" : "failed";
-      const note = (e instanceof Error ? e.message : String(e)).slice(0, 200);
+      // A refusal is not a step that went wrong — it is the brake working, and it must reach the caller as a
+      // REFUSAL. Swallowing it here made this catch record "failed": the attempt was consumed, a trouble code
+      // was raised, and a message the organism simply could not afford yet was on its way to the dead letters.
+      // Found by porting v2's "anabiosis, not overdraft" test. The model's provider saying "later" is the same.
+      if (e instanceof RunStopped) throw stopped(e);
+      // A worker that ended without its answer line said nothing at all, also not "I did not do it".
+      const silent = act && e instanceof WorkerSilent;
+      const person = silent || e instanceof NeedsHuman;
+      const message = e instanceof Error ? e.message : String(e);
+      const error = silent ? unknownEnd(step.name, `its worker gave no answer (${message.slice(0, 80)})`) : message;
+      const settled = e instanceof ModelStepFailed ? e.settled : undefined;
+      const spend = addSpend(settled?.spend ?? {}, reference);
+      count(spend);
+      if (act && !person) opts.progress!.didNotHappen(step.name);
+      if (settled?.overCap) trouble(step, SPINE_CODES.BUDGET_EXCEEDED, settled.overCap);
+      if (person) return handOver(SPINE_CODES.NEEDS_HUMAN, error.slice(0, 200), error, { spend });
       // Failures land in the journal too — a dashboard that only sees successes is a liar.
-      const outcome: StepOutcome = { name: step.name, executor: step.executor, ms: now() - t0, outputHash: "", status };
+      const note = error.slice(0, 200);
+      const outcome: StepOutcome = { name: step.name, executor: step.executor, ms: now() - t0, outputHash: "", status: "failed", ...spend };
       steps.push(outcome);
       opts.journal.append({ runId: ctx.runId, cell: manifest.name, step: step.name, ...outcome, note });
-      const code = e instanceof NeedsHuman ? SPINE_CODES.NEEDS_HUMAN : codeForError(e);
       const undeclared = e instanceof CellFault && manifest.codes.length > 0 && !manifest.codes.some((c) => c.code === e.code);
-      emitDtc(opts.journal, {
-        code,
-        cell: manifest.name,
-        step: step.name,
-        runId: ctx.runId,
-        freeze: { executor: step.executor, inputHash, costUsd, note: undeclared ? `${note} (undeclared domain code)`.slice(0, 200) : note },
-      });
-      return { status, steps, evidence, costUsd, error: e instanceof Error ? e.message : String(e) };
+      trouble(step, codeForError(e), undeclared ? `${note} (undeclared domain code)`.slice(0, 200) : note);
+      return { status: "failed", steps, evidence, ...own, error };
     }
 
     // The label goes down with what was read. A model step that may open files or call a service read
     // something the engine did not see, so it lowers the run whether or not anybody says so.
     if (label) label = seal(after(label, step, result));
 
-    /** The work goes to a person: said in the journal, in a trouble code and in the outcome, in the same words. */
-    const handOver = (code: string, note: string, error: string): RunOutcome => {
-      const spent = costUsd + (result.costUsd ?? 0);
-      const outcome: StepOutcome = {
-        name: step.name,
-        executor: step.executor,
-        ms: now() - t0,
-        outputHash: hashOutput(result.output),
-        status: "needs_human",
-        ...(result.costUsd !== undefined ? { costUsd: result.costUsd } : {}),
-      };
-      steps.push(outcome);
-      opts.journal.append({ runId: ctx.runId, cell: manifest.name, step: step.name, ...outcome, note });
-      emitDtc(opts.journal, {
-        code,
-        cell: manifest.name,
-        step: step.name,
-        runId: ctx.runId,
-        freeze: { executor: step.executor, inputHash, costUsd: spent, note },
-      });
-      return { status: "needs_human", steps, evidence, costUsd: spent, error };
-    };
+    const spend = addSpend(spendFields(result), reference);
+    count(spend);
+    if (result.overCap) trouble(step, SPINE_CODES.BUDGET_EXCEEDED, result.overCap);
 
     // A step may hand the run to a person on purpose, with a reason. Same shape as a worker's
     // needsHuman, so moving a step in or out of process changes nothing about how it says this.
@@ -449,37 +545,50 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
       // did, and the listings they had kept were lost without a word (found 2026-12-22). So it is said out loud.
       const unsent = unsentMessages(result.output);
       const reason = unsent ? `${result.needsHuman.slice(0, 120)} — and ${unsent} message(s) this step wanted to send were NOT sent` : result.needsHuman;
-      return handOver(SPINE_CODES.NEEDS_HUMAN, reason.slice(0, 200), reason);
+      return handOver(SPINE_CODES.NEEDS_HUMAN, reason.slice(0, 200), reason, { output: result.output, spend });
     }
+
+    const keeping = (files: string[]): KeptResult => ({ output: result.output, evidence: files, ...(label ? { trust: label } : {}), spend });
+    // At once, before anything else can go wrong: from here on nobody may do it again.
+    if (act && !kept) opts.progress!.done(step.name, keeping(result.evidence ?? []));
 
     // EVIDENCE WINS. The step may claim anything; the artifacts are the truth.
     const missing = [...(step.evidence ?? []), ...(result.evidence ?? [])].filter((p) => !existsSync(p));
     if (missing.length) {
       const list = missing.join(", ");
-      return handOver(SPINE_CODES.SCHEMA_INVALID, `claimed evidence missing: ${list}`.slice(0, 200), `step "${step.name}" claimed evidence that does not exist: ${list}`);
+      return handOver(SPINE_CODES.SCHEMA_INVALID, `claimed evidence missing: ${list}`.slice(0, 200), `step "${step.name}" claimed evidence that does not exist: ${list}`, { output: result.output, spend });
     }
 
-    costUsd += result.costUsd ?? 0;
-    evidence.push(...(result.evidence ?? []));
-    ctx.state[step.name] = result.output;
+    const files = [...(result.evidence ?? [])];
 
     // `record = "output"`: what a step concluded is kept on disk whether or not anything is emitted.
     // Declared once in the manifest instead of remembered by every author — the failure that taught this
     // was a triage cell whose verdicts vanished with an envelope it decided not to send (2026-08-19).
-    if (step.record === "output") evidence.push(recordOutput(step, ctx, result.output, now()));
+    if (step.record === "output" && !kept) files.push(recordOutput(step, ctx, result.output, now()));
+    if (!act && !kept) opts.progress?.keep(step.name, keeping(files), ctx);
+    if (question !== undefined && answer) {
+      opts.cases!.keep(step, question, { runId: ctx.runId, type: ctx.type, output: answer.output, ...(answer.costUsd !== undefined ? { costUsd: answer.costUsd } : {}) });
+    }
+    evidence.push(...files);
+    ctx.state[step.name] = result.output;
     const outcome: StepOutcome = {
       name: step.name,
       executor: step.executor,
       ms: now() - t0,
       outputHash: hashOutput(result.output),
       status: "ok",
-      ...(result.costUsd !== undefined ? { costUsd: result.costUsd } : {}),
+      ...spend,
       ...(shadowMatched !== undefined ? { shadowMatched } : {}),
-      ...(replayed ? { replayed } : {}),
+      ...(replayed || kept ? { replayed: true } : {}),
+      ...(kept ? { resumed: true } : {}),
+      ...(unsure !== undefined ? { unsure: true } : {}),
+      ...(result.corrections ? { corrections: result.corrections } : {}),
     };
     steps.push(outcome);
+    const asked = unsure === undefined ? undefined : `${step.executor === "shadow" ? "the draft was not sure" : "the model was asked"}: ${unsure}`.slice(0, 200);
+    const note = result.overCap ?? shadowNote ?? asked;
     opts.journal.append({
-      ...(shadowNote ? { note: shadowNote } : {}),
+      ...(note ? { note } : {}),
       // R7 is checkable from the journal, not just from a comment: a shape_only step records what the
       // filter removed, so "no content reached the model" can be audited after the fact.
       ...(result.shapeOnly ? { shapeOnly: true, valuesDropped: result.shapeOnly.dropped, valuesKept: result.shapeOnly.kept } : {}),
@@ -487,9 +596,10 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
       cell: manifest.name,
       step: step.name,
       ...outcome,
+      ...(result.corrections ? { corrections: result.corrections.length } : {}),
       ...(canaryRun ? { canary: true, inputHash } : {}),
       ...(acceptance !== undefined ? { acceptance: true, acceptanceOk: acceptance } : {}),
-      ...(deoptimized ? { deoptimized: true } : {}),
+      ...(deoptimized && !kept ? { deoptimized: true } : {}),
     });
 
     // A trouble code is for a CRYSTALLIZED step that drifted (a canary caught it). A shadow step that
@@ -521,5 +631,5 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
     }
   }
 
-  return { status: "ok", steps, evidence, costUsd };
+  return { status: "ok", steps, evidence, ...own };
 }

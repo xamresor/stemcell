@@ -16,8 +16,12 @@
 // $2.00). It cannot pre-empt spend mid-call: no local CLI takes a money ceiling. So it refuses outright
 // when the cap is zero, and the budget ledger above catches an overshoot after the fact, which is the
 // honest division of labour rather than a comforting one.
+//
+// A failed call is priced too (2026-12-23). The CLI prints its JSON on a failure as well, with the reason and the
+// price, and exits 1; this adapter used to look at the exit code first and lost both.
 import { spawn } from "node:child_process";
-import { MODEL_TOOLS, type ModelCall, type ModelPort, type ModelResult } from "./ports.js";
+import { notAnswered, unavailableFor, wasCut } from "./model-price.js";
+import { MODEL_TOOLS, ModelFailure, type ModelCall, type ModelPort, type ModelResult, type ModelTokens } from "./ports.js";
 import { collect } from "./process.js";
 
 export interface CliModelOptions {
@@ -31,6 +35,48 @@ export interface CliModelOptions {
   spawnFn?: typeof spawn;
 }
 
+/** The part of the CLI's JSON this adapter reads. */
+interface CliAnswer {
+  result?: unknown;
+  is_error?: boolean;
+  total_cost_usd?: unknown;
+  subtype?: unknown;
+  api_error_status?: number | null;
+  usage?: { input_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number; output_tokens?: number };
+}
+
+function parseAnswer(stdout: string): CliAnswer | undefined {
+  try {
+    const v = JSON.parse(stdout) as unknown;
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as CliAnswer) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The CLI counts what it read from its cache apart from the rest; everybody else counts it inside. */
+function tokensOf(u: CliAnswer["usage"]): ModelTokens | undefined {
+  if (!u) return undefined;
+  const cached = u.cache_read_input_tokens ?? 0;
+  return { input: (u.input_tokens ?? 0) + cached + (u.cache_creation_input_tokens ?? 0), cachedInput: cached, output: u.output_tokens ?? 0 };
+}
+
+/** The price the CLI named, or nothing at all: a missing number is not a zero. */
+const priceIn = (a: CliAnswer | undefined): { costUsd?: number } => (typeof a?.total_cost_usd === "number" ? { costUsd: a.total_cost_usd } : {});
+
+function failure(cmd: string, answer: CliAnswer | undefined, stderr: string, code: number | null): ModelFailure {
+  const said = typeof answer?.result === "string" ? answer.result.trim() : "";
+  const why = (said || (answer?.is_error ? String(answer.subtype ?? "unknown") : stderr.trim()) || "no stderr").slice(0, 400);
+  const retryAfterMs = unavailableFor(why, answer?.api_error_status);
+  // Ended by itself and printed no JSON: it never got as far as asking (a flag it does not know, a broken install).
+  const nothingSent = retryAfterMs !== undefined || (!answer && !wasCut(code));
+  return new ModelFailure(answer?.is_error ? `${cmd} reported an error: ${why}` : `${cmd} exited ${code}: ${why}`, {
+    ...(nothingSent ? { costUsd: 0 } : {}),
+    ...priceIn(answer),
+    ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+  });
+}
+
 export class CliModel implements ModelPort {
   readonly name: string;
   constructor(private readonly o: CliModelOptions = {}) {
@@ -38,10 +84,10 @@ export class CliModel implements ModelPort {
   }
 
   async call(c: ModelCall): Promise<ModelResult> {
-    if (!(c.capUsd > 0)) throw new Error("model call refused: the budget authorised nothing (cap 0)");
+    if (!(c.capUsd > 0)) throw new ModelFailure("model call refused: the budget authorised nothing (cap 0)", { costUsd: 0 });
     const cmd = this.o.command ?? "claude";
     const args = ["-p", c.prompt, "--output-format", "json"];
-    const model = c.model ?? this.o.model;
+    const model = c.model || this.o.model;
     if (model) args.push("--model", model);
     // An ALLOW list that starts empty (2026-12-17). The deny list this replaces left everything unnamed
     // open: measured on a real machine, a model step read a file outside its folder and saw the mail,
@@ -53,7 +99,7 @@ export class CliModel implements ModelPort {
     // owner's whole setup was being loaded into every worker's context.
     const tools = c.tools ?? [];
     const foreign = tools.filter((t) => !(MODEL_TOOLS as readonly string[]).includes(t));
-    if (foreign.length) throw new Error(`model call refused: ${foreign.join(", ")} is not a tool a model step can have (only ${MODEL_TOOLS.join(", ")})`);
+    if (foreign.length) throw new ModelFailure(`model call refused: ${foreign.join(", ")} is not a tool a model step can have (only ${MODEL_TOOLS.join(", ")})`, { costUsd: 0 });
     args.push("--tools", tools.join(","), "--strict-mcp-config", "--setting-sources", "");
     // Only a step with read tools has any use for more folders; without tools the list is not passed at all.
     const dirs = tools.length ? (c.readDirs ?? []).filter((d) => d.startsWith("/")) : [];
@@ -66,20 +112,20 @@ export class CliModel implements ModelPort {
     const timeoutMs = c.timeoutMs ?? this.o.timeoutMs ?? 180_000;
     const spawnFn = this.o.spawnFn ?? spawn;
 
-    const { stdout, stderr, code } = await collect(spawnFn(cmd, args, { cwd: c.cwd, stdio: ["ignore", "pipe", "pipe"] }), { timeoutMs, label: `model call to ${cmd}` });
+    const label = `model call to ${cmd}`;
+    const { stdout, stderr, code } = await Promise.resolve()
+      .then(() => collect(spawnFn(cmd, args, { cwd: c.cwd, stdio: ["ignore", "pipe", "pipe"] }), { timeoutMs, label }))
+      .catch((e: unknown) => {
+        throw notAnswered(e, label);
+      });
 
-    if (code !== 0) throw new Error(`${cmd} exited ${code}: ${stderr.trim().slice(0, 400) || "no stderr"}`);
-
-    let parsed: { result?: unknown; is_error?: boolean; total_cost_usd?: unknown; subtype?: unknown };
-    try {
-      parsed = JSON.parse(stdout) as typeof parsed;
-    } catch {
-      throw new Error(`${cmd} did not return JSON (${stdout.length} bytes) — the CLI's output format changed`);
-    }
-    if (parsed.is_error) throw new Error(`${cmd} reported an error: ${String(parsed.subtype ?? "unknown")}`);
-    const text = typeof parsed.result === "string" ? parsed.result : "";
-    if (!text.trim()) throw new Error(`${cmd} answered with no text`);
-    const cost = typeof parsed.total_cost_usd === "number" ? parsed.total_cost_usd : 0;
-    return { text, costUsd: cost };
+    const answer = parseAnswer(stdout);
+    if (!answer && code === 0) throw new ModelFailure(`${cmd} did not return JSON (${stdout.length} bytes) — the CLI's output format changed`);
+    if (!answer || answer.is_error || code !== 0) throw failure(cmd, answer, stderr, code);
+    const text = typeof answer.result === "string" ? answer.result : "";
+    const price = priceIn(answer);
+    if (!text.trim()) throw new ModelFailure(`${cmd} answered with no text`, price);
+    const tokens = tokensOf(answer.usage);
+    return { text, ...price, ...(tokens ? { tokens } : {}) };
   }
 }

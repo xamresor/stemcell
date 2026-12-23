@@ -17,7 +17,7 @@ name = "triage-lite"
 domain = "triage"
 workflow = "triage-lite"
 cell_contract_version = 1
-cell_version = "0.1.0"
+cell_version = "0.1.2"
 consumes = ["task.demo.ticket_received"]
 produces = ["task.demo.spec_drafted"]
 
@@ -44,11 +44,12 @@ icon = "🎫"
 order = 4
 
 [serve]
-# Никакого снимка при старте: рисовать нечего, пока никто ничего не прислал, а попытка нарисовать
-# означала бы вызов шага с моделью на пустом входе. Первая же загрузка страницы это показала.
+# Никакого снимка при старте: рисовать нечего, пока никто ничего не прислал. И страница только показывает
+# последний прогон (`artifact`). До 2026-12-23 она была `render`: каждый просмотр заново спрашивал модель,
+# с пустым текстом, и затирал верный ответ (задача 1 на GitHub, нашёл flancer64).
 snapshot = false
 routes = [
-  { path = "/", kind = "render", file = "demo.html", max_age_ms = 3000 },
+  { path = "/", kind = "artifact", file = "demo.html" },
   { path = "/last.json", kind = "artifact", file = "last.json" },
   # Единственный действующий маршрут, и он закрыт токеном по построению: страницу может открыть кто
   # угодно, запустить прогон — только тот, кто держит токен. Токен держит привратник, а он считает квоты.
@@ -58,6 +59,8 @@ routes = [
 [[steps]]
 name = "draft"
 executor = "ai"
+# Нет текста — нечего разбирать: ни вызова, ни новой страницы поверх прошлой.
+when = "input.text > 0"
 prompt = """
 Ты разбираешь одну жалобу и превращаешь её в короткую постановку задачи.
 
@@ -79,5 +82,6 @@ prompt = """
 [[steps]]
 name = "verify"
 executor = "code"
+when = "input.text > 0"
 module = "steps/verify-step.ts"
 record = "output"

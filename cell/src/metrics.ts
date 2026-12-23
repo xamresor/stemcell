@@ -146,8 +146,15 @@ export function renderMetrics(input: MetricsInput): string {
     const spent = input.budget.spent();
     e.family("stemcell_budget_limit_usd", "gauge", "The pool this organism may spend, in USD.");
     e.sample("stemcell_budget_limit_usd", limit);
-    e.family("stemcell_budget_spent_usd", "gauge", "Money actually gone, in USD. Captures only — never the caps that were held.");
+    e.family("stemcell_budget_spent_usd", "gauge", "Money actually gone, in USD, as the tools named it. Never the caps that were held.");
     e.sample("stemcell_budget_spent_usd", spent);
+    e.family("stemcell_budget_assumed_usd", "gauge", "Taken for model calls that were cut and never named their price. An upper bound, and a sign that calls are being cut.");
+    e.sample("stemcell_budget_assumed_usd", input.budget.assumed?.() ?? 0);
+    const day = input.budget.dayLimit?.();
+    if (day !== undefined) {
+      e.family("stemcell_budget_day_limit_usd", "gauge", "What may be spent in any 24 hours, in USD.");
+      e.sample("stemcell_budget_day_limit_usd", day);
+    }
     e.family("stemcell_budget_remaining_usd", "gauge", "Still promisable after live holds. Reaching zero is anabiosis, not an error.");
     e.sample("stemcell_budget_remaining_usd", input.budget.remaining());
   }

@@ -188,3 +188,48 @@ test("a subject with a line break is one header line, not a crash", { skip }, as
   assert.equal(sent.subject, "Re: note Bcc: everyone@example.org");
   f.cleanup();
 });
+
+// ── the SMTP half: a mail that may have gone is not sent again ───────────────
+interface Sent { ok: boolean; needsHuman?: boolean; error?: string; taken: string[]; output?: { sent: { to: string } } }
+
+/** test/fake_smtp.py runs the worker's own send() with a server that breaks where it is told to. */
+function smtp(scenario: Record<string, unknown>): Sent {
+  const p = spawnSync("python3", [join(CELL_ROOT, "test", "fake_smtp.py"), JSON.stringify(scenario)], { encoding: "utf8", timeout: 20_000 });
+  assert.equal(p.status, 0, p.stderr);
+  return JSON.parse(p.stdout) as Sent;
+}
+
+test("what the server said no to did not go, so it is an ordinary failure and is tried again", { skip }, () => {
+  for (const breaks of ["connect", "login", "refused"]) {
+    const a = smtp({ breaks });
+    assert.deepEqual([a.ok, a.needsHuman ?? false], [false, false], `${breaks}: ${a.error}`);
+  }
+});
+
+test("the connection dies while the mail is handed over: it may have gone, so a person looks and nobody sends it again", { skip }, () => {
+  for (const breaks of ["handing", "silence"]) {
+    const a = smtp({ breaks });
+    assert.equal(a.needsHuman, true, breaks);
+    assert.match(a.error!, /you@example\.org.*may have arrived/);
+  }
+});
+
+test("a server that says goodbye badly has the mail all the same", { skip }, () => {
+  for (const smtpPort of [465, 587]) {
+    const a = smtp({ breaks: "goodbye", config: { smtpPort } });
+    assert.equal(a.ok, true, a.error);
+    assert.equal(a.taken.length, 1);
+  }
+});
+
+test("the mail's own id comes from the message, so a second copy of it is recognisable as one", { skip }, () => {
+  const [a, b, c] = [smtp({ key: "send:1" }), smtp({ key: "send:1" }), smtp({ key: "send:2" })];
+  assert.match(a.taken[0]!, /^<[0-9a-f]{32}@example\.org>$/);
+  assert.equal(a.taken[0], b.taken[0]);
+  assert.notEqual(a.taken[0], c.taken[0]);
+});
+
+test("the manifest says it: sending is done once, reading the mailbox may be repeated", () => {
+  const m = parseManifest(readFileSync(join(CELL_ROOT, "cell.toml"), "utf8"));
+  assert.deepEqual(m.steps[0]!.once, ["task.comms.mail_send_requested"]);
+});

@@ -57,10 +57,25 @@ write into another directory, hand a text to the model) must be declared in adva
 allowed. If the two do not match, the worker does not start at all.
 
 **Money is held in advance.** Before a call to the model the wallet reserves a sum; after the call it charges
-what was really spent. With no money left, the worker goes to sleep. It does not go into debt.
+what was really spent. There is a limit for one run, for one day and for everything together. With no money
+left, the worker goes to sleep. It does not go into debt. When nobody named the price of a call, the report says
+"price unknown" and the whole reserve counts as spent. A zero there would be untrue.
+
+**What is done is not done twice.** The power may go in the middle of a job. The worker then goes on from the
+last step it finished: an answer it has saved is not bought again, and a letter that went is not sent again.
+There is one moment nobody can judge: the power went while the letter was being sent. Then nothing is sent, and
+a person is asked to look.
+
+**When the model cannot be asked, the work waits.** Its limit is reached, the service is down, nobody has logged
+in: the job goes back into the queue and does not count as failed.
 
 **Every step is written down.** What ran, how long it took, what it cost, how it ended. Every report is a
-reading of this journal, not a separate counter somebody keeps by hand.
+reading of this journal, not a separate counter somebody keeps by hand. Anything that looks like a password or a
+key is hidden before it gets into the journal.
+
+**You can tell it what to do differently.** One line in your own words, "never take work in another city", and
+the model reads it before every answer. The line stays on your machine, so an update does not take it away. Only
+the model reads it: a step that is plain code by now does what its code says.
 
 ## Why it gets cheaper with time
 
@@ -68,6 +83,9 @@ A step that keeps giving the same answer gets rewritten as plain code. The resul
 the model is gone. The decision is not made by feel. First the code runs silently next to the model and the
 answers are compared. Only when they have agreed for long enough does the code replace the model. If it starts
 making mistakes later, the step goes back to the model.
+
+Code meets cases its rules say nothing about. It may then say "not sure", and the model answers that one case.
+New code can also be tried on the answers the model gave before: that is free and changes nothing.
 
 One more check is whether the rewrite pays off: it makes sense only when the saving is larger than the time the
 rewrite takes.
@@ -107,7 +125,8 @@ The engineering version with the reasons is in `docs/LAYERS.md`. Here is the sam
    the screen.
 9. **"Exactly once" holds exactly as long as we remember.** A repeat is recognised by its key, but our memory
    of a message lasts fourteen days. After that only a mark on the receiver's side protects, and promising
-   more would be untrue.
+   more would be untrue. An action outside, a letter or a payment, gets its own mark before it starts, and is
+   never repeated by itself.
 
 ## Glossary: my word → the plain one
 
@@ -126,7 +145,10 @@ The engineering version with the reasons is in `docs/LAYERS.md`. Here is the sam
 | anabiosis | work stops when the money runs out, with no overspending |
 | mitosis | the same worker started several times to keep up |
 | DTC (trouble code) | a short label of a fault with a snapshot of the situation, as in a car |
+| once | this step acts outside, and it is never repeated by itself |
+| corrections | what the owner told the model to do differently, one line each |
 | shadow | the code runs silently next to the model and the answers are compared |
+| rehearsal | new code is tried on answers the model gave before; free, and nothing changes |
 | replay | a step plays back an answer recorded earlier and makes no new call to the model |
 | canary | ask the model once in a while anyway, to notice when the code starts lying |
 | crystallization | replacing a thinking step with plain code |

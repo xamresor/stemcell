@@ -341,6 +341,28 @@ prompt = "hi"
   );
 });
 
+test("a limit nobody counts is refused, and so is the name the journal keeps for the model", () => {
+  const manifest = (name: string, budget: string): string => `
+name = "${name}"
+domain = "demo"
+workflow = "w"
+consumes = ["a"]
+produces = []
+needs = ["delivery", "budget"]
+
+[budget]
+${budget}
+
+[[steps]]
+name = "s"
+executor = "code"
+module = "steps/s.mjs"
+`;
+  assert.doesNotThrow(() => parseManifest(manifest("spender", "max_usd_per_run = 1")));
+  assert.throws(() => parseManifest(manifest("spender", "max_usd_per_hour = 1")), /max_usd_per_hour/);
+  assert.throws(() => parseManifest(manifest("model", "max_usd_per_run = 1")), /"model" is taken/);
+});
+
 test("interpolation leaves an unknown placeholder visible instead of writing 'undefined'", () => {
   const ctx = {
     runId: "r",
@@ -356,6 +378,7 @@ test("interpolation leaves an unknown placeholder visible instead of writing 'un
   assert.equal(interpolate("hi {{input.who}} in {{paths.cellOut}} with {{config.model}}", ctx), "hi Anna in /o with haiku");
   assert.equal(interpolate("state {{state.earlier}}", ctx), 'state {"n":2}');
   assert.equal(interpolate("missing {{input.nope}}", ctx), "missing {{input.nope}}");
+  assert.equal(interpolate("from {{input.nope?}}, {{input.who?}}", ctx), "from , Anna", "a question mark says that it may be missing");
 });
 
 test('"nothing to send" is sayable: an explicit empty emission is a decision, not an absence', async () => {

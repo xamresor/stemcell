@@ -11,10 +11,15 @@
 // some versions, so the exit code alone is NOT the verdict; the events are.
 //
 // Two things this adapter cannot do, written down rather than papered over:
-//   · it cannot report a price. A subscription bills nothing per call, and the CLI reports tokens, not
-//     dollars. costUsd is therefore 0 and the budget ledger above will never trip on this port — the
-//     ceiling that protects a subscription is the CLI's own rate window, not our ledger. Tokens are kept
-//     in `tokens` for the journal so a run can still be compared to a metered one.
+//   · it cannot report a price. The CLI reports tokens, not dollars. Who pays decides what that means
+//     (2026-12-23; before that it was $0 for everybody):
+//       a ChatGPT subscription — no dollars per call. costUsd is 0, marked `onPlan`, and the budget ledger above
+//         never trips. The ceiling is the plan's own limit; when it is reached the work waits (`retryAfterMs`);
+//       an API key — dollars, and this adapter does not know how many. The price stays unknown and the whole cap
+//         is counted, unless the deployment gives a price list (STEM_CELL_MODEL_PRICE).
+//     Only a positive "API key" from `codex login status` (or CODEX_API_KEY, or a price list) means the second:
+//     when the CLI says nothing clear, a subscription is assumed, as before, so no install stops by itself.
+//     Tokens go to the journal in both cases, so a run can still be compared to a metered one.
 //   · it cannot share a login between two machines. Refresh tokens are single-use: the first machine to
 //     refresh invalidates the other's copy ("refresh token was already used", seen 2026-09-08). One login
 //     per machine, done by the owner with `codex login`; never copy auth.json around.
@@ -31,7 +36,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { ModelCall, ModelPort, ModelResult } from "./ports.js";
+import { CLOSED_MS, notAnswered, priceOf, unavailableFor, wasCut, type ModelPrice } from "./model-price.js";
+import { ModelFailure, notClaude, type ModelCall, type ModelPort, type ModelResult } from "./ports.js";
 import { collect } from "./process.js";
 
 export interface CodexJail {
@@ -80,6 +86,10 @@ export interface CodexModelOptions {
   /** for tests: the binary's real path, and whether bubblewrap is there */
   resolveExe?: (cmd: string) => string | undefined;
   hasBwrap?: () => boolean;
+  /** what the tokens cost, when an API key pays for them */
+  price?: ModelPrice;
+  /** for tests: what `codex login status` prints */
+  loginStatus?: () => string;
 }
 
 const whichReal = (cmd: string): string | undefined => {
@@ -92,6 +102,15 @@ const whichReal = (cmd: string): string | undefined => {
     return undefined;
   }
 };
+
+/** Never shown and never logged: for an API key the line ends with a piece of it. */
+const askLoginStatus = (cmd: string): string => {
+  const r = spawnSync(cmd, ["login", "status"], { encoding: "utf8", timeout: 5000 });
+  return `${r.stdout ?? ""}${r.stderr ?? ""}`;
+};
+
+/** Asking takes 40 ms; a process that lives for weeks must still notice that the owner signed in another way. */
+const LOGIN_KNOWN_MS = 10 * 60_000;
 
 export interface CodexTokens {
   input: number;
@@ -113,19 +132,30 @@ interface CodexEvent {
 
 export class CodexCliModel implements ModelPort {
   readonly name: string;
+  private login?: { onPlan: boolean; at: number };
   constructor(private readonly o: CodexModelOptions = {}) {
     this.name = `cli:${o.command ?? "codex"}${o.model ? `:${o.model}` : ""}`;
   }
 
+  get onPlan(): boolean {
+    if (this.o.price || process.env.CODEX_API_KEY) return false;
+    if (!this.login || Date.now() - this.login.at > LOGIN_KNOWN_MS) {
+      // a test that replaced the program must not ask the real one on whatever machine it runs
+      const ask = this.o.loginStatus ?? (this.o.spawnFn ? () => "" : () => askLoginStatus(this.o.command ?? "codex"));
+      this.login = { onPlan: !/api key/i.test(ask()), at: Date.now() };
+    }
+    return this.login.onPlan;
+  }
+
   async call(c: ModelCall): Promise<CodexModelResult> {
-    if (!(c.capUsd > 0)) throw new Error("model call refused: the budget authorised nothing (cap 0)");
+    if (!(c.capUsd > 0)) throw new ModelFailure("model call refused: the budget authorised nothing (cap 0)", { costUsd: 0 });
     const cmd = this.o.command ?? "codex";
     const scratch = mkdtempSync(join(tmpdir(), "stem-cell-codex-"));
     const lastFile = join(scratch, "last.txt");
     // read-only sandbox, no repo check, nothing persisted to the owner's session history: a text step
     // needs a model, not a coding agent with hands.
     const args = ["exec", "--json", "--ephemeral", "--skip-git-repo-check", "-s", "read-only", "-o", lastFile];
-    const model = c.model ?? this.o.model;
+    const model = notClaude(c.model) ?? this.o.model;
     if (model) args.push("-m", model);
     args.push(c.prompt);
 
@@ -137,10 +167,11 @@ export class CodexCliModel implements ModelPort {
       const exe = (this.o.resolveExe ?? whichReal)(cmd);
       if (!hasBwrap() || !exe) {
         rmSync(scratch, { recursive: true, force: true });
-        throw new Error(
+        throw new ModelFailure(
           !exe
             ? `model call refused: ${cmd} was not found, so it cannot be put in the jail`
             : "model call refused: Codex runs in a bubblewrap jail and bubblewrap is not installed (apt install bubblewrap). STEM_CELL_CODEX_JAIL=off runs it without one — then the model can read every file this user can",
+          { costUsd: 0, retryAfterMs: CLOSED_MS },
         );
       }
       run = "bwrap";
@@ -150,22 +181,42 @@ export class CodexCliModel implements ModelPort {
     const timeoutMs = c.timeoutMs ?? this.o.timeoutMs ?? 180_000;
     const spawnFn = this.o.spawnFn ?? spawn;
 
+    const onPlan = this.onPlan;
+    const label = `model call to ${cmd}`;
+    const failed = (message: string, o: { nothingSent?: boolean; retryAfterMs?: number }): ModelFailure =>
+      new ModelFailure(message, {
+        ...(onPlan ? { costUsd: 0, onPlan } : o.nothingSent ? { costUsd: 0 } : {}),
+        ...(o.retryAfterMs !== undefined ? { retryAfterMs: o.retryAfterMs } : {}),
+      });
+    /** An error in the CLI's own words. A refusal that is about everybody was answered before any work, so it is free. */
+    const refused = (message: string, why: string, nothingSent = false): ModelFailure => {
+      const retryAfterMs = unavailableFor(why);
+      return failed(message, { nothingSent: nothingSent || retryAfterMs !== undefined, ...(retryAfterMs !== undefined ? { retryAfterMs } : {}) });
+    };
+
     try {
-      const { stdout, stderr, code } = await collect(
-        spawnFn(run, runArgs, { ...(jail === "off" && c.cwd ? { cwd: c.cwd } : {}), stdio: ["ignore", "pipe", "pipe"] }),
-        { timeoutMs, label: `model call to ${cmd}` },
-      );
+      const { stdout, stderr, code } = await Promise.resolve()
+        .then(() => collect(spawnFn(run, runArgs, { ...(jail === "off" && c.cwd ? { cwd: c.cwd } : {}), stdio: ["ignore", "pipe", "pipe"] }), { timeoutMs, label }))
+        .catch((e: unknown) => {
+          const f = notAnswered(e, label);
+          throw failed(f.message, { nothingSent: f.costUsd === 0, ...(f.retryAfterMs !== undefined ? { retryAfterMs: f.retryAfterMs } : {}) });
+        });
 
       const events = parseEvents(stdout);
-      if (events.length === 0) {
-        throw new Error(`${cmd} exited ${code} and wrote no JSON events: ${stderr.trim().slice(0, 400) || "no stderr"}`);
+      const said = stderr.trim().slice(0, 400);
+      if (events.length === 0) throw refused(`${cmd} exited ${code} and wrote no JSON events: ${said || "no stderr"}`, said, !wasCut(code));
+      const error = events.find((e) => e.type === "error" || e.type === "turn.failed");
+      if (error) {
+        const why = (error.message ?? error.error?.message ?? "unknown").slice(0, 400);
+        throw refused(`${cmd} reported an error: ${why}`, why);
       }
-      const failed = events.find((e) => e.type === "error" || e.type === "turn.failed");
-      if (failed) {
-        const msg = failed.message ?? failed.error?.message ?? "unknown";
-        throw new Error(`${cmd} reported an error: ${msg.slice(0, 400)}`);
-      }
-      if (code !== 0) throw new Error(`${cmd} exited ${code}: ${stderr.trim().slice(0, 400) || "no stderr"}`);
+      if (code !== 0) throw refused(`${cmd} exited ${code}: ${said || "no stderr"}`, said);
+
+      const u = events.find((e) => e.type === "turn.completed")?.usage;
+      const tokens: CodexTokens | undefined = u
+        ? { input: u.input_tokens ?? 0, cachedInput: u.cached_input_tokens ?? 0, output: u.output_tokens ?? 0 }
+        : undefined;
+      const price = onPlan ? { costUsd: 0, onPlan } : this.o.price && tokens ? { costUsd: priceOf(tokens, this.o.price) } : {};
 
       let text = "";
       try {
@@ -175,15 +226,10 @@ export class CodexCliModel implements ModelPort {
         const msgs = events.filter((e) => e.type === "item.completed" && e.item?.type === "agent_message");
         text = msgs.length ? String(msgs[msgs.length - 1]!.item?.text ?? "") : "";
       }
-      if (!text.trim()) throw new Error(`${cmd} answered with no text`);
+      if (!text.trim()) throw new ModelFailure(`${cmd} answered with no text`, price);
 
-      const done = events.find((e) => e.type === "turn.completed");
-      const u = done?.usage;
-      const tokens: CodexTokens | undefined = u
-        ? { input: u.input_tokens ?? 0, cachedInput: u.cached_input_tokens ?? 0, output: u.output_tokens ?? 0 }
-        : undefined;
       // Codex has no switch for "no tools", so it may have opened any file its jail shows
-      return { text, costUsd: 0, readOutside: true, ...(tokens ? { tokens } : {}) };
+      return { text, readOutside: true, ...price, ...(tokens ? { tokens } : {}) };
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }

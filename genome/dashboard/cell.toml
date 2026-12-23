@@ -17,7 +17,7 @@ name = "dashboard"
 domain = "ops"
 workflow = "organism-snapshot"
 cell_contract_version = 1
-cell_version = "0.2.0"
+cell_version = "0.2.1"
 # Nothing. A page is not woken by the wire: its snapshot happens when the door opens, its render happens
 # when somebody asks, and its watch interval is the door's too. Six pages used to listen to a generic
 # `task.ops.tick`, which is how ONE envelope woke eight cells including a Telegram poll.

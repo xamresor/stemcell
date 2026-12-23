@@ -52,7 +52,13 @@ export function renderDashboard(view, nowMs) {
   const nav = tabs(view)
     .map((x) => `<a class="nav" href="${esc(x.url)}">${esc(x.icon)} ${esc(x.tab)}</a>`)
     .join("");
-  const pct = t.limitUsd > 0 ? Math.min(100, Math.round((t.spentUsd / t.limitUsd) * 100)) : 0;
+  const counted = t.assumedUsd ?? 0;
+  const pct = t.limitUsd > 0 ? Math.min(100, Math.round(((t.spentUsd + counted) / t.limitUsd) * 100)) : 0;
+  const money = [
+    `из $${t.limitUsd.toFixed(2)}`,
+    counted ? `ещё $${counted.toFixed(2)} занято: цена неизвестна` : "",
+    t.dayLimitUsd !== undefined ? `до $${t.dayLimitUsd.toFixed(2)} в сутки` : "",
+  ].filter(Boolean).join(" · ");
 
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>stem-cell · обзор</title>
@@ -75,7 +81,7 @@ th,td{padding:6px 8px;border-top:1px solid var(--border);vertical-align:top}thea
   <div class="tot"><b class="${t.dead ? "badc" : "okc"}">${t.dead}</b><span>в мёртвых письмах</span></div>
   <div class="tot"><b class="${t.waitingForAPerson ? "warnc" : "okc"}">${t.waitingForAPerson}</b><span>ждёт человека</span></div>
   <div class="tot"><b class="${t.backlog ? "warnc" : "muted"}">${t.backlog}</b><span>в очередях</span></div>
-  <div class="tot"><b>$${t.spentUsd.toFixed(2)}</b><span>из $${t.limitUsd.toFixed(2)}<div class="bar"><i style="width:${pct}%"></i></div></span></div>
+  <div class="tot"><b>$${t.spentUsd.toFixed(2)}</b><span>${money}<div class="bar"><i style="width:${pct}%"></i></div></span></div>
 </div>
 <h2>Клетки</h2>
 <div class="card"><table>

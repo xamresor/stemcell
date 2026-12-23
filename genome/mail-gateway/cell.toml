@@ -24,7 +24,7 @@ name = "mail-gateway"
 domain = "comms"
 workflow = "mail-bridge"
 cell_contract_version = 1
-cell_version = "0.2.0"
+cell_version = "0.3.0"
 consumes = ["task.comms.mail_poll_due", "task.comms.mail_send_requested"]
 # Two kinds of mail leave here under two names, and the difference is who may act on them:
 #   task.comms.mail_message — the OWNER's mail (allowedSenders): an instruction, read by task-intake.
@@ -50,3 +50,6 @@ commands = ["python3"]
 name = "bridge"
 executor = "code"
 worker = "python3 steps/bridge.py"
+# A mail cannot be taken back, so it is never sent again by itself: killed in the middle of sending, the message asks
+# a person. Reading the mailbox has no such mark, because a mail read twice is recognised by its Message-ID.
+once = ["task.comms.mail_send_requested"]

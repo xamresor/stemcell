@@ -103,6 +103,58 @@ async function open(f: Fixture, name: string, extra: Partial<Parameters<typeof s
   return { s, url: `http://127.0.0.1:${s.port}/cell/${name}` };
 }
 
+// Issue 1 on GitHub (2026-12-22): every look at the page of such a worker asked the model again, with nothing to ask
+// about, and its answer took the place of a good one.
+test("a look at a page never asks a model: nothing is paid, and the last result stays", async () => {
+  const f = fixture();
+  let asked = 0;
+  f.medium.model = { name: "fake", call: async () => ({ text: `answer ${++asked}`, costUsd: 0.05 }) };
+  f.write(
+    "asker",
+    `
+name = "asker"
+domain = "demo"
+workflow = "ask"
+consumes = ["task.demo.asked"]
+produces = []
+queue_limit = 5
+max_runs_per_hour = 50
+needs = ["delivery", "journal", "budget", "clock", "model"]
+
+[budget]
+max_usd_per_run = 0.1
+
+[serve]
+snapshot = true
+routes = [{ path = "/", kind = "render", file = "page.html" }, { path = "/last", kind = "artifact", file = "page.html" }]
+
+[[steps]]
+name = "answer"
+executor = "ai"
+prompt = "Say something."
+
+[[steps]]
+name = "draw"
+executor = "code"
+module = "steps/draw.mjs"
+`,
+    { "steps/draw.mjs": `import { writeFileSync } from "node:fs";\nexport default async (ctx) => { const page = ctx.paths.cellOut + "/page.html"; writeFileSync(page, ctx.state.answer.text); return { output: {}, evidence: [page] }; };\n` },
+  );
+  const { s, url } = await open(f, "asker");
+  try {
+    await s.mounts[0]!.cell.invoke({}, { idempotencyKey: "one" });
+    assert.equal(asked, 1);
+    const look = await fetch(`${url}/`);
+    assert.equal(look.status, 503);
+    assert.match(await look.text(), /"answer" asks a model.*kind = "artifact"/s, "and it says what to do");
+    assert.equal(await (await fetch(`${url}/last`)).text(), "answer 1");
+    assert.deepEqual([asked, f.medium.budget.spent(), f.medium.delivery.depth("asker")], [1, 0.05, 0]);
+  } finally {
+    await s.close();
+    f.cleanup();
+  }
+});
+
 test("a declared artifact route serves what the genome wrote, and says so plainly before it exists", async () => {
   const f = fixture();
   f.write("viewer", VIEWER, { "steps/render.mjs": RENDER_MJS });

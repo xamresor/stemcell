@@ -14,7 +14,16 @@ export interface DemoOut {
   problems: string[];
   complaint: string;
   costUsd: number;
+  /** взято из бюджета за вызов, чьей цены никто не назвал */
+  countedUsd?: number;
+  /** платит подписка: долларов за вызов нет */
+  onPlan?: boolean;
   at: string;
+}
+
+function priceOf(o: DemoOut): string {
+  if (o.countedUsd) return `цена неизвестна, из бюджета взято до $${(o.costUsd + o.countedUsd).toFixed(2)}`;
+  return o.onPlan ? "по подписке" : `$${o.costUsd.toFixed(4)}`;
 }
 
 const esc = (s: string): string =>
@@ -54,7 +63,7 @@ h1{font-size:17px;margin:0 0 12px}.card{background:var(--panel);border:1px solid
 <div class="card">${rows || '<div class="muted">постановки нет — смотри вердикт ниже</div>'}</div>
 <div class="card">
   <div class="row"><b>вердикт</b><span>${verdict} ${clarity}</span></div>
-  <div class="row"><b>стоило</b><span>$${o.costUsd.toFixed(4)}</span></div>
+  <div class="row"><b>стоило</b><span>${priceOf(o)}</span></div>
   <div class="row"><b>когда</b><span>${esc(o.at)}</span></div>
 </div>
 <div class="muted">мир этого демо выдуманный; текст, который вы прислали, хранится не дольше семи дней</div>
@@ -76,6 +85,8 @@ export default async function verifyStep(ctx: StepContext): Promise<StepResult> 
     // what the engine says this run has cost — a step that added up its own numbers could disagree with
     // the ledger, and a demo whose price is computed by the thing being demonstrated is worth nothing
     costUsd: ctx.spent,
+    ...(ctx.counted ? { countedUsd: ctx.counted } : {}),
+    ...(ctx.onPlan ? { onPlan: true } : {}),
     at: new Date().toISOString(),
   };
 

@@ -15,7 +15,9 @@
 //   stem-cell inbox                           what is waiting for a person
 //   stem-cell codes                           trouble codes currently standing
 //   stem-cell cost [--json]                   the cheapening loop: which steps have earned "codable"
+//   stem-cell rehearse <cell>/<step> [--json] a code draft tried on what the model has answered — for nothing
 //   stem-cell trust <cell>/<step>             clear a de-optimized step — a HUMAN act, on purpose
+//   stem-cell correct <cell> ["…"] [--forget N]  what its model shall do differently, in the owner's words
 //   stem-cell mcp                             a read-only MCP server on stdio: workers, runs, what waits
 //
 // `run` is the parameter door from docs/LAYERS.md R1 — and it is not a shortcut past anything: it
@@ -24,12 +26,15 @@
 //
 // The commands themselves live in scripts/cli/, a file per kind of question; this file is the list of them.
 import type { Medium } from "@stem-cell/medium";
+import { hideSecrets } from "../cell/src/secrets.js";
 import { checkOwn } from "./check-own.js";
 import { readArgs, type Args, type Options } from "./cli/args.js";
 import { INSTANCE, ROOT, found, medium } from "./cli/context.js";
+import { correct } from "./cli/correct.js";
 import { health } from "./cli/health.js";
 import { mcp } from "./cli/mcp.js";
 import { door, supervise, windows, worker } from "./cli/processes.js";
+import { rehearseCmd } from "./cli/rehearse.js";
 import { codes, cost, inbox, time, trust } from "./cli/reports.js";
 import { due, pump, run, tick } from "./cli/work.js";
 
@@ -51,9 +56,12 @@ Agents: skills/stem-cell/SKILL.md
   inbox                     what waits for a human decision
   codes                     trouble codes the workers raised
   cost | time | trust       which model steps could become code; timings; trust per step
+  rehearse <cell>/<step>    try a step's code draft on the answers the model has given (free)
+  correct <cell> ["..."]    tell a worker's model what to do differently; without words: the list; --forget N
   mcp                       read-only MCP server on stdio: workers, runs, waiting
 
-A model is off until STEM_CELL_MODEL_CMD=claude or =codex names a logged-in CLI.`;
+A model is off until STEM_CELL_MODEL_CMD=claude or =codex names a logged-in CLI, or =ollama a model on this
+machine (STEM_CELL_MODEL=<tag>, free, nothing leaves).`;
 
 interface Command {
   run(m: Medium, args: Args): number | Promise<number>;
@@ -82,7 +90,9 @@ const COMMANDS: Record<string, Command> = {
   codes: { run: codes },
   cost: { run: cost, options: { json: yes } },
   time: { run: time, options: { json: yes, since: text, cell: text } },
+  rehearse: { run: rehearseCmd, names: 1, options: { json: yes } },
   trust: { run: trust, names: 1 },
+  correct: { run: correct, names: Infinity, options: { forget: text } },
   mcp: { run: mcp },
 };
 
@@ -110,13 +120,14 @@ async function main(argv: string[]): Promise<number> {
   } finally {
     m.delivery.close();
     m.budget.close();
+    m.progress?.close();
   }
 }
 
 main(process.argv.slice(2)).then(
   (code) => process.exit(code),
   (e: unknown) => {
-    console.error(`✗ ${e instanceof Error ? e.message : String(e)}`);
+    console.error(`✗ ${hideSecrets(e instanceof Error ? e.message : String(e))}`);
     process.exit(1);
   },
 );

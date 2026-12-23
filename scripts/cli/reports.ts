@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Medium } from "@stem-cell/medium";
+import { casesOf } from "../../cell/src/cases.js";
 import { loadPolicy } from "../../cell/src/config.js";
 import { readCodes } from "../../cell/src/diagnostics.js";
 import { humanInbox } from "../../cell/src/projections.js";
@@ -50,6 +51,11 @@ export function cost(m: Medium, args: Args): number {
     `\n${ready.length} step(s) have EARNED crystallization${ready.length ? `: ${ready.map((v) => `${v.cell}/${v.step}`).join(", ")}` : ""}` +
       `\n${verdicts.filter((v) => v.call === "unknown").length} unknown — not a no, a "we have not looked enough"`,
   );
+  const tryable = verdicts.map((v) => ({ v, n: casesOf(join(INSTANCE, "out", "cells", v.cell), v.step).length })).filter((x) => x.n > 0);
+  if (tryable.length) {
+    console.log(`\n🎭 a code draft can be tried on what the model has answered, for nothing:`);
+    for (const { v, n } of tryable) console.log(`   stem-cell rehearse ${v.cell}/${v.step} · ${n} case(s) kept`);
+  }
   if (held.length) {
     console.log(`\n🚧 de-optimized (running on the model until a person looks):`);
     for (const q of held) console.log(`   ${q.cell}/${q.step} · since ${q.since} · ${q.reason}`);

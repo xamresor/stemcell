@@ -107,13 +107,14 @@ Then `stem-cell cell <name>` starts itself again inside [bubblewrap](https://git
 |---|---|
 | the whole system, the release, home | read-only |
 | `/tmp` | private, empty |
-| `out/` — queue, journal, ledger | read and write: this is how cells talk |
-| `out/config`, other cells' `out/cells/*` | read-only: a cell cannot grant itself anything or touch a neighbour |
+| `out/` — queue, journal, ledger, finished steps | read and write: this is how cells talk |
+| `out/config`, other cells' `out/cells/*` | read-only: a cell cannot grant itself anything, write itself a correction or touch a neighbour |
 | its own `out/cells/<name>`, `runs/<name>` | read and write |
 | `~/.claude`, `~/.codex` and the like | read and write, only for a cell that calls the model |
 | paths in `sandbox.writable.<name>` | read and write: territory the deployment grants |
 | network | open; none at all for a cell in `sandbox.offline` |
 
+`stem-cell health` says when the jail is off, and whether bubblewrap works on this machine.
 `mode: "bwrap"` without bubblewrap installed means the cell does not start: a jail that was asked for and is
 missing is a failure, not a warning. The jail is per process, so `stem-cell console` (every page in one process)
 is not jailed cell by cell; the per-cell units are.

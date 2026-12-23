@@ -88,6 +88,11 @@ export interface StepEvent {
   status?: "ok" | "failed" | "needs_human" | "skipped";
   /** what the step ACTUALLY cost, never the cap it was allowed (invariant 9) */
   costUsd?: number;
+  /** the price is not known, and this much was taken from the budget for it */
+  countedUsd?: number;
+  /** a subscription paid: no dollars, which is not the same as free */
+  onPlan?: boolean;
+  tokens?: ModelTokens;
   note?: string;
   shadowMatched?: boolean;
   replayed?: boolean;
@@ -136,12 +141,45 @@ export interface BudgetHold {
 export interface BudgetPort {
   setLimit(usd: number): void;
   limit(): number;
+  /** what the tools named as their price. Calls with no known price are in `assumed`, never hidden in here */
   spent(): number;
   remaining(): number;
   authorize(owner: string, capUsd: number, lifeMs?: number): BudgetHold | null;
   capture(holdId: string, actualUsd: number): void;
   /** the call never happened — the whole cap returns to the pool */
   release(holdId: string): void;
+  /** the call started and nobody knows what it cost — the whole cap stays taken */
+  assume(holdId: string): void;
+  /** this owner's holds that nobody settled: whoever made them died in the middle of the call */
+  unsettled(owner: string): string[];
+  /** how much is taken for calls whose price nobody knows */
+  assumed(): number;
+  /** the limit for any 24 hours, when this instance has one */
+  dayLimit?(): number | undefined;
+  /** why `authorize` would refuse this sum now, in words for the person who can change it */
+  whyNot?(capUsd: number): string | undefined;
+  close(): void;
+}
+
+export interface KeptStep {
+  step: string;
+  body: string;
+  /** when it was written, clock ms */
+  at: number;
+}
+
+/**
+ * What an unfinished message has already got done, so that whoever takes it over goes on instead of starting again.
+ * Bodies are opaque here. Optional in a medium: without it every run starts from its first step.
+ */
+export interface ProgressPort {
+  read(cell: string, key: string): KeptStep[];
+  write(cell: string, key: string, step: string, body: string): void;
+  /** keeps it only when nothing is kept for this step yet; false = somebody was first */
+  add(cell: string, key: string, step: string, body: string): boolean;
+  /** everything about this message, or only these steps */
+  remove(cell: string, key: string, steps?: string[]): void;
+  prune(cutoffMs: number): number;
   close(): void;
 }
 
@@ -178,21 +216,63 @@ export interface ModelCall {
 }
 
 /**
+ * The shipped workers name Claude's models ("haiku", "sonnet"), and no other maker's tool knows those. There such a
+ * name says nothing, and so does an empty one: the machine's own choice is used.
+ */
+export const notClaude = (model: string | undefined): string | undefined => (model && !/^(?:claude-|(?:haiku|sonnet|opus|fable)$)/.test(model) ? model : undefined);
+
+/**
  * The only tools a model step can be given: reading. Nothing that writes, runs a command or reaches the
  * network is on offer — what a step produces is its ANSWER, and code steps act on it after checking it.
  */
 export const MODEL_TOOLS = ["Read", "Glob", "Grep"] as const;
 
+/** Tokens as the tool counted them: the only measure of size where a subscription pays. */
+export interface ModelTokens {
+  input: number;
+  cachedInput?: number;
+  output: number;
+}
+
 export interface ModelResult {
   text: string;
-  /** what it actually cost. Recording the cap here is the bug that made a $2.95 run look like $2.00. */
-  costUsd: number;
+  /**
+   * What it actually cost. ABSENT = the tool did not say, and that is not zero: the whole cap stays taken. Recording
+   * the cap here as if it were the price is the bug that made a $2.95 run look like $2.00.
+   */
+  costUsd?: number;
+  /** a subscription pays for this call, so `costUsd` is 0 and a report says "on plan", not "free" */
+  onPlan?: boolean;
+  tokens?: ModelTokens;
   /** true = the tool could read files or services by itself, whatever the step declared */
   readOutside?: boolean;
 }
 
+/**
+ * A model call that gave no answer, with the one thing only the adapter can know: what it cost anyway.
+ *
+ * `costUsd: 0` — nothing was sent, or a subscription pays. A number — the tool failed and still named its price.
+ * Absent — it was cut after it had started, and nobody knows. Any other error an adapter throws reads as absent.
+ */
+export class ModelFailure extends Error {
+  readonly costUsd?: number;
+  readonly onPlan?: boolean;
+  /** the provider asks to wait: its limit is reached or it is overloaded. The work did not fail; ask again after this. */
+  readonly retryAfterMs?: number;
+
+  constructor(message: string, o: { costUsd?: number; onPlan?: boolean; retryAfterMs?: number; cause?: unknown } = {}) {
+    super(message, o.cause !== undefined ? { cause: o.cause } : undefined);
+    this.name = "ModelFailure";
+    if (o.costUsd !== undefined) this.costUsd = o.costUsd;
+    if (o.onPlan !== undefined) this.onPlan = o.onPlan;
+    if (o.retryAfterMs !== undefined) this.retryAfterMs = o.retryAfterMs;
+  }
+}
+
 export interface ModelPort {
   name: string;
+  /** true = a subscription pays, known before the call — so a call cut by a crash cost no dollars either */
+  readonly onPlan?: boolean;
   call(c: ModelCall): Promise<ModelResult>;
 }
 
@@ -203,4 +283,5 @@ export interface Medium {
   budget: BudgetPort;
   clock: ClockPort;
   model?: ModelPort;
+  progress?: ProgressPort;
 }

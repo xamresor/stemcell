@@ -8,6 +8,7 @@
 // the network is slow or because a model is thinking, and whether the worst case is far from the median —
 // an average alone hides the one run in twenty that takes a minute.
 import type { JournalPort, StepEvent } from "@stem-cell/medium";
+import { addSpend, priceText, type TotalSpend } from "./spend.js";
 
 export interface StepTiming {
   cell: string;
@@ -20,6 +21,8 @@ export interface StepTiming {
   totalMs: number;
   /** what this step has cost in total, so slow and expensive can be told apart */
   totalUsd: number;
+  /** the same in words, with what is unknown and what a subscription paid */
+  price: string;
   failures: number;
   /** steps that never ran because their declared precondition did not hold — a fact, not a fault */
   skipped: number;
@@ -37,7 +40,8 @@ const pick = (sorted: number[], q: number): number =>
   sorted.length === 0 ? 0 : sorted[Math.min(sorted.length - 1, Math.floor(q * (sorted.length - 1)))]!;
 
 export function stepTimings(journal: JournalPort, filter?: { cell?: string; since?: string; limit?: number }): StepTiming[] {
-  const events = journal.read(filter).filter((e) => typeof e.ms === "number");
+  // a step taken over from an earlier try took no time here, and its time already stands in that try's line
+  const events = journal.read(filter).filter((e) => typeof e.ms === "number" && !e.resumed);
   const groups = new Map<string, StepEvent[]>();
   for (const e of events) {
     const key = `${e.cell} ${e.step}`;
@@ -49,6 +53,7 @@ export function stepTimings(journal: JournalPort, filter?: { cell?: string; sinc
   for (const [key, list] of groups) {
     const [cell, step] = key.split(" ") as [string, string];
     const msList = list.map((e) => e.ms).sort((a, b) => a - b);
+    const spend = list.reduce<TotalSpend>((sum, e) => addSpend(sum, e), { costUsd: 0 });
     out.push({
       cell,
       step,
@@ -58,7 +63,8 @@ export function stepTimings(journal: JournalPort, filter?: { cell?: string; sinc
       p90Ms: Math.round(pick(msList, 0.9)),
       worstMs: Math.round(msList[msList.length - 1] ?? 0),
       totalMs: msList.reduce((a, b) => a + b, 0),
-      totalUsd: Number(list.reduce((a, e) => a + (e.costUsd ?? 0), 0).toFixed(4)),
+      totalUsd: Number(spend.costUsd.toFixed(4)),
+      price: priceText(spend),
       failures: list.filter((e) => e.status === "failed" || e.status === "needs_human").length,
       skipped: list.filter((e) => e.status === "skipped").length,
     });
@@ -91,12 +97,12 @@ export function renderTimings(steps: StepTiming[], runs: RunTiming[]): string {
   if (!steps.length) return "no step has run yet — there is no time to report, and saying so is the point";
   const w = (s: string, n: number) => s.padEnd(n).slice(0, n);
   const lines = [
-    `${w("cell/step", 34)} ${w("by", 7)} ${w("runs", 5)} ${w("median", 9)} ${w("p90", 9)} ${w("worst", 9)} ${w("total", 10)} ${w("$", 8)}`,
+    `${w("cell/step", 34)} ${w("by", 7)} ${w("runs", 5)} ${w("median", 9)} ${w("p90", 9)} ${w("worst", 9)} ${w("total", 10)} price`,
     "-".repeat(96),
   ];
   for (const s of steps) {
     lines.push(
-      `${w(`${s.cell}/${s.step}`, 34)} ${w(s.executor, 7)} ${w(String(s.runs), 5)} ${w(human(s.medianMs), 9)} ${w(human(s.p90Ms), 9)} ${w(human(s.worstMs), 9)} ${w(human(s.totalMs), 10)} ${w(s.totalUsd ? s.totalUsd.toFixed(4) : "-", 8)}` +
+      `${w(`${s.cell}/${s.step}`, 34)} ${w(s.executor, 7)} ${w(String(s.runs), 5)} ${w(human(s.medianMs), 9)} ${w(human(s.p90Ms), 9)} ${w(human(s.worstMs), 9)} ${w(human(s.totalMs), 10)} ${s.price || "-"}` +
         (s.failures ? `  ! ${s.failures} not-ok` : "") +
         (s.skipped ? `  · ${s.skipped} skipped (nothing to do)` : ""),
     );

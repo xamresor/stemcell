@@ -6,8 +6,8 @@
 //
 // The contract is the smallest thing that can work:
 //
-//   layer 2 → worker   one JSON line on stdin:  {protocol, runId, cell, workflow, step, input, state, config, paths}
-//   worker → layer 2   one JSON line on stdout: {ok, output?, evidence?, costUsd?, needsHuman?, error?}
+//   layer 2 → worker   one JSON line on stdin:  {protocol, runId, messageKey, cell, workflow, step, input, state, config, paths}
+//   worker → layer 2   one JSON line on stdout: {ok, output?, evidence?, costUsd?, needsHuman?, error?, askModel?}
 //
 // Everything else follows:
 //   · A worker gets DATA, not ports. It cannot touch the wire, the registry or the journal — a
@@ -18,7 +18,7 @@
 //   · stdout is the channel, so anything a worker prints for a human goes to stderr. A worker that
 //     chats on stdout breaks its own protocol, and we say so plainly instead of guessing.
 import { spawn } from "node:child_process";
-import { collect } from "@stem-cell/medium";
+import { ProcessFailure, collect } from "@stem-cell/medium";
 import type { StepDef } from "./manifest.js";
 import { NeedsHuman, type StepContext, type StepFn, type StepResult } from "./steps.js";
 
@@ -28,6 +28,8 @@ export const WORKER_PROTOCOL = 1;
 export interface WorkerRequest {
   protocol: number;
   runId: string;
+  /** which message this is: the same on every try, so a service that takes an idempotency key can be given one */
+  messageKey?: string;
   cell: string;
   workflow: string;
   /** the type of the envelope that started this run — an out-of-process step learns no less */
@@ -53,6 +55,8 @@ export interface WorkerResponse {
   /** true = a human must look; false or absent with ok:false = a plain failure */
   needsHuman?: boolean;
   error?: string;
+  /** with ok:true and instead of an output: not sure about this one, and why — the engine asks the model */
+  askModel?: string;
 }
 
 export interface WorkerOptions {
@@ -62,6 +66,14 @@ export interface WorkerOptions {
   cwd: string;
   timeoutMs?: number;
   env?: Record<string, string | undefined>;
+}
+
+/** The worker ended, or was ended, without saying how it went. What it did outside by then, nobody knows. */
+export class WorkerSilent extends Error {
+  constructor(message: string, cause: unknown) {
+    super(message, { cause });
+    this.name = "WorkerSilent";
+  }
 }
 
 export function parseWorkerResponse(raw: string): WorkerResponse {
@@ -93,6 +105,8 @@ export async function runWorker(req: WorkerRequest, o: WorkerOptions): Promise<S
     timeoutMs: o.timeoutMs ?? 5 * 60_000,
     label: `worker "${o.command}"`,
     input: `${JSON.stringify(req)}\n`,
+  }).catch((e: unknown) => {
+    throw e instanceof ProcessFailure && e.started ? new WorkerSilent(e.message, e) : e;
   });
 
   let res: WorkerResponse;
@@ -100,7 +114,7 @@ export async function runWorker(req: WorkerRequest, o: WorkerOptions): Promise<S
     res = parseWorkerResponse(stdout);
   } catch (e) {
     const detail = stderr.trim() ? ` — stderr: ${stderr.trim().slice(0, 300)}` : "";
-    throw new Error(`${(e as Error).message}${detail} (exit ${code})`, { cause: e });
+    throw new WorkerSilent(`${(e as Error).message}${detail} (exit ${code})`, e);
   }
   if (!res.ok) {
     const message = res.error ?? "worker reported failure without a reason";
@@ -109,7 +123,7 @@ export async function runWorker(req: WorkerRequest, o: WorkerOptions): Promise<S
     throw res.needsHuman ? new NeedsHuman(message) : new Error(message);
   }
   return {
-    output: res.output,
+    ...(typeof res.askModel === "string" ? { askModel: res.askModel } : { output: res.output }),
     ...(res.evidence !== undefined ? { evidence: res.evidence } : {}),
     ...(res.trust !== undefined ? { trust: res.trust } : {}),
     ...(res.costUsd !== undefined ? { costUsd: res.costUsd } : {}),
@@ -123,6 +137,7 @@ export function makeWorkerExecutor(cwd: string, timeoutMs?: number): StepFn {
       {
         protocol: WORKER_PROTOCOL,
         runId: ctx.runId,
+        ...(ctx.messageKey !== undefined ? { messageKey: ctx.messageKey } : {}),
         cell: ctx.cell,
         workflow: ctx.workflow,
         type: ctx.type,

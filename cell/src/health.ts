@@ -15,7 +15,8 @@ import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import type { DeliveryPort } from "@stem-cell/medium";
-import type { CellManifest, EffectClass } from "./manifest.js";
+import { asksModel, type CellManifest, type EffectClass } from "./manifest.js";
+import { readCorrections } from "./corrections.js";
 import { interpolate } from "./executors.js";
 import type { StepContext } from "./steps.js";
 
@@ -93,6 +94,11 @@ export async function checkCell(i: HealthInput): Promise<HealthReport> {
         probes.push({ label: `step ${step.name}: worker script`, ok: existsSync(p), detail: p });
       }
     }
+  }
+
+  if (m.steps.some(asksModel)) {
+    const { lines, problem } = readCorrections(i.paths.instanceRoot, m.name);
+    if (lines.length || problem) probes.push({ label: `the owner's corrections (${lines.length})`, ok: !problem, ...(problem ? { detail: problem } : {}) });
   }
 
   const granted = new Set(i.grants);

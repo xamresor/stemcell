@@ -15,7 +15,7 @@ name = "jira-spec-drafter"
 domain = "uat"
 workflow = "spec-draft"
 cell_contract_version = 1
-cell_version = "0.3.0"
+cell_version = "0.3.1"
 consumes = ["task.uat.spec_requested"]
 produces = ["task.uat.spec_drafted"]
 
@@ -51,7 +51,7 @@ mcp_tools = ["mcp__atlassian__getJiraIssue", "mcp__kb__search"]
 read_dirs = ["{{config.territory}}"]
 prompt = """
 You are a self-contained task-cell — ONE cell for ONE task. Draft planning docs for Jira issue
-{{input.key}} ("{{input.summary}}"). Follow the capsule CLAUDE.md (Jira READ-ONLY; ground
+{{input.key}} ("{{input.summary?}}"). Follow the capsule CLAUDE.md (Jira READ-ONLY; ground
 everything; never invent).
 
 GROUND IN REAL CONTEXT:

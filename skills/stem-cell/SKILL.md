@@ -137,16 +137,27 @@ What a step gets (`StepContext`): `input` (the message payload), `state` (output
 run). What it returns: `{ output }`, or `{ needsHuman: "<reason>" }` to hand the case to a person. Files it
 claims go in `evidence: [path]`; the engine checks they exist.
 
+**A step that acts outside (a letter, a payment, a post) gets `once = true`.** A process may die at any moment, and
+the message then comes back. Such a step is not run again: its answer was kept, or, when it died in the middle, a
+person is asked. Put one action in one step. Throw only when you know that nothing happened: a throw is tried again.
+
 A step that calls a model: `executor = "ai"` with a `prompt` in `cell.toml` (`{{input.field}}` fills it). It
 must be followed by a code step that checks the result, and the worker needs `"model"` and `"budget"` in
-`needs`, `effects = ["corpus.egress"]` and `[budget] max_usd_per_run`. Example: `genome/triage-lite/`.
+`needs`, `effects = ["corpus.egress"]`, `[budget] max_usd_per_run`, `queue_limit` and `max_runs_per_hour`.
+Example: `genome/triage-lite/`. A question that names a value the message does not have is not sent, a person is told:
+write `{{input.field?}}` for one that may be missing, or `when = "input.field > 0"` to skip the step without it. A page
+of such a worker shows the last result (`kind = "artifact"` for its route): a look at a page never asks a model.
+
+When rules can answer most cases, write a code step and keep the `prompt` in it (with the same lines in `cell.toml`). For
+a case its rules do not cover it returns `{ askModel: "<reason>" }`, and the model answers that one.
 
 A worker meant to ship with Stem Cell itself goes into the clone's `genome/` instead: also `npm install`,
 `npm run catalog`, `npm run check`, a `tsconfig.json` and `test` and `typecheck` scripts, as in `genome/triage-lite/`.
 
-## 4. Turn a model on (Claude or Codex)
+## 4. Turn a model on (Claude, Codex or a local one)
 
-Stem Cell holds no API key: it calls a CLI that is already logged in. Run on 2026-12-19 with Codex:
+Stem Cell holds no API key: it calls a CLI that is already logged in, or an Ollama server. Run on 2026-12-19 with
+Codex and on 2026-12-23 with Ollama:
 
 ```bash
 mkdir -p $STEM_CELL_INSTANCE/out/config/cells
@@ -158,14 +169,35 @@ STEM_CELL_MODEL_CMD=codex npx tsx scripts/stem-cell.ts run triage-lite \
 ```
 
 - `STEM_CELL_MODEL_CMD=claude` or `=codex`; `STEM_CELL_MODEL=<id>` picks the model.
+- `STEM_CELL_MODEL_CMD=ollama STEM_CELL_MODEL=<tag from "ollama list">`: a model on this machine, free, and the text
+  stays here. `OLLAMA_HOST` names another address, `OLLAMA_CONTEXT_LENGTH` gives it more room. It opens no files, so a
+  step with `tools` is refused. The shipped workers name Claude's models; with Codex and Ollama that name is ignored.
 - Codex runs inside bubblewrap (`bwrap` must be installed); with no bwrap there is no call. `STEM_CELL_CODEX_JAIL=off`
   switches that off, explicitly.
-- A Codex subscription records `costUsd` 0 and keeps the token counts; the budget is
-  `STEM_CELL_BUDGET` (dollars; 5 for a new instance). It is one total for the instance, not a daily one: when it
-  is spent, work waits until a person raises it. The number is kept in the instance, so a command started without
-  the variable does not change it.
+- **Two limits.** `STEM_CELL_BUDGET` is one total for the instance (dollars; 5 for a new one) and is kept there, so a
+  command started without the variable does not change it. `budget_usd_per_day` in `out/config/organism.json` is the
+  limit for any 24 hours (5 as shipped, `null` for none). At a limit the work waits: until enough of the day has
+  passed, or until a person raises the total.
+- **What a call cost.** A subscription records `onPlan` and tokens, no dollars. Codex with an API key names no price:
+  then the whole `max_usd_per_run` is counted and shown as "price unknown". A price list ends that:
+  `STEM_CELL_MODEL_PRICE="input=1.25 cached=0.125 output=10"`, US dollars per million tokens.
+- **The model cannot be asked** (the plan's limit, no login, the service is down): the work waits and uses up no
+  attempt. One call asks again after 2 to 15 minutes. `stem-cell inbox` says why; do not send the message again.
 - The model step gets no tools and no services of the owner's account. Read access is asked per step
   (`tools = ["Read","Glob","Grep"]`, `read_dirs = [...]`).
+
+**Say what it shall do differently**, instead of editing a prompt that the next update replaces. The model reads these
+lines before every answer; a step that is code does not:
+
+```bash
+npx tsx scripts/stem-cell.ts correct triage-lite "Titles in English."
+npx tsx scripts/stem-cell.ts correct triage-lite              # the list; --forget 1 removes the first
+```
+
+**Try new code on old answers.** A step that has both a prompt and code (`shadow`, `canary`, code with a prompt) keeps
+its last 50 questions with the model's answers for 30 days in `out/cells/<name>/cases/`; `cases = 50` on an `ai` step
+does the same before there is any code. `stem-cell rehearse <name>/<step>` runs the code on them: free, nothing is
+sent, nothing is written.
 
 ## 5. Events from outside (webhooks)
 

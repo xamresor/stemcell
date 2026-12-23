@@ -22,17 +22,19 @@
 //   · Real processes wherever the claim is about two programs. A lease held by "another copy" that is
 //     really the same process is not the test.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Ledger } from "../../medium/src/ledger.js";
 import { MemoryJournal } from "../../medium/src/journal.js";
+import { SqliteJournal } from "../../medium/src/sqlite-journal.js";
 import { Spool } from "../../medium/src/spool.js";
 import { fixedClock } from "../../medium/src/clock.js";
 import { openDatabase } from "../../medium/src/sqlite.js";
 import { Cell } from "../../cell/src/runtime.js";
 import { makeEnvelope } from "../../cell/src/envelope.js";
+import { humanInbox } from "../../cell/src/projections.js";
 
 const ROOT = resolve(join(dirname(fileURLToPath(import.meta.url)), "..", ".."));
 const HAMMER = join(ROOT, "harness", "stress", "hammer.ts");
@@ -75,7 +77,7 @@ function hammerAsync(args: string[]): {
   waitFor(pred: (l: Record<string, unknown>) => boolean, timeoutMs: number): Promise<Record<string, unknown> | undefined>;
   done: Promise<{ code: number | null; stderr: string }>;
 } {
-  const child = spawn("npx", ["tsx", HAMMER, ...args], { cwd: ROOT });
+  const child = spawn(process.execPath, ["--import", "tsx", HAMMER, ...args], { cwd: ROOT });
   const seen: Record<string, unknown>[] = [];
   const waiters: (() => void)[] = [];
   let buf = "";
@@ -318,6 +320,101 @@ module = "steps/swallow.mjs"
 }
 
 /**
+ * Killed, at every single write, for real.
+ *
+ * `cell/test/crash.test.ts` asks the same question in one process, with stores in memory and a copy that stops
+ * where it is told to. What that cannot show is here: SIGKILL gives nobody a last word, the stores are files that
+ * were open at that moment, and the message comes back only when a real lease has run out.
+ */
+async function killedScenario(): Promise<Finding> {
+  const claim = "a worker killed at any write sends its letter at most once, loses no work and leaves no paid call uncounted";
+  const finding = (grade: Grade, detail: string): Finding => ({ scenario: "killed-anywhere", grade, claim, detail, simulated: "the process is killed, not the machine: what the disk had not written yet when the power went is not tested here" });
+
+  const life = async (at: number, side: string): Promise<{ point: string; writes?: number; died: boolean; asked: number; paid: number; wrong: string[] }> => {
+    const dir = workspace("killed");
+    const cellDir = join(dir, "genome", "letters");
+    mkdirSync(join(cellDir, "steps"), { recursive: true });
+    writeFileSync(
+      join(cellDir, "cell.toml"),
+      `name = "letters"
+domain = "demo"
+workflow = "write"
+consumes = ["task.demo.asked"]
+produces = ["task.demo.sent"]
+queue_limit = 20
+max_runs_per_hour = 1000
+needs = ["delivery", "journal", "budget", "clock", "model"]
+effects = ["external.send"]
+
+[budget]
+max_usd_per_run = 1
+
+[[steps]]
+name = "write"
+executor = "ai"
+prompt = "a letter about {{input.what}}"
+
+[[steps]]
+name = "send"
+executor = "code"
+module = "steps/send.mjs"
+once = true
+`,
+    );
+    writeFileSync(join(cellDir, "config.json"), "{}");
+    writeFileSync(
+      join(cellDir, "steps", "send.mjs"),
+      `import { appendFileSync } from "node:fs";
+import { join } from "node:path";
+export default async (ctx) => { appendFileSync(join(ctx.paths.instanceRoot, "sent.log"), "x"); return { output: { sent: true } }; };
+`,
+    );
+    const bus = new Spool(join(dir, "out", "bus.sqlite"));
+    const budget = new Ledger(join(dir, "out", "budget.sqlite"), { limitUsd: 5 });
+    const asked = makeEnvelope({ type: "task.demo.asked", payload: { what: "the roof" }, source: "stress", idempotencyKey: "roof:1", now: () => Date.now() });
+    bus.enqueue("letters", { idemKey: "roof:1", type: "task.demo.asked", body: JSON.stringify(asked) });
+
+    const point = `${side} write ${at}`;
+    const died = at > 0 && (await hammerAsync(["mortal", dir, String(at), side]).done).code !== 0;
+    const heir = hammerAsync(["mortal", dir, "0", "-"]);
+    const { code, stderr } = await heir.done;
+    const writes = (await heir.waitFor(() => true, 0))?.writes as number | undefined;
+
+    const count = (file: string): number => (existsSync(join(dir, file)) ? readFileSync(join(dir, file), "utf8").length : 0);
+    const journal = new SqliteJournal(join(dir, "out", "events.sqlite"));
+    const [sent, paid, told, people] = [count("sent.log"), count("paid.log"), bus.depth("reader"), humanInbox(journal).length];
+    const owed = bus.depth("letters") + bus.deadCount("letters");
+    const counted = budget.spent() + budget.assumed();
+    const wrong = [
+      ...(code !== 0 ? [`the copy that took over ended with ${code}: ${stderr.slice(-200)}`] : []),
+      ...(sent > 1 ? [`the letter went ${sent} times`] : []),
+      ...(owed ? ["work was left behind"] : []),
+      ...(told + people !== 1 ? [`told the next worker ${told} times and asked a person ${people} times`] : []),
+      ...(told && !sent ? ["said it was sent, and it was not"] : []),
+      ...(counted < paid * 0.01 - 1e-9 ? [`${paid} calls were paid for and $${counted.toFixed(2)} counted`] : []),
+      ...(paid > 2 ? [`paid ${paid} times`] : []),
+    ].map((w) => `${point}: ${w}`);
+    for (const store of [bus, budget, journal]) store.close();
+    return { point, ...(writes !== undefined ? { writes } : {}), died, asked: people, paid, wrong };
+  };
+
+  const healthy = await life(0, "-");
+  if (healthy.wrong.length || !healthy.writes) return finding("unjudgeable", `the worker does not work even when nobody kills it: ${healthy.wrong.join("; ")}`);
+  const lives = Array.from({ length: 2 * healthy.writes }, (_, i) => ({ at: (i >> 1) + 1, side: i % 2 ? "after" : "before" }));
+  const ends: Awaited<ReturnType<typeof life>>[] = [];
+  const hand = async (): Promise<void> => {
+    for (let next = lives.shift(); next; next = lives.shift()) ends.push(await life(next.at, next.side));
+  };
+  await Promise.all(Array.from({ length: Math.min(6, Math.max(1, availableParallelism() - 1)) }, hand));
+
+  const wrong = ends.flatMap((e) => e.wrong);
+  const spared = ends.filter((e) => !e.died);
+  if (wrong.length) return finding("fail", wrong.slice(0, 5).join(" · "));
+  if (spared.length) return finding("unjudgeable", `${spared.length} of ${ends.length} were not killed (${spared[0]!.point}), so those moments were not tried`);
+  return finding("pass", `${ends.length} lives, killed before and after each of ${healthy.writes} writes: the letter never went twice; ${ends.filter((e) => e.asked).length} time(s) a person was asked whether it went, ${ends.filter((e) => e.paid > 1).length} time(s) an answer was paid for again, and counted`);
+}
+
+/**
  * The disk.
  *
  * Filling a real partition needs root, and a suite that quietly did something smaller while claiming
@@ -439,6 +536,7 @@ async function main(): Promise<void> {
   for (const [slug, fn] of [
     ["late-copy", lateCopyScenario],
     ["poison-budget", poisonScenario],
+    ["killed-anywhere", killedScenario],
     ["disk-full", diskScenario],
     ["clock-backwards", clockScenario],
   ] as const) {

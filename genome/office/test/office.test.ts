@@ -75,7 +75,7 @@ test("roster: real numbers from the organism view, in the field names the page h
       // `scheduled` is part of the organism view since the pulse became a declaration; a fixture that
       // predates a field is how a test keeps passing against a shape that no longer exists
       scheduled: [],
-      totals: { cells: 2, backlog: 3, dead: 1, waitingForAPerson: 1, spentUsd: 4.5, limitUsd: 5, disabled: 0 },
+      totals: { cells: 2, backlog: 3, dead: 1, waitingForAPerson: 1, spentUsd: 4.5, assumedUsd: 0.25, limitUsd: 5, disabled: 0 },
     },
     now,
   );
@@ -89,7 +89,8 @@ test("roster: real numbers from the organism view, in the field names the page h
     lastEventAgoMs: 5000,
     // one pool for the organism, so the zZ marker is organism-wide: when the pool is spent, everybody
     // sleeps. v2 read a per-cell ledger, and two cells could each promise the same euro.
-    budget: { spent: 4.5, limit: 5 },
+    // Money taken for a call of unknown price is as gone as the rest.
+    budget: { spent: 4.75, limit: 5 },
   });
   // a cell that never ran has no age — the page must not animate "0ms ago" for it
   assert.equal(r.cells[1]!.lastEventAgoMs, undefined);

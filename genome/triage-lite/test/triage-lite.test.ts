@@ -21,8 +21,8 @@ const REGISTRY = new StaticRegistry([
 class ScriptedModel implements ModelPort {
   name = "scripted";
   calls: ModelCall[] = [];
-  constructor(private readonly answer: string) {}
-  async call(c: ModelCall): Promise<ModelResult> { this.calls.push(c); return { text: this.answer, costUsd: 0.03 }; }
+  constructor(private readonly answer: string, private readonly price: Partial<ModelResult> = { costUsd: 0.03 }) {}
+  async call(c: ModelCall): Promise<ModelResult> { this.calls.push(c); return { text: this.answer, ...this.price }; }
 }
 
 const GOOD = JSON.stringify({
@@ -71,7 +71,7 @@ test("описание в разы длиннее жалобы — призна�
   assert.ok(checkSpec(answer, "оплата").problems.some((p) => p.includes("выдумывание")));
 });
 
-test("прогон рисует страницу, на которой видно вердикт и цену", async () => {
+async function pageFor(price: Partial<ModelResult>): Promise<string> {
   const root = mkdtempSync(join(tmpdir(), "sc4-demo-"));
   mkdirSync(join(root, "out", "config", "cells"), { recursive: true });
   writeFileSync(join(root, "out", "config", "organism.json"), JSON.stringify({ effects_allow: ["corpus.egress"], budget_usd_per_day: 5 }));
@@ -82,18 +82,32 @@ test("прогон рисует страницу, на которой видно
     journal: new MemoryJournal(clock),
     budget: new Ledger(join(root, "out", "budget.sqlite"), { limitUsd: 5, clock }),
     clock,
-    model: new ScriptedModel(GOOD),
+    model: new ScriptedModel(GOOD, price),
   };
   const cell = await Cell.open({ cellRoot: CELL_ROOT, orgRoot: ORG_ROOT, instanceRoot: root, medium, registry: REGISTRY });
   const receipt = await cell.invoke({ text: "оплата картой не проходит в chrome, клиент злится" }, { idempotencyKey: "demo:1" });
 
   assert.equal(receipt.status, "ok", receipt.error ?? "");
   const html = readFileSync(join(root, "out", "cells", "triage-lite", "demo.html"), "utf8");
-  assert.ok(html.includes("проверка пройдена"), "вердикт виден на странице");
-  assert.ok(html.includes("3DS") || html.includes("Chrome"));
   assert.ok(existsSync(join(root, "out", "cells", "triage-lite", "last.json")));
   medium.budget.close();
   rmSync(root, { recursive: true, force: true });
+  return html;
+}
+
+test("прогон рисует страницу, на которой видно вердикт и цену", async () => {
+  const html = await pageFor({ costUsd: 0.03 });
+  assert.ok(html.includes("проверка пройдена"), "вердикт виден на странице");
+  assert.ok(html.includes("3DS") || html.includes("Chrome"));
+  assert.ok(html.includes("$0.0300"));
+  assert.match(await pageFor({}), /цена неизвестна, из бюджета взято до \$0\.15/, "а ноль был бы неправдой");
+  assert.match(await pageFor({ costUsd: 0, onPlan: true }), /по подписке/);
+});
+
+test("просмотр страницы не запускает работника, а прогон без текста не спрашивает модель", () => {
+  const m = parseManifest(readFileSync(join(CELL_ROOT, "cell.toml"), "utf8"));
+  assert.deepEqual(m.serve!.routes.map((r) => r.kind), ["artifact", "artifact", "invoke"]);
+  assert.deepEqual(m.steps.map((s) => s.when), ["input.text > 0", "input.text > 0"]);
 });
 
 test("попытка покомандовать из чужого текста пересказана, а не выполнена", () => {

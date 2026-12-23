@@ -130,3 +130,16 @@ test("no delivery and no budget means those lines are absent, not zero", () => {
   assert.equal(samples.get("stemcell_up"), 1, "but the door still says it is alive");
   f.cleanup();
 });
+
+test("money nobody knows the price of has its own gauge, and so has the day's limit", () => {
+  const f = fixture();
+  f.budget.assume(f.budget.authorize("worker:think:1", 0.5)!.holdId);
+  const look = (budget: Ledger) => parse(renderMetrics({ cells: [], journal: f.journal, budget, nowMs: f.clock.now() })).samples;
+  assert.equal(look(f.budget).get("stemcell_budget_assumed_usd"), 0.5);
+  assert.equal(look(f.budget).get("stemcell_budget_spent_usd"), 0);
+  assert.equal(look(f.budget).has("stemcell_budget_day_limit_usd"), false);
+  const daily = new Ledger(join(f.dir, "out", "budget.sqlite"), { clock: f.clock, dayLimitUsd: 2 });
+  assert.equal(look(daily).get("stemcell_budget_day_limit_usd"), 2);
+  daily.close();
+  f.cleanup();
+});

@@ -140,6 +140,23 @@ export function loadTrustCarry(orgRoot: string, instanceRoot?: string): string[]
   return [...new Set(out)];
 }
 
+/**
+ * What this organism may spend in any 24 hours, from the ORGANISM layers only: a cell cannot raise it. The machine's
+ * word wins, and `null` there means "no limit for a day". Undefined = none.
+ *
+ * The number stood in the shipped config from the start and no code read it (found 2026-12-23).
+ */
+export function loadDayLimit(orgRoot: string, instanceRoot?: string): number | undefined {
+  let limit: number | undefined;
+  for (const path of [join(orgRoot, ORGANISM_CONFIG), join(instanceRoot ?? orgRoot, LOCAL_ORGANISM_CONFIG)]) {
+    const said = loadJson<{ budget_usd_per_day?: unknown }>(path, {}).budget_usd_per_day;
+    if (said === undefined) continue;
+    if (said !== null && !(typeof said === "number" && said >= 0)) throw new Error(`${path}: budget_usd_per_day must be a number of dollars, or null for no limit`);
+    limit = said ?? undefined;
+  }
+  return limit;
+}
+
 // ── policy: the numbers layer 2 must be TOLD rather than know ─────────────────
 //
 // Every threshold below used to be a `?? 10` inside the module that used it — which reads as harmless
@@ -163,6 +180,11 @@ export interface Policy {
     minRuns: number;
     /** stability at or above this counts as "stable" for CANDIDACY. Not a licence: only shadow evidence is. */
     stableAt: number;
+    /**
+     * what share of the comparisons in the window has to agree. 1 = all of them. Less is for a decision whose mistakes
+     * are cheap, and it says so with the window: 0.95 of 10 is still all of them, so ask for more runs with it.
+     */
+    agreeAt: number;
   };
 }
 
@@ -175,7 +197,7 @@ export interface Policy {
 export const DEFAULT_POLICY: Policy = {
   inboxWindowDays: 90,
   confirmAfter: 2,
-  codability: { window: 10, minRuns: 3, stableAt: 1 },
+  codability: { window: 10, minRuns: 3, stableAt: 1, agreeAt: 1 },
 };
 
 /** The instance's policy: the shipped defaults, then `config/organism.json`, then the target's own word. */

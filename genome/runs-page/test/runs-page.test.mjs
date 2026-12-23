@@ -26,6 +26,7 @@ function fixture() {
   add("run-a", "lead-triage", "judge", { executor: "ai", ms: 3100, costUsd: 0.021 });
   add("run-a", "lead-triage", "verify");
   add("run-b", "mail-gateway", "send", { status: "failed", note: "<script>alert(1)</script> smtp refused" });
+  add("run-c", "lead-letter", "write", { executor: "ai", status: "failed", countedUsd: 0.25, note: "timed out" });
   return {
     root,
     open: () => Cell.open({ cellRoot: CELL_ROOT, orgRoot: ORG_ROOT, instanceRoot: root, medium, registry: REGISTRY }),
@@ -51,6 +52,7 @@ test("the page lists runs with their steps, cost and outcome, newest first, and 
   assert.match(html, /lead-triage/);
   assert.match(html, /judge/);
   assert.match(html, /\$0\.021/);
+  assert.match(html, /price unknown, \$0\.25 counted/, "a call that was cut is not shown as free");
   assert.match(html, /class="st st-failed"/);
   assert.ok(!html.includes("<script>alert(1)</script>"), "a note from the journal is text, never markup");
   assert.match(html, /&lt;script&gt;/);

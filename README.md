@@ -1,8 +1,9 @@
 # Stem Cell
 
 AI workers that live on your own server and do routine work: collect leads, draft replies, put together a
-morning brief, keep a small client file in order. Your data stays on your machine. Every run shows what it
-cost.
+morning brief, keep a small client file in order. Your data stays on your machine. Two things leave it: what
+you have it send, and the text a cloud model has to read. With a local model the second stays too. Every run
+shows what it cost, or says that the price is not known.
 
 Site: [stemcell.sereda.lv](https://stemcell.sereda.lv). It pairs with
 [Knowledge Index](https://github.com/xamresor/postgres-knowledge-index), our code search for AI agents.
@@ -45,15 +46,25 @@ Everything else is written once and shared by all workers, in three layers:
 - **The operating system keeps each worker in its lane** when you switch the jail on
   (`"sandbox": {"mode": "bwrap"}` in `config/organism.json`). A worker then runs in bubblewrap: the system
   read-only, its own folders writable, other workers' folders and the machine's config read-only, and no network
-  for the workers you list as offline. Off by default; details in `scripts/systemd/README.md`.
+  for the workers you list as offline. Off by default: `health` says so, and whether it works on your machine.
+  Details in `scripts/systemd/README.md`.
 - **The model has no hands.** A model step gets no tools, none of the services connected to the owner's
   account, and none of the owner's settings. A step that must read code asks for read tools and names the
   folders; files it wants to leave travel in its answer and the engine writes them after checking the path.
   Before 3.25.0 this was a deny list, and a step could read any file the owner could.
-- **Money is reserved before every model call** and charged after. With no money left, the worker sleeps
-  instead of going negative.
+- **Money is reserved before every model call** and charged after. There is a limit for one run, for one day
+  and for everything together. With no money left, the worker sleeps instead of going negative. A price nobody
+  named is shown as unknown and counted at the whole reserve, never as zero.
+- **After a crash the work goes on where it stopped.** An answer the worker has saved is not bought again, and a
+  letter that went is not sent again. If nobody can tell whether it went, a person is asked. The tests kill a worker
+  before and after every single thing it writes.
+- **When the model cannot be asked, the work waits:** its limit is reached, or the service is down. That is not
+  counted as a failure.
+- **You can tell it what to do differently.** `stem-cell correct lead-triage "never take work in another city"`:
+  the model reads that line before every answer. It lives on your machine, and an update does not take it away.
 - **Steps can earn the right to become plain code.** A model step that keeps giving the same answer can be
-  replaced by code, with no model and no cost. If it drifts, it goes back to the model.
+  replaced by code, with no model and no cost. If it drifts, it goes back to the model. Code that is not sure
+  hands that one case to the model, and `stem-cell rehearse` tries new code on the answers the model gave before.
 
 ## Run it
 
@@ -72,6 +83,8 @@ npx tsx scripts/stem-cell.ts due      # which scheduled reasons to work have com
 npx tsx scripts/stem-cell.ts pump     # work through the message queue
 npx tsx scripts/stem-cell.ts console  # open the workers' pages (one entry point)
 npx tsx scripts/stem-cell.ts cost     # which steps have earned the right to become code
+npx tsx scripts/stem-cell.ts rehearse lead-triage/judge   # new code against the model's earlier answers, free
+npx tsx scripts/stem-cell.ts correct lead-triage "..."    # what its model shall do differently
 npx tsx scripts/stem-cell.ts mcp      # read-only MCP server on stdio: workers, runs, what waits for you
 npx tsx scripts/github-relay.ts --help   # GitHub webhooks into one worker: signature, redeliveries
 npm run playgrounds                   # one organism, several different businesses
@@ -128,13 +141,14 @@ machine the human part was 34 minutes.
 
 ## What is in the box
 
-35 workers in `genome/`, 557 tests. Some of them: lead collectors for two Latvian marketplaces
+35 workers in `genome/`, 803 tests. Some of them: lead collectors for two Latvian marketplaces
 (`getapro-collect`, `sslv-it-collect`), `lead-triage`, `lead-letter`, `tg-desk` (the owner's Telegram desk),
 `mail-gateway`, a small CRM (`crm-gather`, `crm-view`), `day-collect` and `day-brief`, `weekly-digest`,
 `doc-search`, `code-graph`, `cell-smith` (drafts new workers), `nurse` (watches the others) and `runs-page`.
 The full list is generated into `registry/cells.toml`.
 
-Models: Claude or Codex through their command-line tools; the model is a replaceable part of the medium.
+Models: Claude or Codex through their command-line tools, or a model on your own machine through
+[Ollama](https://ollama.com), free and with nothing sent anywhere. The model is a replaceable part of the medium.
 
 ## With Aegis: a payment that waits for a person
 
@@ -154,7 +168,7 @@ Start with `docs/PLAIN.md`. It and `docs/STATUS.md` are in English; the other lo
 | `docs/STATUS.md` | what works, what does not, and what comes next |
 | `docs/PRIOR_ART.md` | who reached these ideas before us |
 | `CHANGELOG.md` | what changed in each version and which defect it caught |
-| `harness/README.md` | four ways not to take this code on trust |
+| `harness/README.md` | five ways not to take this code on trust |
 
 ## Works with
 

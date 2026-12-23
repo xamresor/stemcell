@@ -20,7 +20,7 @@ import type { StepContext, StepResult } from "@stem-cell/cell";
 import { advise, type Advisory, type CheckResult } from "./advise.js";
 import { initialRecord, judge, type CellRecord, type JudgeSettings, type Transition } from "./judge.js";
 import { writeJsonAtomic } from "./json-file.js";
-import { promotionReady } from "./maturation.js";
+import { promotionReady, type ShadowEvidence } from "./maturation.js";
 
 export interface NurseSettings extends JudgeSettings {
   /** steps.length above this → a complexity verdict; undefined = the check is off */
@@ -32,6 +32,8 @@ export interface NurseSettings extends JudgeSettings {
    * alone, which is the weaker signal, and the advisory says so out loud.
    */
   promotionWindow?: number;
+  /** what share of that window has to agree; all of it by default */
+  promotionAgreeAt?: number;
 }
 
 export interface NurseState {
@@ -80,7 +82,7 @@ interface OrganismSummary {
   /** the wire this cell is on — what it waits for and what it announces */
   consumes?: string[];
   produces?: string[];
-  stability?: { step: string; executor: string; measured?: number; shadow?: { judged: number; matched: number } }[];
+  stability?: { step: string; executor: string; measured?: number; shadow?: ShadowEvidence }[];
 }
 
 /**
@@ -142,28 +144,33 @@ export function sweepOnce(
     }
     if (settings.codifiabilityMin !== undefined) {
       for (const st of c.stability ?? []) {
-        if (st.executor !== "ai") continue; // only a generative step can become code
+        if (st.executor !== "ai" && st.executor !== "shadow") continue; // only a step the model answers can become code
+        const about = { cell: c.name, step: st.step, ...(st.measured !== undefined ? { codifiability: st.measured } : {}), codifiability_min: settings.codifiabilityMin };
         // Two different strengths of evidence, and which one spoke is the point. STABILITY says the
         // step keeps giving the same answer — a candidate. A clean SHADOW window says somebody's code
-        // reproduced it — a licence. When a window is configured it decides, and a merely-stable step
-        // stays quiet instead of being announced as ready.
-        const promotion = settings.promotionWindow !== undefined ? promotionReady(st.shadow, settings.promotionWindow) : undefined;
-        if (promotion && !promotion.ready) continue; // evidence started but is not in yet, and unknown is not a verdict
+        // reproduced it — a licence. When a window is configured it decides, and it decides alone: a
+        // merely-stable step stays quiet instead of being announced as ready, and a step whose answers
+        // differ because its questions do is announced when its draft agrees.
+        const promotion = settings.promotionWindow !== undefined ? promotionReady(st.shadow, settings.promotionWindow, settings.promotionAgreeAt) : undefined;
+        if (promotion) {
+          const notSure = st.shadow?.unsure ? `; it was not sure ${st.shadow.unsure} time(s), and there the model would still be asked` : "";
+          checks.push({
+            latchKey: `codable:${st.step}`,
+            envType: VERDICT_TYPES.codable,
+            value: promotion.judged < settings.promotionWindow! ? undefined : Number(promotion.ready), // started is not in yet, and unknown is not a verdict
+            condition: (v) => v === 1,
+            payload: { ...about, shadow_judged: promotion.judged, shadow_matched: promotion.matched },
+            detail: `code-check: a code path for step "${st.step}" reproduced it ${promotion.matched}/${promotion.judged} times${notSure} — a candidate WITH evidence`,
+          });
+          continue;
+        }
         checks.push({
           latchKey: `codable:${st.step}`,
           envType: VERDICT_TYPES.codable,
           value: st.measured, // undefined below the minimum run count — insufficient evidence is not a verdict
           condition: (v) => v >= settings.codifiabilityMin!,
-          payload: {
-            cell: c.name,
-            step: st.step,
-            codifiability: st.measured,
-            codifiability_min: settings.codifiabilityMin,
-            ...(promotion ? { shadow_judged: promotion.judged, shadow_matched: promotion.matched } : {}),
-          },
-          detail: promotion
-            ? `code-check: step "${st.step}" is stable at ${st.measured} and a code path reproduced it ${promotion.matched}/${promotion.judged} times — a candidate WITH evidence`
-            : `code-check: step "${st.step}" is stable at ${st.measured} ≥ ${settings.codifiabilityMin} and still ai — a candidate on STABILITY ALONE, never shadowed, so this is not proof`,
+          payload: about,
+          detail: `code-check: step "${st.step}" is stable at ${st.measured} ≥ ${settings.codifiabilityMin} and still ai — a candidate on STABILITY ALONE, never shadowed, so this is not proof`,
         });
       }
     }
@@ -232,9 +239,9 @@ export function emissionsFor(rows: SweepRow[]): { type: string; payload: Record<
 }
 
 export default async function sweep(ctx: StepContext): Promise<StepResult> {
-  const view = ctx.state.look as { cells?: OrganismSummary[]; scheduled?: string[]; totals?: { spentUsd: number; limitUsd: number } } | undefined;
+  const view = ctx.state.look as { cells?: OrganismSummary[]; scheduled?: string[]; totals?: { spentUsd: number; assumedUsd?: number; limitUsd: number } } | undefined;
   const codes = (ctx.state.codes as { standing?: { cell: string; code: string; step: string; count: number; signature: string; state: string }[] } | undefined)?.standing ?? [];
-  const cfg = ctx.config as { stallAfterMinutes?: number; complexityMax?: number | null; codifiabilityMin?: number | null; promotionWindow?: number | null };
+  const cfg = ctx.config as { stallAfterMinutes?: number; complexityMax?: number | null; codifiabilityMin?: number | null; promotionWindow?: number | null; promotionAgreeAt?: number };
 
   const settings: NurseSettings = {
     stallAfterMs: (cfg.stallAfterMinutes ?? 15) * 60_000,
@@ -243,6 +250,7 @@ export default async function sweep(ctx: StepContext): Promise<StepResult> {
     ...(cfg.codifiabilityMin !== null ? { codifiabilityMin: cfg.codifiabilityMin ?? 0.8 } : {}),
     // null here means "judge on stability alone" — a deliberate downgrade, not an absence
     ...(cfg.promotionWindow !== null ? { promotionWindow: cfg.promotionWindow ?? 10 } : {}),
+    promotionAgreeAt: cfg.promotionAgreeAt ?? 1,
   };
 
   const path = statePath(ctx);
@@ -256,7 +264,8 @@ export default async function sweep(ctx: StepContext): Promise<StepResult> {
     codes,
     settings,
     Date.now(),
-    Boolean(totals && totals.limitUsd > 0 && totals.spentUsd >= totals.limitUsd),
+    // what was taken for calls of unknown price is as gone as the rest: the ledger will not promise it again
+    Boolean(totals && totals.limitUsd > 0 && totals.spentUsd + (totals.assumedUsd ?? 0) >= totals.limitUsd),
   );
   // A wire is a fact about the whole organism: the schedule's occasions and her own verdicts count as
   // announced too, or every scheduled cell and every reader of hers would look like nobody feeds it.

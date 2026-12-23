@@ -60,9 +60,9 @@ Four things left the cell and are not coming back:
   `handler(req, res)`: URL parsing, content types, a traversal guard written three different ways
   (one of them wrong), an SSE fan-out copied twice. A window is now `[serve]` plus routes, and four
   kinds covered all six: `artifact` (send what the genome wrote) · `static` (a tree, no listing) ·
-  `render` (run, then send) · `invoke` (a POST becomes an envelope). The last one matters most: an
-  HTTP request gets no private path into a cell — it goes through the queue like a sibling would (R1),
-  and its body is data, never instructions.
+  `render` (run, then send; never a workflow that asks a model) · `invoke` (a POST becomes an envelope).
+  The last one matters most: an HTTP request gets no private path into a cell — it goes through the
+  queue like a sibling would (R1), and its body is data, never instructions.
 
 ## 3 · The genome
 
@@ -126,6 +126,10 @@ and anything it needed that was only in memory it now cannot have. So a worker's
 medium or onto disk as evidence, and what it holds between two steps is the smallest thing that works.
 The test is one question: *if this process is killed right now, does another copy finish the job?*
 
+(2026-12-23: for a worker that asks a model or acts outside, the medium keeps each finished step until the message
+is settled, `medium/src/progress.ts`, and the other copy goes on from there instead of from the envelope. The
+question stays the same: what was only in memory is gone.)
+
 **A storefront holding screen state in hand is fine.** A rendered page, a fan-out of SSE clients, a
 throttle counter, the last artifact it drew — none of that is owed to anyone. If the process dies the
 person presses reload and the next render computes it again from the journal, which is the only source
@@ -155,6 +159,14 @@ believing the guarantee has no edge. Say it plainly:
 - **choosing the number** — retention is not a disk-space setting. It must outlast any plausible
   redelivery: a counterparty's retry policy, a queue that was down for a weekend, a human replaying a
   week-old export. Set it from that, then check the disk.
+
+**An action outside needs its own mark, because the wire cannot see it** (`once` on a step, 2026-12-23). The wire
+knows that a message was not settled. It does not know that the letter had already gone when the process died, so it
+offers the message again. A step with `once` writes a mark before it starts and its answer right after. The next
+try finds the answer and uses it. A mark without an answer means that a process died in the middle; then nobody
+knows, so the engine does not guess and asks a person. `cell/test/crash.test.ts` kills a worker before and after
+each thing it writes and names the moments at which a person is asked; `npm run stress` does the same to a real
+process. A step says itself that nothing happened by throwing: then it is tried again.
 
 **R10 · The trust label only goes down.** Every message may carry `stemcell.trust`: `high`, `low` or
 `quarantined`, with the reasons. No label means `low`. A run starts with the label of its message, a step may

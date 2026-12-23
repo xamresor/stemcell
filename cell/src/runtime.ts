@@ -15,11 +15,18 @@ import { cellRootOf } from "./genomes.js";
 import { existsSync, mkdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import type { EffectClass } from "./manifest.js";
-import { loadManifest, type CellManifest, type MediumPort } from "./manifest.js";
-import type { Claimed, Medium } from "@stem-cell/medium";
+import { actsOnce, loadManifest, type CellManifest, type MediumPort } from "./manifest.js";
+import type { Claimed, Medium, StepEvent } from "@stem-cell/medium";
 import { loadLayeredConfig, loadDeploymentGrants, loadPolicy, loadTrustCarry, configLayers, type ConfigLayers, type Policy } from "./config.js";
-import { makeAiExecutor, makeCodeExecutor, makeMaintainExecutor, BudgetRefused, type ModuleLoader } from "./executors.js";
-import { runSteps, type EngineOptions, type Executors, type RunOutcome, type StepContext, type StepOutcome } from "./steps.js";
+import { makeAiExecutor, makeCodeExecutor, makeMaintainExecutor, BudgetRefused, PageAsksModel, type ModuleLoader } from "./executors.js";
+import { ClaimLost, runSteps, signatureOf, type EngineOptions, type Executors, type RunOutcome, type StepContext, type StepOutcome } from "./steps.js";
+import { RunStopped } from "./diagnostics.js";
+import { ModelUnavailable, ModelWait } from "./model-wait.js";
+import { Progress, folderDigest } from "./progress.js";
+import { CaseStore } from "./cases.js";
+import { readCorrections, type Corrections } from "./corrections.js";
+import { cleanJournal, hideSecrets } from "./secrets.js";
+import { spendFields, usd, type TotalSpend } from "./spend.js";
 import { writeRunRecord } from "./records.js";
 import { fanOut, type FanOut } from "./routing.js";
 import { StaticRegistry, type AnyRegistry } from "./registry.js";
@@ -80,13 +87,13 @@ export const MAX_HOLD_MS = BUSY_LIMIT_MS;
 
 type Claim = Pick<Claimed, "seq" | "attempts">;
 
-export interface Receipt {
+/** What it took is what THIS try took: a step taken over from an earlier try was paid for there. */
+export interface Receipt extends TotalSpend {
   runId: string;
   /** `refused` is not a failure: the cell was asked for something it will not do right now */
   status: "ok" | "failed" | "needs_human" | "refused";
   steps: StepOutcome[];
   evidence: string[];
-  costUsd: number;
   recordPath?: string;
   emitted: FanOut[];
   /** the label this run ended with, which is what its messages carry */
@@ -116,6 +123,12 @@ interface EmitRequest {
 }
 
 export class Cell {
+  /** Is the model's provider answering? Absent where the medium has no model */
+  private readonly wait: ModelWait | undefined;
+  /** what a run of this cell is made from besides its message; read when the first run asks for it */
+  private madeFrom: string[] | undefined;
+  private readonly cases: CaseStore;
+
   private constructor(
     readonly manifest: CellManifest,
     readonly config: Record<string, unknown>,
@@ -134,7 +147,12 @@ export class Cell {
     readonly scheduledTypes: string[],
     /** may what this cell emits keep the label of its run? The manifest asks, the deployment answers */
     private readonly carriesTrust: boolean,
-  ) {}
+  ) {
+    const model = [medium.model?.name, config.model].filter((m) => typeof m === "string" && m).join("/");
+    this.wait = medium.model ? new ModelWait(medium.journal, medium.clock, model) : undefined;
+    this.cases = new CaseStore(paths.cellOut, medium.clock);
+    this.cases.forgetOld();
+  }
 
   /**
    * The boot gate. It refuses rather than warns, on purpose: a cell that starts anyway and only
@@ -202,7 +220,7 @@ export class Cell {
       config,
       layers,
       paths,
-      o.medium,
+      { ...o.medium, journal: cleanJournal(o.medium.journal) },
       registry,
       { ...o, orgRoot, instanceRoot, cellRoot },
       loadPolicy(orgRoot, instanceRoot),
@@ -348,61 +366,92 @@ export class Cell {
   }
 
   private refusal(runId: string, error: string, extra: Partial<Receipt> = {}): Receipt {
-    return { runId, status: "refused", steps: [], evidence: [], costUsd: 0, emitted: [], error, ...extra };
+    return { runId, status: "refused", steps: [], evidence: [], costUsd: 0, emitted: [], error: hideSecrets(error), ...extra };
   }
 
-  /** No money for the model: say so to a person once, and put the message back. */
-  private waitForMoney(env: Envelope, runId: string, reason: string, claim?: Claim): Receipt {
-    if (!this.moneyIsShort()) this.noteMoney("needs_human", `${reason} — work waits in the queue until there is money for it`);
-    return this.postpone(env, runId, reason, claim);
-  }
-
-  /** Has a person been told that this cell waits for money, and not yet that it is over? */
-  private moneyIsShort(): boolean {
-    return this.medium.journal.read({ cell: this.manifest.name, step: MONEY_STEP }).at(-1)?.status === "needs_human";
-  }
-
-  private canPay(): boolean {
-    return this.medium.budget.remaining() >= (this.manifest.budget?.max_usd_per_run ?? 0);
-  }
-
-  private noteMoney(status: "ok" | "needs_human", note: string): void {
-    const cell = this.manifest.name;
-    this.medium.journal.append({ runId: `money:${cell}:${this.medium.clock.now()}`, cell, step: MONEY_STEP, executor: "code", ms: 0, outputHash: "", status, note });
-  }
-
-  /**
-   * Did this very run already stop for lack of money? Then its first steps have run, and running them again
-   * every minute until somebody pays would repeat their work, and any effect they have, for nothing. A message
-   * that has not been tried is let through: it may turn out not to need the model at all.
-   */
-  private stillShortOfMoney(runId: string): string | undefined {
-    if (!this.manifest.budget || !this.moneyIsShort()) return undefined;
-    if (this.canPay()) {
-      this.noteMoney("ok", "there is money again");
-      return undefined;
+  /** The run stopped without an outcome: it waits for money or for the model, or the message is another copy's now. */
+  private stopped(e: RunStopped, env: Envelope, runId: string, claim?: Claim): Receipt {
+    const soFar = e.soFar ?? {};
+    if (e instanceof ClaimLost) {
+      this.note(runId, "claim", "ok", e.message);
+      return this.refusal(runId, e.message, { ...soFar, staleClaim: true });
     }
-    if (!this.medium.journal.read({ cell: this.manifest.name }).some((e) => e.runId === runId)) return undefined;
-    return `budget refused: still less than $${this.manifest.budget.max_usd_per_run} left`;
+    if (e instanceof BudgetRefused && !this.shortOfMoney()) {
+      this.noteMoney("needs_human", `${e.message} — work waits in the queue until there is money for it`, { needsUsd: e.capUsd });
+    }
+    return this.postpone(env, runId, e.message, claim, { soFar, ...(e instanceof ModelUnavailable ? { untilMs: e.untilMs } : {}) });
+  }
+
+  /** The line that told a person that this cell waits for money, while nothing has said yet that it is over. */
+  private shortOfMoney(): StepEvent | undefined {
+    const last = this.medium.journal.read({ cell: this.manifest.name, step: MONEY_STEP }).at(-1);
+    return last?.status === "needs_human" ? last : undefined;
+  }
+
+  private noteMoney(status: "ok" | "needs_human", note: string, more: Record<string, unknown> = {}): void {
+    const cell = this.manifest.name;
+    this.medium.journal.append({ runId: `money:${cell}:${this.medium.clock.now()}`, cell, step: MONEY_STEP, executor: "code", ms: 0, outputHash: "", status, note, ...more });
+  }
+
+  /** Is the sum that was refused still not there? Says so once when it is. */
+  private noMoneyYet(): string | undefined {
+    const line = this.manifest.budget && this.shortOfMoney();
+    if (!line) return undefined;
+    const { budget } = this.medium;
+    const needs = typeof line.needsUsd === "number" ? line.needsUsd : (this.manifest.budget?.max_usd_per_run ?? 0);
+    const why = budget.whyNot ? budget.whyNot(needs) : budget.remaining() < needs ? "less than that is left" : undefined;
+    if (why !== undefined) return `budget refused ${usd(needs)}: ${why}`;
+    this.noteMoney("ok", "there is money again");
+    return undefined;
   }
 
   /**
-   * Not now: switched off, over the hourly limit, or no money. The message goes back without using an
-   * attempt. It used to be left claimed, so every expired lease counted as an attempt and five of them —
-   * ten minutes — buried work that only had to wait (found 2026-12-22).
+   * Did this very run already stop for lack of money, or because the model could not be asked, and is that still so?
+   * Then its first steps have run, and running them again every minute until somebody pays would repeat their work,
+   * and any effect they have, for nothing. A message that has not been tried is let through: it may turn out not to
+   * need the model at all.
+   */
+  private stillWaits(runId: string): { reason: string; untilMs?: number } | undefined {
+    const money = this.noMoneyYet();
+    const closed = money === undefined && this.manifest.budget ? this.wait?.closed() : undefined;
+    if (money === undefined && !closed) return undefined;
+    if (!this.medium.journal.read({ cell: this.manifest.name }).some((e) => e.runId === runId)) return undefined;
+    return closed ? { reason: closed.message, untilMs: closed.untilMs } : { reason: money! };
+  }
+
+  /**
+   * Not now: switched off, over the hourly limit, no money, or no model. The message goes back without using an
+   * attempt, until `untilMs` when somebody knows a better time than the next minute. It used to be left claimed, so
+   * every expired lease counted as an attempt and five of them — ten minutes — buried work that only had to wait
+   * (found 2026-12-22).
    *
    * Two exceptions, settled instead of kept: a redraw, because nobody waits for a page that was asked for a
    * minute ago, and a tick whose next one has already come. Without the second, a worker that is switched off
    * collects a tick a minute for ever, and works through all of them on the day it is switched on.
    */
-  private postpone(env: Envelope, runId: string, reason: string, claim?: Claim): Receipt {
-    if (!claim) return this.refusal(runId, reason);
-    if (typeOf(env) === SELF_TYPE || isPastTick(env, this.medium.clock.now())) {
-      this.medium.delivery.complete(claim.seq, claim.attempts);
-      return this.refusal(runId, reason);
+  private postpone(env: Envelope, runId: string, reason: string, claim?: Claim, o: { untilMs?: number; soFar?: Partial<Receipt> } = {}): Receipt {
+    const { delivery, clock } = this.medium;
+    if (!claim) return this.refusal(runId, reason, o.soFar);
+    if (typeOf(env) === SELF_TYPE || isPastTick(env, clock.now())) {
+      delivery.complete(claim.seq, claim.attempts);
+      return this.refusal(runId, reason, o.soFar);
     }
-    this.medium.delivery.defer(claim.seq, claim.attempts, DEFER_MS);
-    return this.refusal(runId, reason, { deferred: true });
+    delivery.defer(claim.seq, claim.attempts, Math.max(DEFER_MS, (o.untilMs ?? 0) - clock.now()));
+    return this.refusal(runId, reason, { ...o.soFar, deferred: true });
+  }
+
+  /**
+   * What earlier tries of this message have got done, for a worker that would lose something by starting again: a
+   * paid answer, or an action outside. The others start from the first step, as cheap as they always were.
+   */
+  private progressOf(env: Envelope, runId: string, claim?: Claim): Progress | undefined {
+    const { progress, clock } = this.medium;
+    const type = typeOf(env);
+    if (!progress || !claim || type === SELF_TYPE || !this.manifest.steps.some((s) => s.prompt !== undefined || s.once !== undefined)) return undefined;
+    this.madeFrom ??= [folderDigest(this.paths.cellRoot), JSON.stringify(this.config)];
+    // the owner may correct the model between two tries, so these are read anew
+    const { lines } = readCorrections(this.paths.instanceRoot, this.manifest.name);
+    return new Progress(progress, this.manifest.name, idemOf(env), clock, runId, [...this.madeFrom, type, JSON.stringify(lines)], payloadOf(env));
   }
 
   /** Why this cell will not run anything right now, if there is a reason. */
@@ -436,9 +485,10 @@ export class Cell {
     const reason = this.notNow();
     if (reason) return this.postpone(env, idemOf(env), reason, claim);
 
-    const runId = attempt > 0 ? `${idemOf(env)}:${attempt}` : idemOf(env);
-    const short = this.stillShortOfMoney(runId);
-    if (short) return this.postpone(env, runId, short, claim);
+    const progress = this.progressOf(env, attempt > 0 ? `${idemOf(env)}:${attempt}` : idemOf(env), claim);
+    const runId = progress?.runId ?? (attempt > 0 ? `${idemOf(env)}:${attempt}` : idemOf(env));
+    const waits = this.stillWaits(runId);
+    if (waits) return this.postpone(env, runId, waits.reason, claim, waits);
     const ctx: StepContext = {
       runId,
       messageKey: idemOf(env),
@@ -456,10 +506,14 @@ export class Cell {
     const t0 = this.medium.clock.now();
     let outcome: RunOutcome;
     try {
-      outcome = await runSteps(this.manifest, this.executors(), ctx, this.engineOptions());
+      outcome = await runSteps(this.manifest, this.executors(), ctx, {
+        ...this.engineOptions(),
+        ...(progress ? { progress } : {}),
+        ...(claim ? { stillOurs: () => this.medium.delivery.renew(claim.seq, claim.attempts) } : {}),
+      });
     } catch (e) {
-      // A budget refusal is not a failure of the work — it is the brake working.
-      if (e instanceof BudgetRefused) return this.waitForMoney(env, runId, e.message, claim);
+      // A refusal is not a failure of the work — it is the brake working.
+      if (e instanceof RunStopped) return this.stopped(e, env, runId, claim);
       throw e;
     }
 
@@ -476,13 +530,20 @@ export class Cell {
       }
     }
 
+    // the record and the receipt are read by people and pasted into chats
+    if (outcome.error !== undefined) outcome = { ...outcome, error: hideSecrets(outcome.error) };
+
     const trust = this.carriesTrust ? ctx.trust! : worst(ctx.trust!, low(`not-carried:${name}`));
     const recordPath = this.record(env, ctx, outcome, trust, this.medium.clock.now() - t0);
 
-    const stale = claim !== undefined && !this.stillOwns(claim, outcome, type);
+    const stale = claim !== undefined && !this.stillOwns(claim, outcome, type, progress);
     if (stale) this.note(runId, "claim", "ok", `lease expired while working — another copy owns ${claim.seq} now, so this result is not announced`);
     const emitted = stale ? [] : requests.map((r) => this.emit(env, r, outcome, trust));
-    if (claim && !stale && (outcome.status !== "failed" || type === SELF_TYPE)) this.medium.delivery.complete(claim.seq, claim.attempts);
+    if (claim && !stale && (outcome.status !== "failed" || type === SELF_TYPE)) {
+      // in this order: forgotten first, a crash in between would send the message round again with nothing remembered
+      this.medium.delivery.complete(claim.seq, claim.attempts);
+      progress?.forget();
+    }
 
     return {
       runId,
@@ -490,6 +551,7 @@ export class Cell {
       steps: outcome.steps,
       evidence: outcome.evidence,
       costUsd: outcome.costUsd,
+      ...spendFields(outcome),
       recordPath,
       trust,
       emitted,
@@ -504,10 +566,12 @@ export class Cell {
    * A failed redraw is not given back: nobody waits for it, and where only the console runs nobody would
    * ever retry it. Five of them filled the queue, and the page then refused to draw for good.
    */
-  private stillOwns(claim: Claim, outcome: RunOutcome, type: string): boolean {
+  private stillOwns(claim: Claim, outcome: RunOutcome, type: string, progress?: Progress): boolean {
     const { delivery } = this.medium;
-    if (outcome.status === "failed" && type !== SELF_TYPE) return delivery.fail(claim.seq, claim.attempts) !== "stale";
-    return delivery.renew(claim.seq, claim.attempts);
+    if (outcome.status !== "failed" || type === SELF_TYPE) return delivery.renew(claim.seq, claim.attempts);
+    // before the message goes back, because the next try may begin a moment later
+    if (progress && delivery.renew(claim.seq, claim.attempts)) progress.failed(this.manifest.steps.filter((s) => actsOnce(s, type)).map((s) => s.name));
+    return delivery.fail(claim.seq, claim.attempts) !== "stale";
   }
 
   /** One journal line about the run itself rather than about one of its steps. */
@@ -519,21 +583,27 @@ export class Cell {
     const { model, budget, delivery, clock, journal } = this.medium;
     const name = this.manifest.name;
     const mcpConfig = join(this.paths.instanceRoot, "out", "config", "mcp", `${name}.json`);
+    const ask = model
+      ? makeAiExecutor({
+          model,
+          budget,
+          capUsd: this.manifest.budget?.max_usd_per_run ?? 0,
+          cellName: name,
+          cwd: this.paths.cellRoot,
+          ...(this.wait ? { wait: this.wait } : {}),
+          corrections: () => readCorrections(this.paths.instanceRoot, name),
+          ...(typeof this.config.model === "string" ? { modelName: this.config.model } : {}),
+          ...(this.manifest.effects.includes("territory.write") ? { territoryRoot: join(this.paths.instanceRoot, "genome") } : {}),
+          ...(existsSync(mcpConfig) ? { mcpConfig } : {}),
+        })
+      : async () => {
+          throw new Error(`${name}: this medium has no model, and a step asked for one`);
+        };
     return {
-      ai: model
-        ? makeAiExecutor({
-            model,
-            budget,
-            capUsd: this.manifest.budget?.max_usd_per_run ?? 0,
-            cellName: name,
-            cwd: this.paths.cellRoot,
-            ...(typeof this.config.model === "string" ? { modelName: this.config.model } : {}),
-            ...(this.manifest.effects.includes("territory.write") ? { territoryRoot: join(this.paths.instanceRoot, "genome") } : {}),
-            ...(existsSync(mcpConfig) ? { mcpConfig } : {}),
-          })
-        : async () => {
-            throw new Error(`${name}: this medium has no model, and a step asked for one`);
-          },
+      ai: async (step, ctx) => {
+        if (ctx.type === SELF_TYPE) throw new PageAsksModel(step.name);
+        return ask(step, ctx);
+      },
       code: makeCodeExecutor(this.paths.cellRoot, this.opts.loadModule),
       maintain: makeMaintainExecutor({ delivery, clock }),
       observe: makeObserveExecutor({
@@ -553,14 +623,17 @@ export class Cell {
   }
 
   private engineOptions(): EngineOptions {
+    const { replayPath } = this.opts;
+    const said = (): Corrections => readCorrections(this.paths.instanceRoot, this.manifest.name);
     return {
       journal: this.medium.journal,
       clock: this.medium.clock,
+      cases: this.cases,
       acceptanceCwd: this.paths.cellRoot,
       ...(this.opts.quarantine !== undefined ? { quarantine: this.opts.quarantine } : {}),
       // the instance's policy, unless this run was explicitly told otherwise (a test, a replay)
       confirmAfter: this.opts.confirmAfter ?? this.policy.confirmAfter,
-      ...(this.opts.replayPath !== undefined ? { replayPath: this.opts.replayPath } : {}),
+      ...(replayPath !== undefined ? { replayPath, signature: (step, ctx) => signatureOf(step, ctx, said()) } : {}),
     };
   }
 
@@ -572,7 +645,8 @@ export class Cell {
         task: String(ctx.input.task ?? idemOf(env)),
         workflow: ctx.workflow,
         outcome: outcome.status,
-        costUsd: outcome.costUsd,
+        ...spendFields(outcome),
+        corrections: [...new Set(outcome.steps.flatMap((s) => s.corrections ?? []))],
         durationMs,
         body: [
           `# ${ctx.cell} · ${ctx.type}`,

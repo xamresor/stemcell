@@ -15,7 +15,6 @@ const ago = (nowMs, iso) => {
   if (s < 86400) return `${Math.round(s / 3600)}h ago`;
   return `${Math.round(s / 86400)}d ago`;
 };
-const money = (v) => (!v ? "—" : `$${Number(v).toFixed(v >= 1 ? 2 : 3)}`);
 const dur = (ms) => (ms < 1000 ? `${ms} ms` : ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms / 60_000)} min`);
 const qs = (q) => {
   const p = Object.entries(q).filter(([, v]) => v !== undefined && v !== "");
@@ -24,12 +23,12 @@ const qs = (q) => {
 const LABEL = { ok: "ok", needs_human: "needs a person", failed: "failed", skipped: "skipped" };
 
 function stepRow(s) {
-  const marks = [s.replayed ? "replayed" : "", s.shadowMatched === true ? "shadow matched" : s.shadowMatched === false ? "shadow differed" : ""].filter(Boolean).join(" · ");
-  return `<tr><td><code>${esc(s.step)}</code></td><td><span class="ex ex-${esc(s.executor)}">${esc(s.executor)}</span></td><td><span class="st st-${esc(s.status)}">${esc(LABEL[s.status] ?? s.status)}</span></td><td class="num">${esc(dur(s.ms))}</td><td class="num">${esc(money(s.costUsd))}</td><td class="muted">${esc(s.note ?? "")}${marks ? `<div>${esc(marks)}</div>` : ""}</td></tr>`;
+  const marks = [s.resumed ? "done by an earlier try" : s.replayed ? "replayed" : "", s.shadowMatched === true ? "shadow matched" : s.shadowMatched === false ? "shadow differed" : ""].filter(Boolean).join(" · ");
+  return `<tr><td><code>${esc(s.step)}</code></td><td><span class="ex ex-${esc(s.executor)}">${esc(s.executor)}</span></td><td><span class="st st-${esc(s.status)}">${esc(LABEL[s.status] ?? s.status)}</span></td><td class="num">${esc(dur(s.ms))}</td><td class="num">${esc(s.price || "—")}</td><td class="muted">${esc(s.note ?? "")}${marks ? `<div>${esc(marks)}</div>` : ""}</td></tr>`;
 }
 
 function runBlock(r, nowMs, open) {
-  return `<details class="run"${open ? " open" : ""}><summary><span class="when" title="${esc(r.startedAt)}">${esc(ago(nowMs, r.startedAt))}</span><a href="${esc(qs({ cell: r.cell }))}"><b>${esc(r.cell)}</b></a><span class="st st-${esc(r.status)}">${esc(LABEL[r.status])}</span><span class="num">${esc(dur(r.ms))}</span><span class="num">${esc(money(r.costUsd))}</span><span class="muted">${r.steps.length} step${r.steps.length === 1 ? "" : "s"} · <code>${esc(r.runId)}</code></span></summary>
+  return `<details class="run"${open ? " open" : ""}><summary><span class="when" title="${esc(r.startedAt)}">${esc(ago(nowMs, r.startedAt))}</span><a href="${esc(qs({ cell: r.cell }))}"><b>${esc(r.cell)}</b></a><span class="st st-${esc(r.status)}">${esc(LABEL[r.status])}</span><span class="num">${esc(dur(r.ms))}</span><span class="num">${esc(r.price || "—")}</span><span class="muted">${r.steps.length} step${r.steps.length === 1 ? "" : "s"} · <code>${esc(r.runId)}</code></span></summary>
 <table><thead><tr><th>step</th><th>who</th><th>outcome</th><th class="num">time</th><th class="num">cost</th><th>note</th></tr></thead><tbody>${r.steps.map(stepRow).join("")}</tbody></table></details>`;
 }
 
@@ -66,7 +65,7 @@ details.run th,details.run td{padding:5px 12px;border-top:1px solid var(--border
   const bar = `<div class="bar">${filter("all", { status: "" })}${filter("failed", { status: "failed" })}${filter("needs a person", { status: "needs_human" })}${filter("ok", { status: "ok" })}
 <span class="muted" style="margin-left:8px">cell:</span>${filter("any", { cell: "" })}${(view?.cells ?? []).map((c) => filter(c, { cell: c })).join("")}
 ${view?.pageRuns ? (q.pages === "1" ? filter("hide page renders", { pages: "" }) : `<a class="f" href="${esc(qs({ ...q, pages: "1" }))}">+ ${view.pageRuns} page renders</a>`) : ""}</div>`;
-  const totals = `<p class="totals"><b>${t.runs}</b> runs · <span class="st-ok">${t.ok} ok</span> · <span class="st-needs_human">${t.needsHuman} need a person</span> · <span class="st-failed">${t.failed} failed</span> · cost <b>${esc(money(t.costUsd) === "—" ? "$0" : money(t.costUsd))}</b></p>`;
+  const totals = `<p class="totals"><b>${t.runs}</b> runs · <span class="st-ok">${t.ok} ok</span> · <span class="st-needs_human">${t.needsHuman} need a person</span> · <span class="st-failed">${t.failed} failed</span> · cost <b>${esc(view?.price || "$0")}</b></p>`;
   const body = runs.length
     ? runs.map((r, i) => runBlock(r, nowMs, i < openFirst)).join("\n")
     : `<p class="muted">No runs yet${q.cell || q.status ? " for this filter" : ""}. A run appears here as soon as a cell takes its first message.</p>`;

@@ -79,6 +79,20 @@ test("with a promotion window, stability ALONE no longer earns the word codable"
   assert.match(said.rows[0]!.advisories[0]!.detail, /reproduced it 10\/10 times/, "and the advisory names the evidence, not just the verdict");
 });
 
+// Found 2026-12-23: she looked at steps with the executor "ai" only, and a step with a draft beside it is "shadow". So
+// the one kind of step that has this evidence was the one she never spoke about.
+test("a draft that proved itself in the shadow is announced, however different its answers were", () => {
+  const WITH_WINDOW: NurseSettings = { ...SETTINGS, promotionWindow: 10 };
+  const judged = (matched: number, unsure = 0) => cell({ stability: [{ step: "judge", executor: "shadow", measured: 0.1, shadow: { judged: 10, matched, ...(unsure ? { unsure } : {}) } }] });
+  const said = sweepOnce(fresh, [judged(10, 4)], [], WITH_WINDOW, NOW);
+  assert.deepEqual(kinds(said.rows), [VERDICT_TYPES.codable]);
+  assert.match(said.rows[0]!.advisories[0]!.detail, /10\/10 times.*not sure 4 time/);
+  const missed = sweepOnce(said.nextState, [judged(9)], [], WITH_WINDOW, NOW);
+  assert.deepEqual(kinds(missed.rows), []);
+  assert.deepEqual(kinds(sweepOnce(missed.nextState, [judged(10)], [], WITH_WINDOW, NOW).rows), [VERDICT_TYPES.codable], "and again once it has recovered");
+  assert.deepEqual(kinds(sweepOnce(fresh, [judged(9)], [], { ...WITH_WINDOW, promotionAgreeAt: 0.9 }, NOW).rows), [VERDICT_TYPES.codable], "an owner may accept less than all");
+});
+
 test("without a promotion window it falls back to stability, and SAYS that is what it did", () => {
   const stableOnly = cell({ stability: [{ step: "draft", executor: "ai", measured: 1 }] });
   const said = sweepOnce(fresh, [stableOnly], [], SETTINGS, NOW);
@@ -171,6 +185,18 @@ test("a type nobody LISTENS to is deliberately not reported", () => {
   const talker = cell({ name: "talker", consumes: [], produces: ["task.nobody.wants_this"] });
   assert.deepEqual(danglingConsumes([talker]), []);
   assert.deepEqual(kinds(sweepOnce(fresh, [talker], [], SETTINGS, NOW).rows), []);
+});
+
+test("a pool eaten up by calls of unknown price is an empty pool", async () => {
+  const sweep = async (assumedUsd: number): Promise<string[]> => {
+    const root = mkdtempSync(join(tmpdir(), "sc3-nurse-"));
+    const look = { cells: [cell()], scheduled: [], totals: { spentUsd: 4.8, assumedUsd, limitUsd: 5 } };
+    const res = await runSweep({ cell: "nurse", config: {}, state: { look }, paths: { cellOut: root } } as unknown as StepContext);
+    rmSync(root, { recursive: true, force: true });
+    return (res.output as { emit: { type: string }[] }).emit.map((e) => e.type);
+  };
+  assert.deepEqual(await sweep(0.1), []);
+  assert.deepEqual(await sweep(0.2), [VERDICT_TYPES.unhealthy]);
 });
 
 test("the sweep records who waits for nobody, and counts the schedule and her own verdicts as somebody", async () => {

@@ -80,3 +80,18 @@ test("page renders are runs too, and hidden unless asked for — every open tab 
   assert.equal(v.pageRuns, 2, "the page can say how many it hid");
   assert.equal(runsView(j, { pages: true }).runs.length, 3);
 });
+
+test("money in words: an unknown price is never a zero, and a subscription is not free", () => {
+  const j = new MemoryJournal(fixedClock());
+  const add = (runId: string, extra: Record<string, unknown>): void => void j.append({ runId, cell: "c", step: "think", executor: "ai", ms: 1, outputHash: "h", ...extra });
+  add("cut", { status: "failed", countedUsd: 0.5 });
+  add("plan", { costUsd: 0, onPlan: true, tokens: { input: 900, output: 12 } });
+  add("paid", { costUsd: 0.021 });
+  add("code", {});
+  const v = runsView(j, {});
+  const price = Object.fromEntries(v.runs.map((r) => [r.runId, r.price]));
+  assert.deepEqual(price, { cut: "price unknown, $0.50 counted", plan: "on plan", paid: "$0.021", code: "" });
+  assert.equal(v.price, "$0.021 + price unknown, $0.50 counted");
+  assert.equal(v.runs.find((r) => r.runId === "plan")!.steps[0]!.price, "on plan");
+  assert.deepEqual([v.totals.costUsd, v.totals.countedUsd], [0.021, 0.5]);
+});

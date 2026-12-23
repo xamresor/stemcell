@@ -95,3 +95,23 @@ test("the table is readable by a person, and says nothing it cannot support", ()
   assert.match(table, /unknown/);
   assert.ok(!table.includes("codable    ") || table.includes("not-codable") || table.includes("unknown"));
 });
+
+test("the engine's own lines are not steps anybody could turn into code", () => {
+  const { j, run } = journal();
+  run("drafter", "draft", "ai");
+  for (const step of ["view", "emit", "money", "claim"]) run("drafter", step, "code", { hash: "" });
+  run("model", "claude/sonnet", "code", { hash: "" });
+  assert.deepEqual(stepVerdicts(j, DEFAULT_POLICY).map((v) => `${v.cell}/${v.step}`), ["drafter/draft"]);
+});
+
+test("an owner may accept less than all: the share is the policy's, and all of them unless it says so", () => {
+  const { j, run } = journal();
+  for (let i = 0; i < 9; i++) run("a", "s", "ai", { shadowMatched: true });
+  run("a", "s", "ai", { shadowMatched: false });
+  const share = (agreeAt: number) => stepVerdicts(j, { ...DEFAULT_POLICY, codability: { ...DEFAULT_POLICY.codability, agreeAt } })[0]!;
+  assert.equal(DEFAULT_POLICY.codability.agreeAt, 1);
+  assert.equal(share(1).call, "not-codable");
+  assert.equal(share(0.95).call, "not-codable");
+  assert.equal(share(0.9).call, "codable");
+  assert.match(share(0.9).why, /9\/10 matched/);
+});

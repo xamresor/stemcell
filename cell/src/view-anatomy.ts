@@ -3,7 +3,9 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { configLayers, loadLayeredConfig, looksLikeSecret } from "./config.js";
+import { readCorrections } from "./corrections.js";
 import { cellRootOf } from "./genomes.js";
+import { priceText, type Spend } from "./spend.js";
 import { loadManifest } from "./manifest.js";
 
 export interface StepAnatomy {
@@ -26,7 +28,7 @@ export interface CellAnatomy {
   produces: string[];
   effects: string[];
   needs: string[];
-  budget?: { maxUsdPerRun?: number; maxUsdPerHour?: number };
+  budget?: { maxUsdPerRun?: number };
   health?: { env?: string[]; config?: string[]; paths?: string[]; commands?: string[] };
   ui?: { tab: string; icon?: string };
   serve?: { path: string; kind: string }[];
@@ -37,14 +39,17 @@ export interface CellAnatomy {
   config: Record<string, unknown>;
   /** which layers actually contributed */
   layers: { organism: boolean; cell: boolean; localOrganism: boolean; localCell: boolean };
+  /** what the owner told its model to do differently (corrections.ts) */
+  corrections: string[];
   enabled: boolean;
 }
-export interface RunSummary {
+export interface RunSummary extends Spend {
   run: string;
   task: string;
   outcome: string;
   ts: string;
-  costUsd?: number;
+  /** what it took, in words; empty when no model was asked */
+  price: string;
   durationMs?: number;
   /** the "steps:" line of the record, as written */
   steps?: string;
@@ -91,7 +96,7 @@ export function cellAnatomy(orgRoot: string, instanceRoot: string, name: string,
     produces: m.produces,
     effects: [...m.effects],
     needs: [...m.needs],
-    ...(m.budget ? { budget: { ...(m.budget.max_usd_per_run !== undefined ? { maxUsdPerRun: m.budget.max_usd_per_run } : {}), ...(m.budget.max_usd_per_hour !== undefined ? { maxUsdPerHour: m.budget.max_usd_per_hour } : {}) } } : {}),
+    ...(m.budget?.max_usd_per_run !== undefined ? { budget: { maxUsdPerRun: m.budget.max_usd_per_run } } : {}),
     ...(m.health ? { health: { ...(m.health.env ? { env: m.health.env } : {}), ...(m.health.config ? { config: m.health.config } : {}), ...(m.health.paths ? { paths: m.health.paths } : {}), ...(m.health.commands ? { commands: m.health.commands } : {}) } } : {}),
     ...(m.ui ? { ui: { tab: m.ui.tab, ...(m.ui.icon ? { icon: m.ui.icon } : {}) } } : {}),
     ...(m.serve ? { serve: m.serve.routes.map((r) => ({ path: r.path, kind: r.kind })) } : {}),
@@ -110,6 +115,7 @@ export function cellAnatomy(orgRoot: string, instanceRoot: string, name: string,
     files: listFiles(join(cellRoot, "steps")),
     config: redactConfig(config) as Record<string, unknown>,
     layers: { organism: layers.organism.present, cell: layers.cell.present, localOrganism: layers.localOrganism.present, localCell: layers.localCell.present },
+    corrections: readCorrections(instanceRoot, name).lines,
     enabled,
   };
 }
@@ -125,14 +131,16 @@ export function readRunSummaries(runsDir: string, limit = 30): RunSummary[] {
     const field = (k: string): string | undefined => new RegExp(`^${k}: (.*)$`, "m").exec(fm)?.[1]?.trim();
     const unq = (v: string | undefined): string => { if (v === undefined) return ""; try { return typeof JSON.parse(v) === "string" ? (JSON.parse(v) as string) : v; } catch { return v; } };
     const list = (v: string | undefined): string[] => { if (!v) return []; try { const a = JSON.parse(v) as unknown; return Array.isArray(a) ? a.map(String) : []; } catch { return []; } };
-    const cost = field("cost_usd"); const dur = field("duration_ms");
+    const cost = field("cost_usd"); const counted = field("counted_usd"); const dur = field("duration_ms");
+    const spend: Spend = { ...(cost ? { costUsd: Number(cost) } : {}), ...(counted ? { countedUsd: Number(counted) } : {}), ...(field("on_plan") === "true" ? { onPlan: true } : {}) };
     const steps = /^steps: (.*)$/m.exec(text)?.[1]?.trim();
     out.push({
       run: unq(field("run")) || f.replace(/\.md$/, ""),
       task: unq(field("task")),
       outcome: field("outcome") ?? "unknown",
       ts: unq(field("ts")),
-      ...(cost !== undefined && cost !== "" ? { costUsd: Number(cost) } : {}),
+      ...spend,
+      price: priceText(spend),
       ...(dur !== undefined && dur !== "" ? { durationMs: Number(dur) } : {}),
       ...(steps ? { steps } : {}),
       evidence: (text.match(/^- \S+$/gm) ?? []).length,

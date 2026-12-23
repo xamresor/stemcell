@@ -190,7 +190,7 @@ export const BUDGET_LADDER: Migration[] = [
           owner      TEXT NOT NULL,
           cap_usd    REAL NOT NULL,
           actual_usd REAL,
-          status     TEXT NOT NULL DEFAULT 'held', -- held|captured|released|expired
+          status     TEXT NOT NULL DEFAULT 'held', -- held|captured|released|expired|assumed
           created_at INTEGER NOT NULL,
           expires_at INTEGER NOT NULL
         );
@@ -204,9 +204,29 @@ export const BUDGET_LADDER: Migration[] = [
   },
 ];
 
+/** What unfinished messages have already got done. */
+export const PROGRESS_LADDER: Migration[] = [
+  {
+    version: 1,
+    up: (db) =>
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS progress (
+          cell TEXT NOT NULL,
+          key  TEXT NOT NULL,
+          step TEXT NOT NULL,
+          body TEXT NOT NULL,
+          at   INTEGER NOT NULL,
+          PRIMARY KEY (cell, key, step)
+        );
+      `),
+    down: () => {},
+  },
+];
+
 /** Every store in `out/` that carries a schema, by file name. `scripts/schema.ts` walks this. */
 export const LADDERS: { file: string; label: string; ladder: Migration[] }[] = [
   { file: "bus.sqlite", label: "bus", ladder: BUS_LADDER },
   { file: "events.sqlite", label: "events", ladder: EVENTS_LADDER },
   { file: "budget.sqlite", label: "budget", ladder: BUDGET_LADDER },
+  { file: "progress.sqlite", label: "progress", ladder: PROGRESS_LADDER },
 ];

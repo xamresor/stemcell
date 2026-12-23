@@ -10,38 +10,61 @@
 import { low } from "./trust.js";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { BudgetPort, ClockPort, DeliveryPort, ModelPort } from "@stem-cell/medium";
+import { ModelFailure, type BudgetHold, type BudgetPort, type ClockPort, type DeliveryPort, type ModelCall, type ModelPort, type ModelResult } from "@stem-cell/medium";
+import { RunStopped } from "./diagnostics.js";
 import type { StepDef } from "./manifest.js";
 import type { StepContext, StepFn, StepResult } from "./steps.js";
+import { withCorrections, type Corrections } from "./corrections.js";
+import type { ModelWait } from "./model-wait.js";
 import { redactState } from "./recon.js";
+import { spendFields, usd, type Spend } from "./spend.js";
 import { writeAnswerFiles } from "./files.js";
 import { makeWorkerExecutor } from "./worker.js";
 
+/** What `input.a.b` leads to. Undefined: there is no such thing. */
+function valueAt(path: string, source: Record<string, unknown>): unknown {
+  let value: unknown = source;
+  for (const p of path.split(".")) {
+    if (value === null || typeof value !== "object" || !(p in value)) return undefined;
+    value = (value as Record<string, unknown>)[p];
+  }
+  return value;
+}
+
 /**
- * Fill `{{input.x}}`, `{{state.step}}`, `{{config.x}}`, `{{paths.x}}` in a prompt.
+ * Fill `{{input.x}}`, `{{state.step}}`, `{{config.x}}`, `{{paths.x}}`. `{{input.x?}}` may be missing, and then nothing
+ * stands there.
  *
- * An unknown placeholder is left as written rather than replaced with "undefined": a prompt that
- * still visibly says {{input.date}} tells you what went wrong, while the word undefined in the
- * middle of a sentence gets answered by the model as if it meant something.
+ * An unknown placeholder is left as written rather than replaced with "undefined", and named in `missing`: the word
+ * undefined in the middle of a sentence gets answered by the model as if it meant something.
  */
-export function interpolate(template: string, ctx: StepContext): string {
+function fill(template: string, ctx: StepContext): { text: string; missing: string[] } {
   const source: Record<string, unknown> = { input: ctx.input, state: ctx.state, config: ctx.config, paths: ctx.paths };
-  return template.replace(/\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g, (whole, path: string) => {
-    const parts = path.split(".");
-    let value: unknown = source;
-    for (const p of parts) {
-      if (value === null || typeof value !== "object" || !(p in (value as Record<string, unknown>))) return whole;
-      value = (value as Record<string, unknown>)[p];
-    }
-    if (value === undefined) return whole;
-    return typeof value === "string" ? value : JSON.stringify(value);
+  const missing = new Set<string>();
+  const text = template.replace(/\{\{\s*([a-zA-Z0-9_.]+)(\?)?\s*\}\}/g, (whole, path: string, mayBeMissing: string | undefined) => {
+    const value = valueAt(path, source);
+    if (value !== undefined) return typeof value === "string" ? value : JSON.stringify(value);
+    if (mayBeMissing) return "";
+    missing.add(path);
+    return whole;
   });
+  return { text, missing: [...missing] };
+}
+
+export const interpolate = (template: string, ctx: StepContext): string => fill(template, ctx).text;
+
+/** A look at a page may not ask a model: everybody who opens it would be paid for, and its answer would replace the last one. */
+export class PageAsksModel extends RunStopped {
+  constructor(step: string) {
+    super(`"${step}" asks a model, and a look at a page may not: it would be paid for every time. Let the page show the last result, with kind = "artifact" for its route`);
+    this.name = "PageAsksModel";
+  }
 }
 
 export interface AiExecutorOptions {
   model: ModelPort;
   budget: BudgetPort;
-  /** per-run ceiling from the manifest's [budget]; the hard stop for one call */
+  /** what one run may take, from the manifest's [budget]: shared by all its model steps */
   capUsd: number;
   cellName: string;
   /** the model runs here, so a prompt may name files relative to the cell */
@@ -51,47 +74,128 @@ export interface AiExecutorOptions {
   territoryRoot?: string;
   /** the deployment's file for this cell's outside services, when it exists (out/config/mcp/<cell>.json) */
   mcpConfig?: string;
+  /** whether the provider answers at all; absent = a refusal is an ordinary failure */
+  wait?: ModelWait;
+  /** the owner's standing words to this worker's model, read anew for every call */
+  corrections?: () => Corrections;
 }
 
 /** Anabiosis, not overdraft: the budget refusing IS the brake, and it has its own error type so the
  *  runtime can tell "we cannot afford this" from "this went wrong". */
-export class BudgetRefused extends Error {
-  constructor(owner: string, capUsd: number) {
-    super(`budget refused ${capUsd} for ${owner} — anabiosis, not overdraft (invariant 9)`);
+export class BudgetRefused extends RunStopped {
+  constructor(
+    owner: string,
+    readonly capUsd: number,
+    why?: string,
+  ) {
+    super(`budget refused ${usd(capUsd)} for ${owner}: ${why ?? "anabiosis, not overdraft (invariant 9)"}`);
     this.name = "BudgetRefused";
   }
+}
+
+/** What one call took, and the ledger's words when it was more than the call was allowed. */
+interface Settled {
+  spend: Spend;
+  overCap?: string;
+}
+
+/** A model step that gave nothing to go on with, and what it took all the same. */
+export class ModelStepFailed extends Error {
+  constructor(
+    cause: unknown,
+    readonly settled: Settled,
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = "ModelStepFailed";
+  }
+}
+
+/**
+ * Settle the hold with what the call says about its price. An adapter that throws anything but a `ModelFailure` says
+ * nothing, and nothing said is unknown, never free.
+ */
+function settleHold(budget: BudgetPort, hold: BudgetHold, said: Spend): Settled {
+  if (said.costUsd === undefined) {
+    budget.assume(hold.holdId);
+    return { spend: spendFields({ ...said, countedUsd: hold.capUsd }) };
+  }
+  const spend = spendFields(said);
+  try {
+    // what it ACTUALLY cost. Writing min(cost, cap) here is the bug that made a $2.95 run
+    // look like $2.00 and flattered the cost curve by thirty percent.
+    budget.capture(hold.holdId, said.costUsd);
+    return { spend };
+  } catch (e) {
+    // Recorded first, then shouted (ledger.ts). The money is gone and the answer is here: failing the step now would
+    // buy the same answer again, up to five times. So it is kept, and the broken ceiling is said out loud.
+    if (said.costUsd > hold.capUsd) return { spend, overCap: (e as Error).message };
+    throw e;
+  }
+}
+
+/** Calls for this very message that never came back: the process that made them died, and nobody knows what they cost. */
+function countLostCalls(o: AiExecutorOptions, owner: string): void {
+  if (o.model.onPlan) return;
+  for (const holdId of o.budget.unsettled?.(owner) ?? []) o.budget.assume(holdId);
+}
+
+function callFor(step: StepDef, ctx: StepContext, prompt: string, capUsd: number, o: AiExecutorOptions): ModelCall {
+  return {
+    prompt,
+    capUsd,
+    cwd: o.cwd,
+    ...(o.modelName !== undefined ? { model: o.modelName } : {}),
+    ...(step.tools?.length ? { tools: step.tools } : {}),
+    ...(step.mcp_tools?.length && o.mcpConfig ? { mcpTools: step.mcp_tools, mcpConfig: o.mcpConfig } : {}),
+    // an unset template ("{{config.territory}}" with no territory) is not a folder — it is dropped
+    ...(step.tools?.length && step.read_dirs?.length
+      ? { readDirs: step.read_dirs.map((d) => interpolate(d, ctx).trim()).filter((d) => d.startsWith("/")) }
+      : {}),
+  };
 }
 
 export function makeAiExecutor(o: AiExecutorOptions): StepFn {
   return async (step: StepDef, ctx: StepContext): Promise<StepResult> => {
     if (!step.prompt) throw new Error(`step "${step.name}" has no prompt`);
-    const owner = `${o.cellName}:${step.name}:${ctx.runId}`;
-    const hold = o.budget.authorize(owner, o.capUsd);
-    if (!hold) throw new BudgetRefused(owner, o.capUsd);
+    const taken = ctx.spent + (ctx.counted ?? 0);
+    const capUsd = o.capUsd - taken;
+    if (o.capUsd > 0 && capUsd <= 0) {
+      return { needsHuman: `"${step.name}" was not asked: the steps before it took ${usd(taken)}, and one run of this worker may take ${usd(o.capUsd)} (max_usd_per_run)` };
+    }
+    const corrections = o.corrections?.() ?? { lines: [] };
+    if (corrections.problem) return { needsHuman: corrections.problem };
     // R7's filter, at the one boundary that matters. A cell cannot be trusted to redact itself — a step
     // that "is careful" is one refactor away from not being — so a declared shape_only step gets its state
     // described rather than shown, here, before a prompt exists.
     const shaped = step.shape_only
       ? redactState(ctx.state, { ...(step.approved_values ? { approved: step.approved_values } : {}) })
       : undefined;
-    const promptCtx = shaped ? { ...ctx, state: shaped.state } : ctx;
+    // A question with a blank in it gets an answer, and one that looks like any other (issue 1 on GitHub, 2026-12-22).
+    const { text: prompt, missing } = fill(step.prompt, shaped ? { ...ctx, state: shaped.state } : ctx);
+    if (missing.length) return { needsHuman: `"${step.name}" was not asked: its question names ${missing.join(", ")}, and this run has no such value. A name that may be missing is written with a question mark: {{${missing[0]}?}}` };
+    const closed = o.wait?.closed();
+    if (closed) throw closed;
 
+    // Owned by the message and not by the try, so that whoever takes the message over finds what its predecessor left.
+    const key = ctx.messageKey ?? ctx.runId;
+    const owner = `${o.cellName}:${step.name}:${key}`;
+    countLostCalls(o, owner);
+    const hold = o.budget.authorize(owner, capUsd);
+    if (!hold) throw new BudgetRefused(owner, capUsd, o.budget.whyNot?.(capUsd));
+
+    let settled: Settled | undefined;
     try {
-      const res = await o.model.call({
-        prompt: interpolate(step.prompt, promptCtx),
-        capUsd: o.capUsd,
-        cwd: o.cwd,
-        ...(o.modelName !== undefined ? { model: o.modelName } : {}),
-        ...(step.tools?.length ? { tools: step.tools } : {}),
-        ...(step.mcp_tools?.length && o.mcpConfig ? { mcpTools: step.mcp_tools, mcpConfig: o.mcpConfig } : {}),
-        // an unset template ("{{config.territory}}" with no territory) is not a folder — it is dropped
-        ...(step.tools?.length && step.read_dirs?.length
-          ? { readDirs: step.read_dirs.map((d) => interpolate(d, ctx).trim()).filter((d) => d.startsWith("/")) }
-          : {}),
-      });
-      // capture what it ACTUALLY cost. Writing min(cost, cap) here is the bug that made a $2.95 run
-      // look like $2.00 and flattered the cost curve by thirty percent.
-      o.budget.capture(hold.holdId, res.costUsd);
+      const call = callFor(step, ctx, withCorrections(prompt, corrections.lines), capUsd, o);
+      let res: ModelResult;
+      try {
+        res = await o.model.call(call);
+      } catch (e) {
+        const refusal = e instanceof ModelFailure ? e : undefined;
+        settled = settleHold(o.budget, hold, refusal ? { ...(refusal.costUsd !== undefined ? { costUsd: refusal.costUsd } : {}), ...(refusal.onPlan ? { onPlan: true } : {}) } : {});
+        throw (refusal && o.wait?.refused(refusal, key)) ?? e;
+      }
+      settled = settleHold(o.budget, hold, res);
+      o.wait?.answered();
       // The model has no hands; files it wants to leave travel in the answer and are written HERE, after
       // the path check. An unfilled template is refused: "{{input.id}}" is not a folder name.
       let files: string[] | undefined;
@@ -105,15 +209,18 @@ export function makeAiExecutor(o: AiExecutorOptions): StepFn {
         ...(res.readOutside ? { trust: low(`model-read-outside:${o.cellName}/${step.name}`) } : {}),
         // Not claimed as evidence here: saying which files count is the checking step's job, and a file
         // listed by both would be counted twice. The paths are in the output for that step to read.
-        costUsd: res.costUsd,
+        ...settled.spend,
+        ...(settled.overCap ? { overCap: settled.overCap } : {}),
+        ...(corrections.lines.length ? { corrections: corrections.lines } : {}),
         // The counts travel with the result, so a run record can say what the filter actually did. "It ran"
         // is a claim; 431 values dropped is evidence.
         ...(shaped ? { shapeOnly: { dropped: shaped.dropped, kept: shaped.kept } } : {}),
       };
     } catch (e) {
-      // the call never happened, or it blew up before spending — return the promise to the pool
-      if (!(e instanceof Error) || !/exceeded cap/.test(e.message)) o.budget.release(hold.holdId);
-      throw e;
+      // Nothing was asked, the prompt could not even be built: the promise goes back.
+      if (!settled) o.budget.release(hold.holdId);
+      if (e instanceof RunStopped) throw e;
+      throw new ModelStepFailed(e, settled ?? { spend: {} });
     }
   };
 }
@@ -189,6 +296,8 @@ export const echoModel: ModelPort = {
 export const refusingModel: ModelPort = {
   name: "none",
   call: async () => {
-    throw new Error("this command wires no model on purpose — run the cell through `pump` or `run`, where spending is intended");
+    // It costs nothing and it is nobody's failed attempt: a timer without the variable used to bury, in five tries,
+    // the work that the console next to it could have done.
+    throw new ModelFailure("no model is set for this process — STEM_CELL_MODEL_CMD=claude, codex or ollama switches spending on", { costUsd: 0, retryAfterMs: 15 * 60_000 });
   },
 };

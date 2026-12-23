@@ -48,6 +48,13 @@ test("the manifest is read-only and its tab agrees with its socket", () => {
   assert.ok(!m.needs.includes("model"), "nothing here can spend");
 });
 
+test("money taken for a call whose price nobody knows is named as such, and the day's limit is there", () => {
+  const totals = { cells: 0, backlog: 0, dead: 0, waitingForAPerson: 0, disabled: 0, spentUsd: 1, limitUsd: 5 };
+  const page = (more) => renderDashboard({ cells: [], totals: { ...totals, ...more } }, Date.now());
+  assert.match(page({ assumedUsd: 1.5, dayLimitUsd: 2 }), /\$1\.00<.*из \$5\.00 · ещё \$1\.50 занято: цена неизвестна · до \$2\.00 в сутки<.*width:50%/s);
+  assert.match(page({}), /из \$5\.00<div class="bar"><i style="width:20%/, "and nothing is said that is not so");
+});
+
 test("the page counts what the journal and the ports say, not what a cell claims", async () => {
   const f = fixture();
   // work owed, a dead letter, and somebody waiting for a person — the three things worth seeing first

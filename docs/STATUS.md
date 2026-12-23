@@ -1,4 +1,4 @@
-# What works, what does not, and what comes next — 2026-12-22 · 3.27.0
+# What works, what does not, and what comes next — 2026-12-23 · 3.30.0
 
 This file answers three questions and nothing else: what already works, what is still missing, and in what
 order it gets done. The whole design is in `docs/PLAIN.md`; why it is that way is in `docs/LAYERS.md`; what
@@ -10,7 +10,7 @@ as `docs/STATUS.ru.md`.
 | | |
 |---|---|
 | workers | 35 |
-| tests | 557, green |
+| tests | 803, green |
 | check suites | five: broken parcels, a clean machine, four other businesses, load, first install |
 | type check | all three levels plus the tools |
 | real work | since autumn 2026 one install reads job-board listings, judges them and drafts replies for the owner |
@@ -18,13 +18,22 @@ as `docs/STATUS.ru.md`.
 ## What already works
 
 **The machine's household.** A message queue on SQLite and a second one in memory for tests; a journal in a
-file and in a database; a wallet; a clock that belongs to the test in tests; access to the model through a
-local program, with no keys. Both queues pass the same set of tests. Without that, "they are interchangeable"
-would be a promise and not a fact.
+file and in a database; a wallet with a limit per run, per day and in total; a clock that belongs to the test in
+tests; access to the model through a local program, with no keys, or to a model on this machine (Ollama). Both
+queues pass the same set of tests. Without that, "they are interchangeable" would be a promise and not a fact.
 
 **The shared part of a worker.** Take a message, check permissions, hold the money, call the steps, check the
 result against the files on disk, record the run, announce the event. Also: a step's precondition (a step with
 no work is not called), trouble codes, quarantine, pages, a schedule.
+
+**A crash, and a model that does not answer.** A worker killed at any write goes on from the last step it
+finished. A paid answer is bought again only when the kill came between getting it and writing it down. An action
+marked `once` is not repeated, and a person is asked when nobody can tell whether it happened. Tried with 30
+real kills, not with a power cut. A spent plan or a dead login makes the work wait; that was tried with a stand-in
+for the model's service, not yet with a plan that really ran out.
+
+**What the owner says.** `stem-cell correct` gives a worker's model a standing instruction, and `stem-cell rehearse`
+tries new code on the model's earlier answers. Both are new; no step of a live install has gone from model to code yet.
 
 **Thirty-five workers,** and none of them carries shared plumbing. Among them: reading mail and a morning
 brief; turning a complaint into a task statement; search over documents and questions to a code map; a card

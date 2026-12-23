@@ -24,20 +24,32 @@ export interface CollectOptions {
   input?: string;
 }
 
+/** Whether the program ever ran is the difference between "nothing happened" and "nobody knows what happened". */
+export class ProcessFailure extends Error {
+  constructor(
+    message: string,
+    readonly started: boolean,
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = "ProcessFailure";
+  }
+}
+
 export function collect(child: ChildProcess, o: CollectOptions): Promise<Collected> {
   return new Promise((resolve, reject) => {
     let stdout = "";
     let stderr = "";
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
-      reject(new Error(`${o.label} timed out after ${o.timeoutMs} ms`));
+      reject(new ProcessFailure(`${o.label} timed out after ${o.timeoutMs} ms`, true));
     }, o.timeoutMs);
 
     child.stdout?.setEncoding("utf8").on("data", (d: string) => (stdout += d));
     child.stderr?.setEncoding("utf8").on("data", (d: string) => (stderr += d));
     child.on("error", (e) => {
       clearTimeout(timer);
-      reject(new Error(`${o.label} could not be started: ${e.message}`));
+      reject(new ProcessFailure(`${o.label} could not be started: ${e.message}`, false, (e as NodeJS.ErrnoException).code ?? "ENOENT"));
     });
     child.on("close", (code) => {
       clearTimeout(timer);

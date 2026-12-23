@@ -1,5 +1,6 @@
 // `health`: would every worker run here? The landing gate asks exactly this before it switches a release.
-import { existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, statfsSync } from "node:fs";
 import { join } from "node:path";
 import type { Medium } from "@stem-cell/medium";
 import { ownGenomeDir } from "../../cell/src/genomes.js";
@@ -7,6 +8,7 @@ import { checkCell, renderHealth } from "../../cell/src/health.js";
 import { checkPin } from "../../cell/src/landing.js";
 import { loadManifest, type CellManifest } from "../../cell/src/manifest.js";
 import { registryDrift } from "../../cell/src/registry.js";
+import { loadSandboxPolicy } from "../../cell/src/sandbox.js";
 import type { Args } from "./args.js";
 import { INSTANCE, ROOT, cellNames, found, grants, open, registry, rootOf } from "./context.js";
 
@@ -57,6 +59,33 @@ function registryHolds(manifests: CellManifest[]): boolean {
   return !red;
 }
 
+/** Under this a write fails soon. A full disk loses no message (npm run stress), but nothing runs until there is room. */
+const LEAST_FREE = 64 * 2 ** 20;
+
+export function roomLeft(freeBytes: number): { ok: boolean; line: string } {
+  const size = freeBytes < 2 ** 30 ? `${Math.floor(freeBytes / 2 ** 20)} MB` : `${(freeBytes / 2 ** 30).toFixed(1)} GB`;
+  if (freeBytes < LEAST_FREE) return { ok: false, line: `❌ only ${size} free where this instance keeps its queue and its journal — make room, or the workers stop` };
+  return { ok: true, line: `· ${size} free for the queue, the journal and the records` };
+}
+
+function diskHolds(): boolean {
+  const at = statfsSync(INSTANCE);
+  const room = roomLeft(at.bavail * at.bsize);
+  console.log(room.line);
+  return room.ok;
+}
+
+/** Off is a choice, and not a red line. But a choice nobody knows about is not one (docs/LAYERS.md, cell/src/sandbox.ts). */
+function showJail(): void {
+  if (loadSandboxPolicy(ROOT, INSTANCE).mode !== "off") return;
+  // asked to start something, because an installed bubblewrap may still be forbidden by the system
+  const works = spawnSync("bwrap", ["--ro-bind", "/", "/", "true"]).status === 0;
+  console.log(
+    "· the jail is off: a worker's process may read and write whatever you may" +
+      (works ? `. It works on this machine: "sandbox": {"mode": "bwrap"} in ${join(INSTANCE, "out", "config", "organism.json")} puts every \`stem-cell cell\` process into it` : ", and bubblewrap, which makes it, does not run here"),
+  );
+}
+
 function showWindows(manifests: CellManifest[]): void {
   // Which windows are actually up. Information, never a verdict: a cell that is not running is not
   // unhealthy, it is stopped — and "would every cell work here" is a different question from "is
@@ -76,7 +105,8 @@ function showWindows(manifests: CellManifest[]): void {
 export async function health(m: Medium, args: Args): Promise<number> {
   const pin = checkPin(INSTANCE, ROOT);
   const manifests = cellNames.map((n) => loadManifest(join(rootOf(n), "cell.toml")));
-  let worst = [pinHolds(pin), registryHolds(manifests)].every(Boolean) ? 0 : 1;
+  let worst = [pinHolds(pin), registryHolds(manifests), diskHolds()].every(Boolean) ? 0 : 1;
+  showJail();
   showWindows(manifests);
 
   // `health <cell>...` checks only those workers: a fresh clone ships 35, and the ones that need a

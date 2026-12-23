@@ -56,14 +56,15 @@ Three rules keep the mutation suite from flattering us:
 
 **stress** refuses to prove that the organism survives a bad machine — nothing survives a full disk.
 It proves that each failure is LOUD and BOUNDED: an error reaches a caller, no message is reported as
-settled that was not, no retry loop is unbounded, and no lease freezes forever. Five scenarios, each
-one a thing that has happened to somebody's server:
+settled that was not, no retry loop is unbounded, no lease freezes forever, and nothing outside happens
+twice. Six scenarios, each one a thing that has happened to somebody's server:
 
 | Scenario | What it does | What would make it fail |
 |---|---|---|
 | `late-copy` | two real processes; one goes slow past its own lease while alive | the late copy settling work the other now owns |
 | `sqlite-busy` | 12 processes × 150 ops on one spool file | `busy_timeout = 5000` not swallowing the contention |
 | `poison-budget` | a message whose step always throws, with a model that charges | an unbounded retry loop, or a burn past `maxAttempts × cost` |
+| `killed-anywhere` | a real worker process gets SIGKILL before and after each of its writes, one life per moment (2026-12-23) | a letter sent twice, a message lost, a paid call nobody counted |
 | `disk-full` | `PRAGMA max_page_count` + a `ulimit -f` write probe | a write silently accepted, or owed work lost |
 | `clock-backwards` | an hour into the past, across two connections on one file | a lease frozen — or shortened, which is theft |
 

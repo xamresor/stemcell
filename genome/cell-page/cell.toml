@@ -17,7 +17,7 @@ name = "cell-page"
 domain = "ops"
 workflow = "cell-anatomy"
 cell_contract_version = 1
-cell_version = "0.1.1"
+cell_version = "0.2.0"
 consumes = []
 produces = []
 

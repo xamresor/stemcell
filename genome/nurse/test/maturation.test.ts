@@ -35,6 +35,12 @@ test("one mismatch loses the whole window — a step that is nearly reproducible
   assert.match(v.reason, /window not clean: 1 mismatch/);
 });
 
+test("how much agreement is enough is a parameter too, and all of it unless somebody says less", () => {
+  assert.equal(promotionReady({ judged: 100, matched: 95 }, 100, 0.95).ready, true);
+  assert.equal(promotionReady({ judged: 100, matched: 94 }, 100, 0.95).ready, false);
+  assert.match(promotionReady({ judged: 100, matched: 95 }, 100, 0.95).reason, /95\/100 matched/);
+});
+
 test("the window is a parameter, so a deployment that wants more evidence just asks for more", () => {
   assert.equal(promotionReady({ judged: 10, matched: 10 }, 20).ready, false);
   assert.equal(promotionReady({ judged: 3, matched: 3 }, 3).ready, true);

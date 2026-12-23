@@ -120,3 +120,91 @@ test("a default limit is for a new store: opening an old one without a limit doe
   assert.throws(() => open({ limitUsd: Number("5 eur") }), /STEM_CELL_BUDGET/);
   rmSync(dir, { recursive: true, force: true });
 });
+
+// Unknown is not zero (2026-12-23, from AgentRun's caps). A call cut by a timeout or a crash was probably paid, and a
+// tool that names no price did not say "free". Both used to come back to the pool as if nothing had happened.
+test("a call whose price nobody knows keeps its whole cap taken, and spent() does not pretend to know it", () => {
+  const { ledger, cleanup } = fresh(1);
+  const hold = ledger.authorize("a", 0.4)!;
+  ledger.assume(hold.holdId);
+  assert.equal(ledger.spent(), 0, "spent() is only what a tool named");
+  assert.equal(ledger.assumed(), 0.4);
+  assert.ok(Math.abs(ledger.remaining() - 0.6) < 1e-9);
+  assert.equal(ledger.authorize("b", 0.7), null, "the counted money is not promised to anybody else");
+  cleanup();
+});
+
+test("counting works for a hold that expired with its holder, and never for one that was settled", () => {
+  const { ledger, clock, cleanup } = fresh(1);
+  const dead = ledger.authorize("dead", 0.3, 1000)!;
+  clock.advance(1001);
+  assert.ok(Math.abs(ledger.remaining() - 1) < 1e-9, "expired: back in the pool");
+  ledger.assume(dead.holdId);
+  assert.equal(ledger.assumed(), 0.3, "whoever takes the work over says what happened to the money");
+
+  const paid = ledger.authorize("a", 0.2)!;
+  ledger.capture(paid.holdId, 0.05);
+  ledger.assume(paid.holdId);
+  const never = ledger.authorize("a", 0.2)!;
+  ledger.release(never.holdId);
+  ledger.assume(never.holdId);
+  assert.equal(ledger.assumed(), 0.3, "a known price and a call that never happened stay what they are");
+  assert.equal(ledger.spent(), 0.05);
+  cleanup();
+});
+
+test("whoever takes work over can ask for the holds its predecessor left, and gets only those", () => {
+  const { ledger, clock, cleanup } = fresh(10);
+  const old = ledger.authorize("cell:think:k", 0.1, 1000)!;
+  clock.advance(5000);
+  const live = ledger.authorize("cell:think:k", 0.1)!;
+  ledger.authorize("cell:think:another", 0.1);
+  ledger.capture(ledger.authorize("cell:think:k", 0.1)!.holdId, 0.05);
+  assert.deepEqual(ledger.unsettled("cell:think:k").sort(), [old.holdId, live.holdId].sort());
+  cleanup();
+});
+
+// A model call may be allowed more than the hold's fifteen minutes. Its price used to be refused as "expired": the
+// money was gone, nothing was written down, and the paid answer was thrown away with the error.
+test("a price that arrives after the hold expired is still written down", () => {
+  const { ledger, clock, cleanup } = fresh(1);
+  const slow = ledger.authorize("slow", 0.5, 1000)!;
+  clock.advance(5000);
+  assert.ok(ledger.remaining() > 0.99);
+  ledger.capture(slow.holdId, 0.2);
+  assert.equal(ledger.spent(), 0.2);
+  cleanup();
+});
+
+// `budget_usd_per_day` stood in the shipped config and no code read it (found 2026-12-23).
+test("a day's limit stops the day, and the money comes back by itself as the day passes", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sc3-ledger-day-"));
+  const clock = fixedClock();
+  const ledger = new Ledger(join(dir, "budget.sqlite"), { limitUsd: 100, dayLimitUsd: 1, clock });
+  const pay = (usd: number): void => ledger.capture(ledger.authorize("a", usd)!.holdId, usd);
+  pay(0.6);
+  clock.advance(3_600_000);
+  ledger.assume(ledger.authorize("a", 0.3)!.holdId);
+  assert.ok(Math.abs(ledger.remaining() - 0.1) < 1e-9, "the smaller of the two limits is what is left");
+  assert.equal(ledger.authorize("a", 0.2), null);
+  assert.match(ledger.whyNot(0.2)!, /24 hours.*\$1 a day.*budget_usd_per_day/s);
+  clock.advance(23 * 3_600_000 + 1);
+  assert.ok(ledger.authorize("a", 0.6), "the first payment is more than a day old");
+  ledger.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("a refusal names the least limit that would let the call through, and it is enough", () => {
+  const { ledger, cleanup } = fresh(0.3);
+  ledger.capture(ledger.authorize("a", 0.1)!.holdId, 0.1);
+  ledger.assume(ledger.authorize("a", 0.1)!.holdId);
+  const why = ledger.whyNot(0.15)!;
+  assert.match(why, /\$0\.10 spent/);
+  assert.match(why, /\$0\.10 counted for calls whose price is not known/);
+  const least = Number(/STEM_CELL_BUDGET must be at least ([\d.]+)/.exec(why)![1]);
+  assert.equal(least, 0.35);
+  ledger.setLimit(least);
+  assert.equal(ledger.whyNot(0.15), undefined);
+  assert.ok(ledger.authorize("a", 0.15), "the number it named really is enough");
+  cleanup();
+});

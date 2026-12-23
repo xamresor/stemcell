@@ -8,6 +8,7 @@
 // pending → confirmed filters the guard's own flakiness the way a car confirms a fault across drive
 // cycles, and diagnose() is a PROJECTION of the journal — no second store, nothing to keep in sync.
 import type { JournalPort, StepEvent } from "@stem-cell/medium";
+import type { RunOutcome } from "./steps.js";
 
 /** Spine codes: runtime-emitted and free for every cell, like OBD's SAE-standard P0xxx. */
 export const SPINE_CODES = {
@@ -30,6 +31,15 @@ export class CellFault extends Error {
     super(message ?? code);
     this.name = "CellFault";
   }
+}
+
+/**
+ * The run stops here and is not judged: no money, no model, or the message is somebody else's now. Not an outcome of
+ * the step, so no attempt is used and no code is raised; the runtime decides what becomes of the message.
+ */
+export abstract class RunStopped extends Error {
+  /** what the run had done and paid by then: a receipt that says $0 for it would be the old false zero */
+  soFar?: Omit<RunOutcome, "status" | "error">;
 }
 
 export interface FreezeFrame {

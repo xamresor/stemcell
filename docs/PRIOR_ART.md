@@ -25,6 +25,27 @@ Their numbers are better than ours because they are from production:
 - [`baryonlabs/workcompiler`](https://github.com/baryonlabs/workcompiler) promotes and demotes a step to a
   local model behind a quality gate. A middle rung between the big model and plain code; we do not have it.
 
+**Most of 3.30.0 comes from AgentRun (2026-12-23).** [AgentRun](https://github.com/Parcha-ai/agentrun) (Apache-2.0, © 2026 Parcha
+Labs, Inc.) runs agents on one's own machine with receipts, limits and learning. Its learning goes further than ours:
+an agent writes the code for its own step, the code is measured on past inputs, and it takes over and is taken back
+without a person. Read side by side, it was the stronger of the two on six questions out of ten. The code in 3.30.0 is
+ours; these ideas are theirs:
+
+| idea | where it lives here |
+|---|---|
+| a price nobody named is unknown, and counts at the whole reserve | `medium/src/ledger.ts`, `cell/src/spend.ts` |
+| a cut run goes on from the steps it finished | `medium/src/progress.ts`, `cell/src/progress.ts` |
+| an action outside is marked first and never replayed | `once` in the manifest |
+| a provider that says "later" is waited for, and costs no attempt | `medium/src/model-price.ts`, `cell/src/model-wait.ts` |
+| code may abstain, and then the model answers | `askModel` in a step's result |
+| new code is tried on past inputs first | `cell/src/cases.ts`, `cell/src/rehearsal.ts` |
+| the owner's standing corrections, in the owner's words | `cell/src/corrections.ts` |
+| secrets are hidden before anything is stored | `cell/src/secrets.ts` |
+| local models through Ollama's own API, with the room named in each request | `medium/src/model-ollama.ts` |
+| kill the program at every write and look | `cell/test/crash.test.ts`, `harness/stress` |
+
+Not taken, on purpose: several agent harnesses, telemetry, installing from the network, Docker as a must.
+
 The harness layer is commoditising in parallel — multi-agent orchestration, scaffolding, managed
 agent platforms. Nothing there is a moat either.
 

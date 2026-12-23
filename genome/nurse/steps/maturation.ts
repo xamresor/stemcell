@@ -13,8 +13,9 @@
 //
 // Two gates, and both must pass before anyone says the word "codable":
 //
-//   promotionReady  the shadow stream shows a CLEAN window. One mismatch resets it, and insufficient
-//                   evidence is never a yes — the episode law, which is why "unknown" exists as a word.
+//   promotionReady  the shadow stream shows a CLEAN window. One mismatch resets it, unless the owner says
+//                   how much less than all is enough, and insufficient evidence is never a yes — the
+//                   episode law, which is why "unknown" exists as a word.
 //   paybackGate     crystallizing costs a person's time. Spend it only where the tokens saved over the
 //                   horizon are worth more than the work.
 
@@ -23,6 +24,8 @@ export interface ShadowEvidence {
   judged: number;
   /** how many of them agreed */
   matched: number;
+  /** runs in which the code path said it was not sure: neither for it nor against it */
+  unsure?: number;
 }
 
 export interface PromotionVerdict {
@@ -33,16 +36,18 @@ export interface PromotionVerdict {
 }
 
 /**
- * A step is promotion-ready when its window of shadow comparisons is FULL and every one of them agreed.
+ * A step is promotion-ready when its window of shadow comparisons is FULL and every one of them agreed, or
+ * the share `agreeAt` of them where the owner accepts less.
  *
- * `window` comes from the cell's config, because how much evidence is enough is the thing being decided.
+ * Both numbers come from the cell's config, because how much evidence is enough is the thing being decided.
  */
-export function promotionReady(shadow: ShadowEvidence | undefined, window: number): PromotionVerdict {
+export function promotionReady(shadow: ShadowEvidence | undefined, window: number, agreeAt = 1): PromotionVerdict {
   const judged = shadow?.judged ?? 0;
   const matched = shadow?.matched ?? 0;
   if (judged < window) return { ready: false, judged, matched, reason: `insufficient evidence: ${judged}/${window} shadow runs` };
-  if (matched < judged) return { ready: false, judged, matched, reason: `window not clean: ${judged - matched} mismatch(es)` };
-  return { ready: true, judged, matched, reason: `clean window: ${matched}/${window} matched` };
+  if (matched === judged) return { ready: true, judged, matched, reason: `clean window: ${matched}/${window} matched` };
+  if (matched / judged >= agreeAt - 1e-9) return { ready: true, judged, matched, reason: `${matched}/${judged} matched, and ${agreeAt * 100}% is enough here` };
+  return { ready: false, judged, matched, reason: `window not clean: ${judged - matched} mismatch(es)` };
 }
 
 export interface PaybackInput {

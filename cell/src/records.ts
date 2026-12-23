@@ -7,8 +7,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
+import type { Spend } from "./spend.js";
 
-export interface RunRecord {
+export interface RunRecord extends Spend {
   cell: string;
   task: string;
   workflow: string;
@@ -16,8 +17,8 @@ export interface RunRecord {
   /** where the task→behaviour mapping came from: deterministic | catalog | llm-assist | command */
   mappingSource?: string;
   mistakes?: string[];
+  /** the owner's standing words the model read in this run (corrections.ts) */
   corrections?: string[];
-  costUsd?: number;
   durationMs?: number;
   /** free-form markdown: what happened, in prose */
   body: string;
@@ -50,6 +51,8 @@ export function writeRunRecord(runsDir: string, r: RunRecord, idemKey?: string, 
       `mistakes: [${(r.mistakes ?? []).map(esc).join(", ")}]`,
       `corrections: [${(r.corrections ?? []).map(esc).join(", ")}]`,
       ...(r.costUsd !== undefined ? [`cost_usd: ${r.costUsd}`] : []),
+      ...(r.countedUsd ? [`counted_usd: ${r.countedUsd}`] : []),
+      ...(r.onPlan ? ["on_plan: true"] : []),
       ...(r.durationMs !== undefined ? [`duration_ms: ${r.durationMs}`] : []),
       `ts: ${esc(now.toISOString())}`,
       "---",

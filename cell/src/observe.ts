@@ -15,9 +15,10 @@ import { join } from "node:path";
 import type { BudgetPort, DeliveryPort, JournalPort, StepEvent } from "@stem-cell/medium";
 import { OBSERVATION_VIEWS, type StepDef } from "./manifest.js";
 import type { AnyRegistry, CellEntry } from "./registry.js";
-import { humanInbox, measuredStability, runsInLastHour, type InboxItem } from "./projections.js";
+import { humanInbox, measuredStability, runsInLastHour, shadowEvidence, type InboxItem, type ShadowEvidence } from "./projections.js";
 import { readCodes, type Dtc } from "./diagnostics.js";
 import type { Policy } from "./config.js";
+import { priceText } from "./spend.js";
 import type { StepContext, StepFn, StepResult } from "./steps.js";
 import { cellAnatomy, readRunSummaries, type CellAnatomy, type RunSummary } from "./view-anatomy.js";
 import { leadsView } from "./view-leads.js";
@@ -68,7 +69,7 @@ export interface CellSummary {
    * so the cell that decides — the nurse — can decide from an observation instead of reaching for the
    * journal itself (invariant 7).
    */
-  stability?: { step: string; executor: string; measured?: number; shadow?: { judged: number; matched: number } }[];
+  stability?: { step: string; executor: string; measured?: number; shadow?: ShadowEvidence }[];
   /**
    * The cell's console-tab declaration, carried through so a nav can be a PROJECTION of the manifests.
    * Plug in a cartridge with a [ui] block and its tab appears; remove it and the tab goes. Nobody
@@ -94,7 +95,11 @@ export interface OrganismView {
     dead: number;
     waitingForAPerson: number;
     spentUsd: number;
+    /** taken for calls whose price nobody knows; absent when there are none */
+    assumedUsd?: number;
     limitUsd: number;
+    /** the limit for any 24 hours, when this instance has one */
+    dayLimitUsd?: number;
     /** cartridges that shipped but are switched off in this deployment — counted, not listed */
     disabled: number;
   };
@@ -104,8 +109,8 @@ export interface CellView {
   name: string;
   found: boolean;
   summary?: CellSummary;
-  /** the last events of this cell, newest last — the same lines every projection reads */
-  recent: StepEvent[];
+  /** the last events of this cell, newest last — the same lines every projection reads, each with its price in words */
+  recent: (StepEvent & { price: string })[];
   /** measured stability per step, or undefined where there is not enough evidence yet */
   stability: { step: string; measured?: number }[];
   waiting: InboxItem[];
@@ -168,16 +173,10 @@ const lastEventTs = (events: StepEvent[]): string | undefined => events[events.l
  * How much shadow evidence this step has, over the policy's window. A MEASUREMENT and nothing else:
  * how many comparisons happened and how many agreed. What counts as enough, and what a clean window
  * earns, is somebody else's call — see `genome/nurse/steps/maturation.ts`.
- *
- * Replays are excluded because a replay repeats the recording: it is the same evidence twice.
  */
-function shadowWindow(d: ObserveDeps, cell: string, step: string): { judged: number; matched: number } {
+function shadowWindow(d: ObserveDeps, cell: string, step: string): ShadowEvidence {
   const { window } = d.policy.codability;
-  const judged = d.journal
-    .read({ cell, step, limit: window * 5 })
-    .filter((e) => e.shadowMatched !== undefined && !e.replayed)
-    .slice(-window);
-  return { judged: judged.length, matched: judged.filter((e) => e.shadowMatched).length };
+  return shadowEvidence(d.journal.read({ cell, step, limit: window * 5 }), window);
 }
 
 function summarize(d: ObserveDeps, entry: CellEntry, waiting: InboxItem[]): CellSummary {
@@ -220,6 +219,8 @@ export function organismView(d: ObserveDeps): OrganismView {
   const shipped = d.registry.all();
   const running = d.isEnabled ? shipped.filter((c) => d.isEnabled!(c.name)) : shipped;
   const cells = running.map((c) => summarize(d, c, waiting));
+  const assumedUsd = d.budget.assumed?.();
+  const dayLimitUsd = d.budget.dayLimit?.();
   return {
     cells,
     scheduled: [...(d.scheduledTypes ?? [])].sort(),
@@ -230,7 +231,9 @@ export function organismView(d: ObserveDeps): OrganismView {
       dead: cells.reduce((s, c) => s + c.dead, 0),
       waitingForAPerson: waiting.length,
       spentUsd: d.budget.spent(),
+      ...(assumedUsd ? { assumedUsd } : {}),
       limitUsd: d.budget.limit(),
+      ...(dayLimitUsd !== undefined ? { dayLimitUsd } : {}),
     },
   };
 }
@@ -252,7 +255,7 @@ export function cellView(d: ObserveDeps, name: string, recent = 20): CellView {
     name,
     found: true,
     ...(entry ? { summary: summarize(d, entry, waiting) } : {}),
-    recent: events,
+    recent: events.map((e) => ({ ...e, price: priceText(e) })),
     stability: steps.map((step) => {
       const measured = measuredStability(d.journal, name, step);
       return { step, ...(measured !== undefined ? { measured } : {}) };

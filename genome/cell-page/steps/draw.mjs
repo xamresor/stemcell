@@ -36,12 +36,12 @@ function stepRow(st, promptChars) {
 
 function runRow(r, nowMs) {
   const cls = r.outcome === "ok" ? "okc" : r.outcome === "needs_human" ? "warnc" : "badc";
-  return `<tr><td class="muted" title="${esc(r.ts)}">${esc(ago(nowMs, r.ts))}</td><td><span class="${cls}">${esc(r.outcome)}</span></td><td><code>${esc(r.task)}</code>${r.steps ? `<div class="muted">${esc(r.steps)}</div>` : ""}${r.mistakes.length ? `<div class="badc">${esc(r.mistakes.join("; "))}</div>` : ""}</td><td class="muted">${r.evidence}</td><td class="muted">${money(r.costUsd)}</td><td class="muted">${r.durationMs !== undefined ? `${r.durationMs}ms` : "—"}</td></tr>`;
+  return `<tr><td class="muted" title="${esc(r.ts)}">${esc(ago(nowMs, r.ts))}</td><td><span class="${cls}">${esc(r.outcome)}</span></td><td><code>${esc(r.task)}</code>${r.steps ? `<div class="muted">${esc(r.steps)}</div>` : ""}${r.mistakes.length ? `<div class="badc">${esc(r.mistakes.join("; "))}</div>` : ""}</td><td class="muted">${r.evidence}</td><td class="muted">${esc(r.price || "—")}</td><td class="muted">${r.durationMs !== undefined ? `${r.durationMs}ms` : "—"}</td></tr>`;
 }
 
 function eventRow(e, nowMs) {
   const cls = e.status === "ok" ? "okc" : e.status === "needs_human" ? "warnc" : e.status === "skipped" ? "muted" : "badc";
-  return `<tr><td class="muted">${esc(ago(nowMs, e.ts))}</td><td><code>${esc(e.step)}</code></td><td class="muted">${esc(e.executor)}</td><td><span class="${cls}">${esc(e.status)}</span></td><td class="muted">${e.ms ?? ""}ms${e.costUsd ? ` · ${money(e.costUsd)}` : ""}${e.note ? ` · ${esc(e.note)}` : ""}</td></tr>`;
+  return `<tr><td class="muted">${esc(ago(nowMs, e.ts))}</td><td><code>${esc(e.step)}</code></td><td class="muted">${esc(e.executor)}</td><td><span class="${cls}">${esc(e.status)}</span></td><td class="muted">${e.ms ?? ""}ms${e.price ? ` · ${esc(e.price)}` : ""}${e.note ? ` · ${esc(e.note)}` : ""}</td></tr>`;
 }
 
 export function renderCell(view, nowMs, opts = {}) {
@@ -81,7 +81,7 @@ pre.cfg{white-space:pre-wrap;margin:0;font-size:12px}
 <div>отдаёт</div><div>${list(a.produces)}</div>
 <div>эффекты</div><div>${a.effects.length ? list(a.effects) : '<span class="muted">никаких — ничего не покидает машину</span>'}</div>
 <div>нужно от среды</div><div>${list(a.needs)}</div>
-${a.budget ? `<div>бюджет</div><div>${a.budget.maxUsdPerRun !== undefined ? `до ${money(a.budget.maxUsdPerRun)} за прогон` : ""}${a.budget.maxUsdPerHour !== undefined ? ` · до ${money(a.budget.maxUsdPerHour)} в час` : ""}</div>` : ""}
+${a.budget ? `<div>бюджет</div><div>до ${money(a.budget.maxUsdPerRun)} за прогон</div>` : ""}
 ${a.health ? `<div>готовность</div><div>${[a.health.env ? `env ${list(a.health.env)}` : "", a.health.config ? `config ${list(a.health.config)}` : "", a.health.paths ? `paths ${list(a.health.paths)}` : "", a.health.commands ? `commands ${list(a.health.commands)}` : ""].filter(Boolean).join("<br>")}</div>` : ""}
 ${a.serve ? `<div>страницы</div><div>${a.serve.map((r) => `<code>${esc(r.kind)} ${esc(r.path)}</code>`).join(" ")}</div>` : ""}
 </div>`
@@ -98,6 +98,10 @@ ${a.serve ? `<div>страницы</div><div>${a.serve.map((r) => `<code>${esc(r
 
   const config = a
     ? `<div class="card"><pre class="cfg">${esc(JSON.stringify(a.config, null, 2))}</pre><div class="muted" style="margin-top:8px">слои: ${["organism", "cell", "localOrganism", "localCell"].map((k) => `<span class="pill ${a.layers[k] ? "okc" : "muted"}">${k}</span>`).join("")} · значения под ключами, похожими на секрет, скрыты</div></div>`
+    : "";
+
+  const corrections = a?.corrections?.length
+    ? `<h2>что сказал владелец</h2><div class="card"><ul>${a.corrections.map((c) => `<li>${esc(c)}</li>`).join("")}</ul><div class="muted">модель читает это перед каждым ответом · изменить: <code>stem-cell correct ${esc(name)}</code></div></div>`
     : "";
 
   const runs = (view.runs ?? []).slice(0, opts.recentRuns ?? 30);
@@ -121,7 +125,7 @@ ${a.serve ? `<div>страницы</div><div>${a.serve.map((r) => `<code>${esc(r
 <h1>🧬 ${esc(name)} ${nav}</h1>
 ${counters}
 <h2>кто это</h2><div class="card">${who}</div>
-${a ? `<h2>из чего состоит</h2>${steps}<h2>как настроена</h2>${config}` : ""}
+${a ? `<h2>из чего состоит</h2>${steps}${corrections}<h2>как настроена</h2>${config}` : ""}
 <h2>прогоны</h2>${runsTable}
 <h2>журнал</h2>${stab}${eventsTable}
 ${waiting}

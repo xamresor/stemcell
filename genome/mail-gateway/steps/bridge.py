@@ -24,6 +24,11 @@ rest waits unread for the next poll. Mail is fetched with PEEK and flagged \\See
 Not covered: seen.json is written before the engine puts the envelopes on the wire. A machine that dies in
 that moment loses the batch from the wire; the mails are still in the mailbox.
 
+A MAIL IS SENT ONCE. The manifest says so (`once`), and this is the half only the worker can do: tell "it did not
+go" from "nobody knows". What the server said no to did not go, and is tried again. When the connection dies while
+the mail is handed over, it may have arrived, so a person looks. The Message-ID is made from the message's own key:
+a second copy, should there ever be one, is recognisable as the same mail.
+
 Offline: `config.fixture` names a JSON file `{"messages":[{message_id, from, from_name, subject, text, date}]}`
 and the worker reads it instead of a server; sending appends to out/outbox.jsonl. Dedupe is a `seen.json`
 in the cell's out/ keyed by Message-ID, so a fixture (or a server that does not honour \\Seen) never yields
@@ -31,6 +36,7 @@ the same mail twice.
 """
 import email
 import email.utils
+import hashlib
 import html
 import imaplib
 import json
@@ -334,20 +340,27 @@ def send(cfg, paths, inp):
         msg["From"], msg["To"], msg["Subject"] = user, to, subject
     except ValueError as exc:
         fail(f"{to!r} is not an address a mail can be sent to: {exc}", needs_human=True)
+    if inp.get("_messageKey"):
+        name = hashlib.sha256(str(inp["_messageKey"]).encode()).hexdigest()[:32]
+        msg["Message-ID"] = f"<{name}@{user.rpartition('@')[2] or host}>"
     msg.set_content(text)
+    port = int(cfg.get("smtpPort", 465))
+    stage = "connecting"
     try:
-        port = int(cfg.get("smtpPort", 465))
-        if port == 465:
-            with smtplib.SMTP_SSL(host, port, timeout=NETWORK_TIMEOUT_S) as s:
-                s.login(user, password)
-                s.send_message(msg)
-        else:
-            with smtplib.SMTP(host, port, timeout=NETWORK_TIMEOUT_S) as s:
+        with (smtplib.SMTP_SSL if port == 465 else smtplib.SMTP)(host, port, timeout=NETWORK_TIMEOUT_S) as s:
+            if port != 465:
                 s.starttls()
-                s.login(user, password)
-                s.send_message(msg)
+            s.login(user, password)
+            stage = "handing over"
+            s.send_message(msg)
+            stage = "sent"
     except (smtplib.SMTPException, OSError) as exc:
-        fail(f"SMTP: {exc}")
+        # SMTPServerDisconnected is an SMTPException and still no answer; a plain OSError is a timeout or a reset
+        no_answer = isinstance(exc, smtplib.SMTPServerDisconnected) or not isinstance(exc, smtplib.SMTPException)
+        if stage == "handing over" and no_answer:
+            fail(f"the connection broke while the mail to {to} was handed over ({exc}), so it may have arrived: look in the sent mail, or ask", needs_human=True)
+        if stage != "sent":  # after that only the goodbye went wrong
+            fail(f"SMTP: {exc}")
     answer(ok=True, output={"emit": [], "sent": {"to": to, "chars": len(text)}, "source": "smtp"})
 
 
@@ -358,7 +371,7 @@ def main():
     cfg, paths, inp = req.get("config", {}), req.get("paths", {}), req.get("input", {})
     kind = req.get("type", "")
     if kind == "task.comms.mail_send_requested":
-        send(cfg, paths, {**inp, "_runId": req.get("runId")})
+        send(cfg, paths, {**inp, "_runId": req.get("runId"), "_messageKey": req.get("messageKey")})
     elif kind == "task.comms.mail_poll_due":
         poll(cfg, paths)
     else:

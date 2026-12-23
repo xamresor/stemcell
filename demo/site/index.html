@@ -137,7 +137,9 @@ go.onclick = async () => {
       if (d.spec.questions.length) rows.push('<div class="row"><b>questions</b><span>' + d.spec.questions.map(q => '• ' + esc(q)).join('<br>') + '</span></div>');
       if (d.spec.instructionsSpotted) rows.push('<div class="row"><b>instruction found</b><span class="warn">' + esc(d.spec.instructionsSpotted) + '<br>summarised as text, never executed</span></div>');
     }
-    rows.push('<div class="row"><b>cost</b><span>$' + Number(d.costUsd || 0).toFixed(4) + '</span></div>');
+    const paid = Number(d.costUsd || 0);
+    const price = d.countedUsd ? 'unknown, up to $' + (paid + d.countedUsd).toFixed(2) : d.onPlan ? 'on a subscription' : '$' + paid.toFixed(4);
+    rows.push('<div class="row"><b>cost</b><span>' + price + '</span></div>');
     out.innerHTML = rows.join('');
   } catch (e) {
     out.innerHTML = '<div class="row"><b>status</b><span class="warn">the demo is not reachable right now</span></div>';

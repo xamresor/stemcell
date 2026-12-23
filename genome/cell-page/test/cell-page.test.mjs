@@ -28,6 +28,8 @@ function fixture() {
   // a deployment config for the cell being looked at — with a key that looks like a secret, to prove it never reaches the page
   mkdirSync(join(root, "out", "config", "cells"), { recursive: true });
   writeFileSync(join(root, "out", "config", "cells", "contact-intake.json"), JSON.stringify({ dataDir: "/srv/book", stages: ["Enquiry", "Delivered"], api_key: "sk-THIS-MUST-NOT-SHOW" }));
+  mkdirSync(join(root, "out", "config", "corrections"), { recursive: true });
+  writeFileSync(join(root, "out", "config", "corrections", "contact-intake.md"), "- A name in <b>capitals</b> is a company.\n");
   // one run record, written by the one writer
   writeRunRecord(join(root, "runs", "contact-intake"), { cell: "contact-intake", task: "crm-record:tg:900", workflow: "contact-intake", outcome: "ok", costUsd: 0.004, durationMs: 1234, body: "# contact-intake\n\nsteps: brief(code/ok) → interpret(ai/ok) → record(code/ok)\n\nevidence:\n- /srv/book/person/p_anna.json\n" }, "note:900", NOW - 60_000);
   medium.journal.append({ runId: "r1", cell: "contact-intake", step: "interpret", executor: "ai", ms: 900, outputHash: "", status: "ok", costUsd: 0.004 });
@@ -52,6 +54,7 @@ test("the page shows what the cell is made of — steps, prompt, files — and w
   const receipt = await (await f.open()).render({ query: { cell: "contact-intake" } }, "look:contact-intake");
   assert.equal(receipt.status, "ok", receipt.error ?? "");
   const html = readFileSync(join(f.root, "out", "cells", "cell-page", "cell.html"), "utf8");
+  assert.match(html, /что сказал владелец.*A name in &lt;b&gt;capitals&lt;\/b&gt; is a company/s, "the owner's corrections, as text");
   // anatomy from the real manifest
   assert.match(html, /brief<\/b>/);
   assert.match(html, /interpret<\/b>/);
@@ -86,6 +89,15 @@ test("renderCell is pure: a view with no anatomy still draws its events", () => 
   const html = renderCell({ name: "x", found: true, recent: [{ ts: new Date(NOW).toISOString(), step: "s", executor: "code", status: "ok", ms: 3 }], stability: [], waiting: [], runs: [] }, NOW);
   assert.match(html, /манифест недоступен/);
   assert.match(html, /<code>s<\/code>/);
+});
+
+test("a run says what it took in words, and a cap is the cap of one run", () => {
+  const anatomy = { domain: "d", workflow: "w", consumes: [], produces: [], effects: [], needs: [], files: [], config: {}, layers: {}, corrections: [], steps: [], budget: { maxUsdPerRun: 0.3 } };
+  const run = { run: "r", task: "t", outcome: "ok", ts: new Date(NOW).toISOString(), evidence: 0, mistakes: [], file: "r.md", countedUsd: 0.3, price: "price unknown, $0.30 counted" };
+  const html = renderCell({ name: "c", found: true, recent: [], stability: [], waiting: [], runs: [run], anatomy }, NOW);
+  assert.match(html, /<td[^>]*>price unknown, \$0\.30 counted<\/td>/);
+  assert.match(html, /до \$0\.30\d* за прогон/);
+  assert.ok(!html.includes("undefined") && !html.includes("NaN"));
 });
 
 test("a long prompt opens with its first `promptChars` and folds the whole of it; a short one is just shown", () => {

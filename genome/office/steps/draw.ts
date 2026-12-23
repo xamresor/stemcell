@@ -28,7 +28,7 @@ export interface RosterCell {
 }
 
 export function roster(view: OrganismView | undefined, nowMs: number): { cells: RosterCell[]; openNeedsHuman: number } {
-  const t = view?.totals ?? { spentUsd: 0, limitUsd: 0, waitingForAPerson: 0 };
+  const t: Pick<OrganismView["totals"], "spentUsd" | "assumedUsd" | "limitUsd" | "waitingForAPerson"> = view?.totals ?? { spentUsd: 0, limitUsd: 0, waitingForAPerson: 0 };
   return {
     cells: (view?.cells ?? []).map((c) => ({
       cell: c.name,
@@ -37,7 +37,7 @@ export function roster(view: OrganismView | undefined, nowMs: number): { cells: 
       dead: c.dead,
       ...(c.lastStatus !== undefined ? { lastStatus: c.lastStatus } : {}),
       ...(c.lastEventTs !== undefined ? { lastEventAgoMs: Math.max(0, nowMs - Date.parse(c.lastEventTs)) } : {}),
-      budget: { spent: t.spentUsd, limit: t.limitUsd },
+      budget: { spent: t.spentUsd + (t.assumedUsd ?? 0), limit: t.limitUsd },
     })),
     openNeedsHuman: t.waitingForAPerson,
   };

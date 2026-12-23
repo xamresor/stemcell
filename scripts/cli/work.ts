@@ -4,6 +4,7 @@ import { loadJson, type Medium } from "@stem-cell/medium";
 import { PERIODS, makeTick, type Period } from "../../cell/src/pulse.js";
 import { fanOut } from "../../cell/src/routing.js";
 import { dueNow, validateSchedule } from "../../cell/src/schedule.js";
+import { priceText, type Spend } from "../../cell/src/spend.js";
 import type { Args } from "./args.js";
 import { INSTANCE, ROOT, cellNames, open, requireRegistry } from "./context.js";
 
@@ -63,6 +64,9 @@ export function due(m: Medium): number {
   return silent === due.length ? 3 : 0;
 }
 
+/** " · $0.021", " · on plan", or nothing at all when no model was asked. */
+const price = (s: Spend): string => (priceText(s) ? ` · ${priceText(s)}` : "");
+
 export async function run(m: Medium, args: Args): Promise<number> {
   const name = args.names[0];
   if (!name || !cellNames.includes(name)) throw new Error(`stem-cell run <${cellNames.join("|")}>`);
@@ -70,7 +74,7 @@ export async function run(m: Medium, args: Args): Promise<number> {
   const cell = await open(name, m);
   const receipt = await cell.invoke(payload, { idempotencyKey: args.text("key") ?? `cli:${name}:${Date.now()}` });
   console.log(`${receipt.status === "ok" ? "✅" : receipt.status === "refused" ? "·" : "🖐"} ${name} — ${receipt.deferred ? "waits in the queue, do not send it again" : receipt.status}${receipt.error ? `: ${receipt.error}` : ""}`);
-  for (const s of receipt.steps) console.log(`    ${s.name} (${s.executor}) ${s.status} ${s.ms}ms${s.costUsd ? ` $${s.costUsd}` : ""}`);
+  for (const s of receipt.steps) console.log(`    ${s.name} (${s.executor}) ${s.status} ${s.ms}ms${s.resumed ? " · done by an earlier try" : ""}${s.status === "skipped" ? ` · ${s.note}` : ""}${price(s)}`);
   if (receipt.recordPath) console.log(`    record: ${receipt.recordPath}`);
   return receipt.status === "failed" ? 1 : 0;
 }
@@ -82,6 +86,7 @@ export async function pump(m: Medium, args: Args): Promise<number> {
   const names = asked ? [asked] : cellNames;
   const max = args.number("max") ?? 10;
   let handled = 0;
+  let waits = 0;
   for (const name of names) {
     // `pump` with no name walks every worker. One that this machine has not granted its effects
     // must not stop the others: on a fresh clone that turned the plain `pump` into exit 1
@@ -95,9 +100,11 @@ export async function pump(m: Medium, args: Args): Promise<number> {
       continue;
     }
     const receipts = await cell.pump(max);
-    for (const r of receipts) console.log(`  ${name}: ${r.status}${r.error ? ` — ${r.error}` : ""}`);
-    handled += receipts.length;
+    for (const r of receipts) console.log(`  ${name}: ${r.status}${price(r)}${r.error ? ` — ${r.error}` : ""}`);
+    handled += receipts.filter((r) => !r.deferred).length;
+    waits += m.delivery.depth(name);
   }
-  console.log(handled ? `\n${handled} message(s) handled` : "\nnothing was waiting");
+  if (handled || !waits) console.log(handled ? `\n${handled} message(s) handled` : "\nnothing was waiting");
+  if (waits) console.log(`${handled ? "" : "\n"}${waits} message(s) wait in the queue; stem-cell inbox says when they wait for money or for the model`);
   return 0;
 }

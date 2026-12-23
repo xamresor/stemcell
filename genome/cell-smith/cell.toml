@@ -20,7 +20,7 @@ name = "cell-smith"
 domain = "engineering"
 workflow = "cell-forge"
 cell_contract_version = 1
-cell_version = "0.4.0"
+cell_version = "0.5.0"
 consumes = ["task.cell.build_requested"]
 produces = ["task.cell.built"]
 
@@ -95,9 +95,9 @@ RETURN the complete cell as files; their names are paths inside the cell's folde
   cell.toml     the manifest: name/domain/workflow, consumes/produces exactly as requested,
                 cell_contract_version = 1, concurrency = 1, needs[] listing only the medium ports you
                 use, effects[] listing only what this cell genuinely does (default: NONE), and steps[].
-                If any step can reach the model (ai|replay|shadow) you MUST also set queue_limit and
-                max_runs_per_hour and give every such step a prompt — the manifest refuses to parse
-                otherwise, and that refusal is invariant 9 doing its job.
+                If any step can reach the model (ai|replay|shadow, or a code step that kept its prompt) you
+                MUST also set queue_limit and max_runs_per_hour and give every such step a prompt — the
+                manifest refuses to parse otherwise, and that refusal is invariant 9 doing its job.
   config.json   knobs and thresholds. NO SECRETS, ever — names go in [health].env, values go in .env.
   package.json  name "@stem-cell/{{input.name}}", type module, dependency @stem-cell/cell, and TWO scripts:
                 "test": "tsx --test test/*.test.ts" and "typecheck": "tsc --noEmit".
@@ -124,8 +124,13 @@ machinery, it means you are reaching for something layer 2 already has, and the 
   · a step in another language        → worker = "python3 steps/thing.py" instead of module.
   · "a human must look"               → return { needsHuman: "the reason" }. Never a deliberately missing
     file, and never a lie about success.
+  · "this must not happen twice"      → `once = true` on the step that does it: a letter, a payment, a post.
+    The engine does not repeat it after a crash, and asks a person when nobody can tell whether it happened.
+    One such action per step, and nothing in that step that may fail after it.
+  · "my rules do not cover this one"  → a code step that keeps a `prompt` returns { askModel: "the reason" },
+    and the model answers this one case. Never a guess.
 
-A step module default-exports `(ctx) => ({ output, evidence?, costUsd?, needsHuman? })` and receives
+A step module default-exports `(ctx) => ({ output, evidence?, costUsd?, needsHuman?, askModel? })` and receives
 ctx = { runId, cell, workflow, type, input, state, config, paths }. `type` is the envelope's type, which
 is how a cell with two inlets knows which one it came through. `state.<stepName>` holds earlier outputs.
 Write only under `paths.cellOut`.
@@ -142,7 +147,8 @@ answer to the same question, make the prompt answer in JSON (one object, or one 
 
 The code step returns its answer in the SAME shape the model does — `{ text: "<the same JSON>" }` — so the
 next step reads either one unchanged. The model's answer still travels; the code runs beside it for free and layer 2 records whether the two
-agreed. A draft that is often wrong is fine — it is a measurement, not a promise. A step whose answer is
+agreed. A draft that is often wrong is fine — it is a measurement, not a promise. Where its rules say nothing
+it returns { askModel: "the reason" }: that counts as neither right nor wrong. A step whose answer is
 free text with no decision in it (a letter, a summary) stays `ai`.
 
 EVIDENCE WINS (invariant 4): whatever you claim, the files on disk decide. A step that says it produced

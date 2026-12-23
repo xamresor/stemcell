@@ -3,7 +3,7 @@
 // These lived inside the event log in v2, which put the MEANING of a step event in layer 1. Storage
 // stores; interpretation belongs here. Nothing below keeps state: every answer is computed from the
 // one append-only log, so there is no second store to fall out of sync.
-import type { JournalPort } from "@stem-cell/medium";
+import type { JournalPort, StepEvent } from "@stem-cell/medium";
 
 /**
  * Measured stability of a step over its last `window` runs. 1.0 means the same output hash every
@@ -25,6 +25,24 @@ export function measuredStability(journal: JournalPort, cell: string, step: stri
   const counts = new Map<string, number>();
   for (const r of runs) counts.set(r.outputHash, (counts.get(r.outputHash) ?? 0) + 1);
   return Math.max(...counts.values()) / runs.length;
+}
+
+/** What the runs of a step say about a code path that answered beside the model. */
+export interface ShadowEvidence {
+  /** comparisons in the window */
+  judged: number;
+  /** how many of them agreed */
+  matched: number;
+  /** runs in which the code path said it was not sure: neither for it nor against it, and the model still answers them */
+  unsure?: number;
+}
+
+/** Over the last `window` comparisons. A replay repeats a recording, so it is the same evidence twice and not counted. */
+export function shadowEvidence(events: StepEvent[], window: number): ShadowEvidence {
+  const real = events.filter((e) => !e.replayed);
+  const judged = real.filter((e) => e.shadowMatched !== undefined).slice(-window);
+  const unsure = real.filter((e) => e.unsure === true).length;
+  return { judged: judged.length, matched: judged.filter((e) => e.shadowMatched).length, ...(unsure ? { unsure } : {}) };
 }
 
 /** Display convenience: unknown reads as 0. Never use this to decide a promotion. */
@@ -98,6 +116,9 @@ export const VIEW_STEP = "view";
 
 /** The step name for "this cell waits for money" and "it has money again". A fact about the cell, not a run. */
 export const MONEY_STEP = "money";
+
+/** The names the engine itself writes under a worker's name. None of them is a step of the worker. */
+export const ENGINE_STEPS: ReadonlySet<string> = new Set([VIEW_STEP, MONEY_STEP, "emit", "claim"]);
 
 /**
  * How many runs of a cell started within the last hour — the throttle invariant 9 demands.

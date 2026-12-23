@@ -78,6 +78,7 @@ export {
   deepMerge,
   findSecrets,
   DEFAULT_POLICY,
+  loadDayLimit,
   loadDeploymentGrants,
   loadPolicy,
   loadLayeredConfig,
@@ -105,7 +106,13 @@ export { writeRunRecord, type RunRecord } from "./records.js";
 export { Registry, StaticRegistry, registryDrift, type AnyRegistry, type CellEntry, type RegistryDrift } from "./registry.js";
 export { OrganismRegistry, cellRootOf, findCells, linkEngine, ownGenomeDir, type BrokenCell, type FoundCell } from "./genomes.js";
 export { fanOut, type FanOut, type FanOutOptions } from "./routing.js";
-export { VIEW_STEP, humanInbox, measuredStability, runsInLastHour, stability, type InboxItem } from "./projections.js";
+export { VIEW_STEP, humanInbox, measuredStability, runsInLastHour, shadowEvidence, stability, type InboxItem, type ShadowEvidence } from "./projections.js";
+export { priceText, usd, type Spend, type TotalSpend } from "./spend.js";
+export { addCorrection, correctionsFile, forgetCorrection, readCorrections, type Corrections } from "./corrections.js";
+export { hideSecrets } from "./secrets.js";
+export { casesOf, type Case } from "./cases.js";
+export { rehearse, type Rehearsed } from "./rehearsal.js";
+export { ModelUnavailable } from "./model-wait.js";
 export {
   NeedsHuman,
   hashOutput,

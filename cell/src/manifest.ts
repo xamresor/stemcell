@@ -43,7 +43,11 @@ export type MediumPort = (typeof MEDIUM_PORTS)[number];
 export interface StepDef {
   name: string;
   executor: ExecutorKind;
-  /** prompt template for the AI path (ai | shadow | replay-miss); interpolates {{input.x}}, {{state.step}}, {{config.x}}, {{paths.x}} */
+  /**
+   * prompt template for the AI path (ai | shadow | replay-miss); interpolates {{input.x}}, {{state.step}}, {{config.x}}, {{paths.x}}.
+   * A code step may keep its prompt: the model is asked when the step says `askModel`, in a canary run, and while the
+   * step is de-optimized.
+   */
   prompt?: string;
   /** module path relative to the cell root, default-exporting (ctx) => StepResult — the code path */
   module?: string;
@@ -93,6 +97,12 @@ export interface StepDef {
    * a model step that returns free text then never matches.
    */
   compare?: CompareSpec;
+  /**
+   * steps that ask the model: how many of its newest answers to keep, with their questions, so that a code path can be
+   * tried on them for nothing (`stem-cell rehearse`, cell/src/cases.ts). Fifty where a code path stands beside the
+   * model, none for a plain `ai` step unless this says so, and 0 switches it off. None is kept longer than 30 days.
+   */
+  cases?: number;
   /** executor "maintain" only: which piece of the medium's housekeeping this step schedules */
   action?: MaintenanceAction;
   /** executor "observe" only: which projection of the organism this step asks for (see observe.ts) */
@@ -145,11 +155,25 @@ export interface StepDef {
    * a cell whose last step was skipped emits nothing unless it said otherwise.
    */
   when?: string;
+  /**
+   * code steps only: this step acts outside, and doing it twice is worse than asking a person.
+   *
+   * Everything else here is retried freely, because writing the same file again changes nothing. A letter is not like
+   * that: a process killed between the sending and the settling left a message that the next one sent again (measured
+   * 2026-12-23). `once = true` marks the action before it starts and keeps its answer. A retry then uses the answer. A
+   * mark without an answer means the process died in the middle, and that goes to a person.
+   *
+   * A step that THROWS says "it did not happen", and is tried again. A worker that ends without its answer line, or
+   * runs out of time, says nothing, and a person is asked.
+   *
+   * A list names the message types it holds for: a gateway may send on one type and only look on another.
+   */
+  once?: true | string[];
 }
 
 export interface BudgetDecl {
+  /** what one run may take, all its model steps together */
   max_usd_per_run?: number;
-  max_usd_per_hour?: number;
 }
 
 /** A cell's own trouble code. Domain namespace is P1-*; the S0- spine is the runtime's and must not be shadowed. */
@@ -189,7 +213,7 @@ export type ServeKind = (typeof SERVE_KINDS)[number];
  *   · `artifact` — send a file the genome already wrote. The snapshot is the run; a GET is a read.
  *   · `static`   — send from a directory tree (a generated map, assets). Prefix match, no listing.
  *   · `render`   — run the workflow, then send the file. Fresh per request, and it costs what a run
- *                  costs — `max_runs_per_hour` is what stands between a held-down reload key and a bill.
+ *                  costs, so the workflow may not ask a model: such a page is an `artifact` (2026-12-23).
  *   · `invoke`   — a POST becomes an envelope. Not a second way in: it goes through `offer` and the
  *                  queue like anything else (LAYERS R1), and its body is untrusted DATA (invariant 10).
  *   · `emit`     — a POST puts an envelope this cell PRODUCES on the wire.
@@ -335,6 +359,12 @@ export const OBSERVATION_VIEWS = ["inbox", "organism", "codes", "cell", "leads",
 /** executors whose run may call the model, and therefore may spend money */
 const AI_BACKED: ExecutorKind[] = ["ai", "replay", "shadow"];
 
+/** May a run of this step call the model? A code step that kept its prompt may: for a canary, or when it is not sure. */
+export const asksModel = (s: StepDef): boolean => AI_BACKED.includes(s.executor) || (s.executor === "code" && s.prompt !== undefined);
+
+/** Is this step an outside action that must not be repeated, for a message of this type? */
+export const actsOnce = (s: StepDef, type: string): boolean => s.once === true || (Array.isArray(s.once) && s.once.includes(type));
+
 /**
  * The effect catalog. Everything beyond a cell's own out/ and the wire is an effect class, DENIED by
  * default: the manifest declares, the deployment allowlist grants, the boot gate refuses to unpack
@@ -445,6 +475,19 @@ function stepProblems(s: StepDef, m: Partial<CellManifest>): string[] {
       errs.push(`steps.${s.name}: compare.equal must name at least one field — a comparison of nothing agrees with everything`);
     if (c.key !== undefined && (typeof c.key !== "string" || !c.key)) errs.push(`steps.${s.name}: compare.key must be a field name`);
   }
+  if (s.cases !== undefined) {
+    if (!asksModel(s)) errs.push(`steps.${s.name}: cases are the model's answers — this step asks no model`);
+    if (!Number.isInteger(s.cases) || s.cases < 0) errs.push(`steps.${s.name}: cases must be a whole number, 0 for none`);
+  }
+  if (s.once !== undefined) {
+    if (s.executor !== "code") errs.push(`steps.${s.name}: once is for a code step that acts outside — this one is "${s.executor}"`);
+    if (s.once !== true && !(Array.isArray(s.once) && s.once.length > 0 && s.once.every((t) => typeof t === "string")))
+      errs.push(`steps.${s.name}: once must be true or a list of message types`);
+    for (const t of Array.isArray(s.once) ? s.once : []) {
+      if (!(m.consumes ?? []).includes(t)) errs.push(`steps.${s.name}: once names "${t}", which this cell does not consume`);
+    }
+    if (s.prompt !== undefined) errs.push(`steps.${s.name}: once and a prompt do not go together — a model cannot act outside, nor check an action by describing it`);
+  }
   if (s.canary !== undefined) {
     if (s.executor !== "code") errs.push(`steps.${s.name}: canary is for crystallized (code) steps — this one is "${s.executor}"`);
     if (typeof s.canary !== "number" || !(s.canary > 0) || s.canary > 1) errs.push(`steps.${s.name}: canary must be a fraction in (0, 1]`);
@@ -539,6 +582,7 @@ export function validateManifest(m: Partial<CellManifest>): string[] {
   for (const f of ["name", "domain", "workflow"] as const) {
     if (!m[f] || typeof m[f] !== "string") errs.push(`${f}: required string`);
   }
+  if (m.name === "model") errs.push('name: "model" is taken — the journal keeps under it what the model\'s provider says (model-wait.ts)');
   const steps = m.steps ?? [];
   if (!Array.isArray(steps) || steps.length === 0) errs.push("steps: at least one step required");
 
@@ -551,11 +595,14 @@ export function validateManifest(m: Partial<CellManifest>): string[] {
   }
 
   // Invariant 9 is code here, not prose: a cell that can reach the model carries the throttles.
-  // A canary counts — it spends real money on a sampled fraction of runs.
-  if (steps.some((s) => AI_BACKED.includes(s.executor) || (s.canary ?? 0) > 0)) {
+  if (steps.some(asksModel)) {
     if (m.queue_limit === undefined) errs.push("queue_limit: required when any step can call the model (invariant 9)");
     if (m.max_runs_per_hour === undefined) errs.push("max_runs_per_hour: required when any step can call the model (invariant 9)");
     if (!(m.needs ?? []).includes("model")) errs.push('needs: must include "model" when any step can call it — the runtime binds what you declare');
+  }
+  // `max_usd_per_hour` was accepted here, shown on the worker's page, and counted by nobody (found 2026-12-23).
+  for (const key of Object.keys(m.budget ?? {})) {
+    if (key !== "max_usd_per_run") errs.push(`budget.${key}: nobody counts it, so it would limit nothing — a worker's own limits are budget.max_usd_per_run and max_runs_per_hour`);
   }
   if (m.concurrency !== undefined && m.concurrency !== 1) {
     errs.push("concurrency: must be 1 (invariant 9) — parallelism is mitosis's job, not the cell's");

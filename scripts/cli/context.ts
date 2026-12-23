@@ -3,11 +3,11 @@
 // Read once, when the process starts. A command is a function of the medium and its own arguments; nothing
 // below this file looks at `process.argv` again.
 import { existsSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CliModel, CodexCliModel, FileJournal, Ledger, Spool, SqliteJournal, loadJson, realClock, type Medium, type ModelPort } from "@stem-cell/medium";
+import { CliModel, CodexCliModel, FileJournal, Ledger, OllamaModel, Spool, SqliteJournal, SqliteProgress, loadJson, parsePrice, realClock, type Medium, type ModelPort } from "@stem-cell/medium";
 import { Quarantine } from "../../cell/src/canary.js";
-import { loadDeploymentGrants } from "../../cell/src/config.js";
+import { loadDayLimit, loadDeploymentGrants } from "../../cell/src/config.js";
 import { refusingModel } from "../../cell/src/executors.js";
 import { OrganismRegistry, cellRootOf, findCells, linkEngine } from "../../cell/src/genomes.js";
 import type { EffectClass } from "../../cell/src/manifest.js";
@@ -56,13 +56,18 @@ function journal(): SqliteJournal {
 }
 
 export function medium(): Medium {
+  const dayLimitUsd = loadDayLimit(ROOT, INSTANCE);
   return {
     delivery: new Spool(join(INSTANCE, "out", "bus.sqlite")),
     journal: journal(),
     // Only a process that was TOLD the limit sets it. Every command used to write its own default here, so the
     // minute timer, which has no such variable, put a budget of one dollar back to five (found 2026-12-22).
-    budget: new Ledger(join(INSTANCE, "out", "budget.sqlite"), process.env.STEM_CELL_BUDGET ? { limitUsd: Number(process.env.STEM_CELL_BUDGET) } : { defaultLimitUsd: 5 }),
+    budget: new Ledger(join(INSTANCE, "out", "budget.sqlite"), {
+      ...(process.env.STEM_CELL_BUDGET ? { limitUsd: Number(process.env.STEM_CELL_BUDGET) } : { defaultLimitUsd: 5 }),
+      ...(dayLimitUsd !== undefined ? { dayLimitUsd } : {}),
+    }),
     clock: realClock,
+    progress: new SqliteProgress(join(INSTANCE, "out", "progress.sqlite")),
     // The model port is OPT-IN, and the default still refuses to be called: a command that can quietly
     // spend money is a command someone runs twice. `needs = ["model"]` is a presence check at boot, so
     // the refusing port keeps health honest on a machine that has no model at all — the question and the
@@ -73,20 +78,30 @@ export function medium(): Medium {
     // the machine owner gave it, which is the point (see medium/src/model-cli.ts).
     //
     // Which adapter is chosen by the binary's name: a command called `codex` (or ending in /codex) speaks
-    // the Codex event protocol and bills a subscription (costUsd 0, tokens kept); anything else is treated
-    // as the Claude CLI. Same port, same cells, one line of config (2026-09-08).
-    model: process.env.STEM_CELL_MODEL_CMD ? cliModelFor(process.env.STEM_CELL_MODEL_CMD) : refusingModel,
+    // the Codex event protocol; anything else is treated as the Claude CLI. Same port, same cells, one line
+    // of config (2026-09-08). Codex names tokens and no dollars: on a subscription a call costs none, and with
+    // an API key the price list in STEM_CELL_MODEL_PRICE turns tokens into money (medium/src/model-price.ts).
+    //
+    // `ollama` is a model on the owner's own machine (medium/src/model-ollama.ts): nothing is spent and nothing leaves.
+    model: process.env.STEM_CELL_MODEL_CMD ? modelFor(process.env.STEM_CELL_MODEL_CMD) : refusingModel,
   };
 }
 
-/** The local agent CLI named in STEM_CELL_MODEL_CMD, wrapped in the adapter that speaks its protocol. */
-function cliModelFor(command: string): ModelPort {
+/** The tool named in STEM_CELL_MODEL_CMD, wrapped in the adapter that speaks its protocol. */
+function modelFor(command: string): ModelPort {
   const opts = {
-    command,
     ...(process.env.STEM_CELL_MODEL ? { model: process.env.STEM_CELL_MODEL } : {}),
     ...(process.env.STEM_CELL_MODEL_TIMEOUT_MS ? { timeoutMs: Number(process.env.STEM_CELL_MODEL_TIMEOUT_MS) } : {}),
   };
-  return /(^|\/)codex$/.test(command) ? new CodexCliModel(opts) : new CliModel(opts);
+  const { STEM_CELL_MODEL_PRICE: price, OLLAMA_HOST: host, OLLAMA_CONTEXT_LENGTH: room } = process.env;
+  switch (basename(command)) {
+    case "codex":
+      return new CodexCliModel({ command, ...opts, ...(price ? { price: parsePrice(price) } : {}) });
+    case "ollama":
+      return new OllamaModel({ ...opts, ...(host ? { host } : {}), ...(Number(room) > 0 ? { leastRoom: Number(room) } : {}) });
+    default:
+      return new CliModel({ command, ...opts });
+  }
 }
 
 export const grants = loadDeploymentGrants(ROOT, INSTANCE) as EffectClass[];

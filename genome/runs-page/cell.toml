@@ -13,7 +13,7 @@ name = "runs-page"
 domain = "ops"
 workflow = "run-trace"
 cell_contract_version = 1
-cell_version = "0.1.0"
+cell_version = "0.1.1"
 consumes = []
 produces = []
 

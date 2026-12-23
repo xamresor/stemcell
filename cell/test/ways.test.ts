@@ -91,7 +91,7 @@ test("the score is kept beside the worker's answers, one version at a time, and 
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, "ways", "sort.json");
   let asked = 0;
-  const proof = (version: number, question = "q", kept = [{ way: keep, right: true }]) => new Proof({ file, version, question, source: SOURCE, kept: async () => (asked++, kept) });
+  const proof = (version: number, question = "q", kept = [{ way: keep, right: true }]) => new Proof({ file, version, question, at: "2026-12-23T00:00:00.000Z", source: SOURCE, kept: async () => (asked++, kept) });
   assert.equal((await proof(1).ways()).open(keep, 0.8), undefined);
   assert.ok(existsSync(file));
   proof(1).add(drop, true);

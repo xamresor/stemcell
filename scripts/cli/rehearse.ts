@@ -37,7 +37,7 @@ function worthOf({ n, at }: Learned["versions"][number], rows: Rehearsed[], { st
   return `version ${n} is of ${at.slice(0, 10)}. ${later.length ? `Of the ${later.length} answers since then: ${right} agreed, ${wrong} differed, ${later.length - right - wrong} left to the model` : "All of these answers are older than it, and it was written from most of them"}`;
 }
 
-/** Exit code 0 when the draft agrees as often as the policy asks, so a script that edits a draft can stop by it. */
+/** Exit code 0 when the draft agrees as often as this worker's goal asks, so a script that edits a draft can stop by it. */
 export async function rehearseCmd(m: Medium, args: Args): Promise<number> {
   const { cell, step, at } = await openStep(args.names[0], m, "stem-cell rehearse <cell>/<step> [--json] — e.g. rehearse lead-triage/judge");
   if (wantsJail()) return goIntoJail([cell.manifest.name]); // the draft is code that nobody has tried yet
@@ -50,8 +50,8 @@ export async function rehearseCmd(m: Medium, args: Args): Promise<number> {
   const count = (said: Rehearsed["said"]): number => rows.filter((r) => r.said === said).length;
   const agreed = count("agreed");
   const compared = agreed + count("differed") + count("failed");
-  const { agreeAt } = cell.policy.codability;
-  const enough = compared > 0 && agreed / compared >= agreeAt - 1e-9;
+  const { goal } = cell.goal;
+  const enough = compared > 0 && (100 * agreed) / compared >= goal - 1e-9;
   if (args.has("json")) {
     console.log(JSON.stringify({ cell: cell.manifest.name, step: step.name, compared, agreed, enough, cases: rows }, null, 2));
     return enough ? 0 : 1;
@@ -65,6 +65,6 @@ export async function rehearseCmd(m: Medium, args: Args): Promise<number> {
   const wrong = rows.filter((r) => r.said === "differed" || r.said === "failed");
   for (const r of wrong.slice(-DIFFERENT_SHOWN)) console.log(`  ✗ ${r.at.slice(0, 16)} ${r.runId}${r.note ? ` — ${r.note}` : ""}`);
   if (wrong.length > DIFFERENT_SHOWN) console.log(`  … and ${wrong.length - DIFFERENT_SHOWN} older ones (--json shows all)`);
-  console.log(compared ? `\n${enough ? "✅" : "❌"} ${agreed} of ${compared} compared agree; the policy asks for ${agreeAt * 100}%` : "\n❔ nothing could be compared");
+  console.log(compared ? `\n${enough ? "✅" : "❌"} ${agreed} of ${compared} compared agree; the goal is ${goal}%` : "\n❔ nothing could be compared");
   return enough ? 0 : 1;
 }

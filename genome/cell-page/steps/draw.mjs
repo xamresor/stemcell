@@ -23,12 +23,22 @@ const ago = (nowMs, iso) => {
 const money = (v) => (v === undefined || v === null ? "—" : `$${Number(v).toFixed(v >= 1 ? 2 : 3)}`);
 const list = (a) => (a && a.length ? a.map((x) => `<code>${esc(x)}</code>`).join(" ") : `<span class="muted">—</span>`);
 
+const BACK = { differs: "он начал расходиться с ней", question: "её теперь спрашивают иначе", goal: "владелец поднял цель" };
+
+/** So many tries in a row have brought nothing, and nobody tries any more: how much of this step code can really give. */
+function givenUp(c) {
+  if (!c?.givenUp || c.state === "off") return "";
+  const tries = `попыток подряд без пользы ${c.misses}`;
+  return `<div class="warnc">${c.now === undefined ? `кодом этот шаг не становится: ${tries}` : `дальше код не идёт: ${tries}, он даёт ${Math.round(c.now * 100)}% ответов модели`}</div>`;
+}
+
 /** Who answers here: the model, or code that was written out of its answers. Silent while there is no code. */
 function whoAnswers(c) {
   if (!c) return "";
   const code = c.version ? `код версии ${c.version}` : "черновик кода";
-  const own = c.now !== undefined ? `, в последних прогонах он дал ${Math.round(c.now * 100)}% ответов` : "";
-  if (c.back) return `<div class="warnc">снова отвечает модель: ${code} начал расходиться с ней</div>`;
+  const shown = `: ${c.checked.judged ? `верно ${c.checked.matched} из ${c.checked.judged}${c.checked.exam ? `, с экзамена из них ${c.checked.exam}` : ""}` : "сравнений ещё нет"}, цель ${c.goal.goal}% из ${c.goal.sample}`;
+  const own = `${shown}${c.now !== undefined ? `; в последних прогонах он дал ${Math.round(c.now * 100)}% ответов` : ""}`;
+  if (c.back) return `<div class="warnc">снова отвечает модель, ${code} доказывает себя заново (${BACK[c.back]})${shown}</div>`;
   if (c.state === "on") return `<div class="okc">отвечает ${code}${own}; где он не уверен, спрашивают модель</div>`;
   if (c.state === "off") return `<div class="muted">код здесь не отвечает: так решил владелец</div>`;
   return c.version || c.now !== undefined ? `<div class="muted">отвечает модель, ${code} идёт рядом${own}</div>` : "";
@@ -42,7 +52,7 @@ function stepRow(st, promptChars, learning) {
       ? `<pre>${esc(st.prompt)}</pre>`
       : `<pre>${esc(st.prompt.slice(0, promptChars))}…</pre><details class="prompt"><summary>prompt · ${st.prompt.length} chars</summary><pre>${esc(st.prompt)}</pre></details>`
     : "";
-  return `<tr><td><b>${esc(st.name)}</b></td><td><span class="ex ex-${esc(st.executor)}">${esc(st.executor)}</span></td><td>${how}${whoAnswers(learning)}${flags ? `<div class="muted">${flags}</div>` : ""}${prompt}</td></tr>`;
+  return `<tr><td><b>${esc(st.name)}</b></td><td><span class="ex ex-${esc(st.executor)}">${esc(st.executor)}</span></td><td>${how}${whoAnswers(learning)}${givenUp(learning)}${flags ? `<div class="muted">${flags}</div>` : ""}${prompt}</td></tr>`;
 }
 
 const priceOf = (m) => [m.free ? "даром" : "", m.usdEach ? money(m.usdEach) : "", m.countedEach ? `цена неизвестна, учтено ${money(m.countedEach)}` : "", m.onPlan && !m.usdEach ? "по подписке" : ""].filter(Boolean).join(" + ") || "—";

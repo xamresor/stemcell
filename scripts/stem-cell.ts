@@ -25,6 +25,8 @@
 //   stem-cell measure <cell>/<step>           its past questions put to every model of this machine, and counted
 //   stem-cell learn <cell>/<step>             code for a step, written from what its model has answered
 //   stem-cell learned [<cell>/<step> [on|off|try]]  what was learned, how good it is, and who answers
+//   stem-cell learned [<cell>] --goal 95 --sample 50   how often code has to be right before it answers alone
+//   stem-cell learned [<cell>] --every 20 --tries 5   how often it is written anew until then, and when that ends
 //   stem-cell learned give|take               code from one machine to another, signed, and tried before it is kept
 //   stem-cell models [find|use|add|remove]    which models this machine may ask, and who asks which
 //   stem-cell connect [add|try|allow|…]       outside services (mail, chat, calendar…), and who may call what
@@ -110,6 +112,10 @@ Agents: skills/stem-cell/SKILL.md
                             answers that were not shown, and runs beside the model for nothing
   learned                   which steps have code of their own by now and how good it is; learned <cell>/<step> shows
                             it, with on it answers instead of the model, with off never, with try it goes on learning
+  learned [<cell>] --goal 95 --sample 50   how good is good enough: so many percent of its last so many answers. Code
+                            that is not there yet stays beside the model
+  learned [<cell>] --every 20 --tries 5   it is written anew after every so many answers of the model, until it gives
+                            them all or so many tries in a row have brought nothing
   learned give|take         such code for another machine: learned give <cell>/<step> [file] writes it down signed and
                             without your letters; learned take <file> tries it on your own answers before it is kept
   models                    the models this machine may ask; models find looks for them, models use <name>
@@ -189,7 +195,7 @@ const COMMANDS: Record<string, Command> = {
   time: { run: time, options: { json: yes, since: text, cell: text } },
   rehearse: { run: rehearseCmd, names: 1, options: { json: yes, use: text } },
   learn: { run: learn, names: 1, options: { allow: several } },
-  learned: { run: learned, names: 3, options: { use: text, yes } },
+  learned: { run: learned, names: 3, options: { use: text, goal: text, sample: text, every: text, tries: text, yes } },
   report: { run: report, names: 0, options: { days: text, json: yes } },
   measure: { run: measureCmd, names: 1, options: { models: text, cases: text, "max-usd": text, reference: text, answers: yes, json: yes } },
   models: { run: models, names: 2, options: { for: text, via: text, url: text, model: text, "key-env": text, price: text } },

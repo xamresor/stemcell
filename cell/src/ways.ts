@@ -136,6 +136,8 @@ export class Ways {
 interface Saved extends Score {
   version: number;
   question: string;
+  /** since when this version is asked this question, where that is not since it was written */
+  since?: string;
 }
 
 /** What is written down about a version, for whoever only wants to look. */
@@ -144,9 +146,17 @@ export function savedWays(file: string, version: number, source: string): Ways |
   return had?.version === version ? new Ways(source, had) : undefined;
 }
 
+/** What a version was asked last, and since when, where that is not since it was written. An answer to another question speaks neither for it nor against it. */
+export function savedQuestion(file: string, version: number): { question: string; since?: string } | undefined {
+  const had = loadJson<Saved | undefined>(file, undefined);
+  return had?.version === version ? { question: had.question, ...(had.since !== undefined ? { since: had.since } : {}) } : undefined;
+}
+
 export interface ProofOptions {
   file: string;
   version: number;
+  /** the time now */
+  at: string;
   /** stands for what the model is asked (`fingerprint` in learned.ts): answers to another question prove nothing */
   question: string;
   source: string;
@@ -160,17 +170,21 @@ export class Proof {
 
   async ways(): Promise<Ways> {
     const had = this.read();
-    if (had?.version === this.o.version) return new Ways(this.o.source, this.mine(had));
+    const mine = this.mine(had);
+    if (mine) return new Ways(this.o.source, mine);
     const ways = new Ways(this.o.source);
-    for (const k of await this.o.kept()) ways.add(k.way, k.right);
-    this.save(ways);
+    // the answers that were kept are answers to the question of that day: they speak for new code, and not after a change
+    const isNew = had?.version !== this.o.version;
+    if (isNew) for (const k of await this.o.kept()) ways.add(k.way, k.right);
+    this.save(ways, isNew ? undefined : this.o.at);
     return ways;
   }
 
   add(way: Way, right: boolean): void {
-    const ways = new Ways(this.o.source, this.mine(this.read()));
+    const mine = this.mine(this.read());
+    const ways = new Ways(this.o.source, mine);
     ways.add(way, right);
-    this.save(ways);
+    this.save(ways, mine ? mine.since : this.o.at);
   }
 
   private read(): Saved | undefined {
@@ -181,7 +195,7 @@ export class Proof {
     return had?.version === this.o.version && had.question === this.o.question ? had : undefined;
   }
 
-  private save(ways: Ways): void {
-    saveJson(this.o.file, { version: this.o.version, question: this.o.question, ...ways.score() } satisfies Saved);
+  private save(ways: Ways, since: string | undefined): void {
+    saveJson(this.o.file, { version: this.o.version, question: this.o.question, ...(since !== undefined ? { since } : {}), ...ways.score() } satisfies Saved);
   }
 }

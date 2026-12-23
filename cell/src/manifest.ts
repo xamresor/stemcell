@@ -104,7 +104,7 @@ export interface StepDef {
   /**
    * steps that ask the model: how many of its newest answers to keep, with their questions, so that a code path can be
    * tried on them for nothing (`stem-cell rehearse`, cell/src/cases.ts), and another model too (`stem-cell measure`).
-   * Fifty unless this says another number, and 0 switches it off. None is kept longer than 30 days.
+   * Two hundred unless this says another number, and 0 switches it off. None is kept longer than 30 days.
    */
   cases?: number;
   /** executor "maintain" only: which piece of the medium's housekeeping this step schedules */

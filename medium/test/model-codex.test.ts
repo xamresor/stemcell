@@ -55,7 +55,7 @@ test("a completed turn returns the text, zero dollars and the tokens the CLI rep
   assert.equal(a[1], "exec");
   assert.ok(a.includes("--json") && a.includes("--ephemeral") && a.includes("--skip-git-repo-check"));
   assert.equal(a[a.indexOf("-s") + 1], "read-only");
-  assert.equal(a[a.length - 1], "two words");
+  assert.equal(a[a.length - 1], "-", "the question comes in on stdin");
 });
 
 test("without the -o file the last agent_message is the answer", async () => {
@@ -115,7 +115,7 @@ test("by default the CLI runs inside bubblewrap, with a root that has no home, n
   const i = a.indexOf("/srv/sc/genome/lead-triage");
   assert.equal(a[i - 1], "--ro-bind", "the step's own folder is there, read-only");
   assert.equal(a[a.indexOf("--") + 1], "/home/o/.codex/bin/codex");
-  assert.equal(a[a.length - 1], "p");
+  assert.equal(a[a.length - 1], "-");
 });
 
 test("no bubblewrap means no call, and the error says how to switch the jail off on purpose", async () => {

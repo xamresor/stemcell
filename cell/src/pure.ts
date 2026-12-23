@@ -81,6 +81,12 @@ const tell = (what, how) => {
   return answer;
 };
 const NAME = "step.mjs";
+/** Why it does not even begin. A bad pattern is quoted whole, and what is wrong with it stands at the end: so both ends are told. */
+const why = (e) => {
+  const text = String((e && e.message) || e);
+  const line = new RegExp(NAME + ":([0-9]+)").exec(String(e && e.stack))?.[1];
+  return (text.length > 300 ? text.slice(0, 150) + " … " + text.slice(-140) : text) + (line ? " (line " + line + ")" : "");
+};
 /** which places of the source have run since the last time this was asked */
 const ran = () => {
   const map = new Uint8Array(source.length + 1);
@@ -116,7 +122,7 @@ try {
     out.push("said" in answer ? { said: answer.said, ran: edges(now.map((x, i) => x | always[i])) } : answer);
   }
 } catch (e) {
-  out = questions.map(() => ({ failed: String((e && e.message) || e).slice(0, 300) }));
+  out = questions.map(() => ({ failed: why(e) }));
 }
 process.stdout.write(JSON.stringify(out), () => process.exit(0));
 `;

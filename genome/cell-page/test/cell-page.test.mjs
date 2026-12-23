@@ -92,13 +92,25 @@ test("the last trial of other models is on the page: who agreed, for how much, a
 
 test("a step says who answers it: the model, or code that was written out of its answers", () => {
   const page = (learning) =>
-    renderCell({ name: "x", found: true, recent: [], stability: [], waiting: [], runs: [], anatomy: { domain: "d", workflow: "w", enabled: true, consumes: [], produces: [], effects: [], needs: [], files: [], config: {}, layers: {}, steps: [{ name: "judge", executor: "ai", prompt: "p" }] }, learning: [{ step: "judge", runs: 9, usd: 0, examples: 50, ...learning }] }, NOW);
-  assert.match(page({ state: "on", version: 2, now: 0.5 }), /отвечает код версии 2, в последних прогонах он дал 50% ответов; где он не уверен, спрашивают модель/);
-  assert.match(page({ state: "trying", version: 1 }), /отвечает модель, код версии 1 идёт рядом</);
-  assert.match(page({ state: "on", version: 1, back: true, now: 0.3 }), /снова отвечает модель: код версии 1 начал расходиться/);
+    renderCell({ name: "x", found: true, recent: [], stability: [], waiting: [], runs: [], anatomy: { domain: "d", workflow: "w", enabled: true, consumes: [], produces: [], effects: [], needs: [], files: [], config: {}, layers: {}, steps: [{ name: "judge", executor: "ai", prompt: "p" }] }, learning: [{ step: "judge", runs: 9, usd: 0, examples: 50, goal: { goal: 95, sample: 50, every: 20, tries: 5 }, checked: { judged: 33, matched: 31 }, ...learning }] }, NOW);
+  assert.match(page({ state: "on", version: 2, now: 0.5 }), /отвечает код версии 2: верно 31 из 33, цель 95% из 50; в последних прогонах он дал 50% ответов; где он не уверен, спрашивают модель/);
+  assert.match(page({ state: "trying", version: 1 }), /отвечает модель, код версии 1 идёт рядом: верно 31 из 33, цель 95% из 50</);
+  assert.match(page({ state: "trying", version: 1, checked: { judged: 0, matched: 0 } }), /идёт рядом: сравнений ещё нет, цель 95% из 50</);
+  assert.match(page({ state: "on", version: 1, back: "goal", now: 0.3 }), /снова отвечает модель, код версии 1 доказывает себя заново \(владелец поднял цель\): верно 31 из 33/);
   assert.match(page({ state: "off", version: 1 }), /код здесь не отвечает: так решил владелец/);
-  assert.match(page({ version: 0, now: 0.8 }), /черновик кода идёт рядом, в последних прогонах он дал 80%/);
+  assert.match(page({ version: 0, now: 0.8 }), /черновик кода идёт рядом: верно 31 из 33, цель 95% из 50; в последних прогонах он дал 80%/);
   assert.doesNotMatch(page({ version: 0 }), /отвечает/, "there is no code, so there is nothing to say");
+  assert.match(page({ state: "trying", version: 1, checked: { judged: 33, matched: 31, exam: 12 } }), /верно 31 из 33, с экзамена из них 12, цель 95% из 50/);
+});
+
+test("a step that was given up is marked, with how much of it code can really give", () => {
+  const page = (learning) =>
+    renderCell({ name: "x", found: true, recent: [], stability: [], waiting: [], runs: [], anatomy: { domain: "d", workflow: "w", enabled: true, consumes: [], produces: [], effects: [], needs: [], files: [], config: {}, layers: {}, steps: [{ name: "judge", executor: "ai", prompt: "p" }] }, learning: [{ step: "judge", runs: 9, usd: 0, examples: 50, goal: { goal: 95, sample: 50, every: 20, tries: 5 }, checked: { judged: 33, matched: 31 }, ...learning }] }, NOW);
+  assert.match(page({ state: "trying", version: 3, now: 0.37, misses: 5, givenUp: true }), /дальше код не идёт: попыток подряд без пользы 5, он даёт 37% ответов модели/);
+  assert.match(page({ state: "on", version: 3, now: 0.37, misses: 6, givenUp: true }), /отвечает код версии 3.*дальше код не идёт: попыток подряд без пользы 6/s);
+  assert.match(page({ state: "trying", version: 0, misses: 5, givenUp: true }), /кодом этот шаг не становится: попыток подряд без пользы 5/);
+  assert.doesNotMatch(page({ state: "trying", version: 3, now: 0.37, misses: 4 }), /не идёт|не становится/);
+  assert.doesNotMatch(page({ state: "off", version: 3, now: 0.37, misses: 5, givenUp: true }), /не идёт/, "the owner has said no, and that is the end of it");
 });
 
 test("no cell asked for, and a cell that does not exist, are said in words rather than drawn empty", async () => {

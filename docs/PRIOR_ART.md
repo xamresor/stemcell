@@ -10,7 +10,7 @@ Their numbers are better than ours because they are from production:
 |---|---|---|
 | deterministic share | 0% → 45% | not measured at scale |
 | cost | −70% | one forge run at $2.66 |
-| promotion threshold | ≥10 runs, ≥90% same sequence | ≥3 runs, clean shadow window |
+| promotion threshold | ≥10 runs, ≥90% same sequence | 95% of the code's last 50 answers, both numbers the owner's |
 | demotion | on acceptance regression | same |
 
 **Two more, found on 2026-12-17, and one idea taken from the first.**

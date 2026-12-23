@@ -8,42 +8,37 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { timeToWrite, type CodeStanding, paybackGate, promotionReady } from "../steps/maturation.js";
 
-test("a full window in which everything agreed is the only thing that is ready", () => {
-  const v = promotionReady({ judged: 10, matched: 10 }, 10);
+const ALL_OF_TEN = { goal: 100, sample: 10 };
+
+test("a full sample that reaches the goal is the only thing that is ready", () => {
+  const v = promotionReady({ judged: 10, matched: 10 }, ALL_OF_TEN);
   assert.equal(v.ready, true);
-  assert.match(v.reason, /clean window: 10\/10/);
+  assert.match(v.reason, /10\/10 matched, and the goal is 100%/);
 });
 
 // The episode law: absence of evidence is never a verdict. This is the assertion that stops a step
 // with two lucky comparisons from being promoted.
 test("insufficient evidence is not a yes", () => {
-  const v = promotionReady({ judged: 4, matched: 4 }, 10);
+  const v = promotionReady({ judged: 4, matched: 4 }, ALL_OF_TEN);
   assert.equal(v.ready, false);
   assert.match(v.reason, /insufficient evidence: 4\/10/);
 });
 
 test("no evidence at all is not a yes either, and does not throw", () => {
-  const v = promotionReady(undefined, 10);
+  const v = promotionReady(undefined, ALL_OF_TEN);
   assert.equal(v.ready, false);
   assert.equal(v.judged, 0);
   assert.match(v.reason, /insufficient evidence: 0\/10/);
 });
 
-test("one mismatch loses the whole window — a step that is nearly reproducible is not reproducible", () => {
-  const v = promotionReady({ judged: 10, matched: 9 }, 10);
-  assert.equal(v.ready, false);
-  assert.match(v.reason, /window not clean: 1 mismatch/);
+test("the goal is the owner's: at 95 of the last 50 two mistakes are forgiven and three are not, and at a hundred none is", () => {
+  const ready = (matched: number, goal: number) => promotionReady({ judged: 50, matched }, { goal, sample: 50 }).ready;
+  assert.deepEqual([ready(48, 95), ready(47, 95), ready(49, 100), ready(50, 100)], [true, false, false, true]);
 });
 
-test("how much agreement is enough is a parameter too, and all of it unless somebody says less", () => {
-  assert.equal(promotionReady({ judged: 100, matched: 95 }, 100, 0.95).ready, true);
-  assert.equal(promotionReady({ judged: 100, matched: 94 }, 100, 0.95).ready, false);
-  assert.match(promotionReady({ judged: 100, matched: 95 }, 100, 0.95).reason, /95\/100 matched/);
-});
-
-test("the window is a parameter, so a deployment that wants more evidence just asks for more", () => {
-  assert.equal(promotionReady({ judged: 10, matched: 10 }, 20).ready, false);
-  assert.equal(promotionReady({ judged: 3, matched: 3 }, 3).ready, true);
+test("who wants more evidence just asks for a larger sample", () => {
+  assert.equal(promotionReady({ judged: 10, matched: 10 }, { goal: 95, sample: 20 }).ready, false);
+  assert.equal(promotionReady({ judged: 3, matched: 3 }, { goal: 95, sample: 3 }).ready, true);
 });
 
 test("payback: crystallization is an investment, not a reflex", () => {
@@ -64,35 +59,47 @@ test("the horizon is a parameter too: the same step pays back over a year and no
   assert.equal(paybackGate({ ...input, horizonMonths: 12 }).worth, true, "$120 does");
 });
 
-// The owner's rule (2026-12-23): not after so many runs, but when the codability has moved by a lot, and with ten runs
-// or twenty dollars since the last time.
-const RULE = { rewriteAt: 0.2, rewriteRuns: 10, rewriteUsd: 20, moreExamples: 2 };
-const standing = (o: Partial<CodeStanding>): CodeStanding => ({ version: 1, state: "trying", tried: "2026-12-01T00:00:00.000Z", was: 0.9, now: 0.9, from: 40, examples: 45, runs: 30, usd: 3, ...o });
+// The owner's rule (2026-12-23): after every twenty answers of the model the code is written anew, until it gives them all.
+// Tries that bring nothing are counted by the engine, and so many of them in a row mean that nobody tries any more.
+const RULE = { rewriteAt: 0.2, rewriteUsd: 20 };
+const GOAL = { goal: 95, sample: 50, every: 20 };
+const standing = (o: Partial<CodeStanding>): CodeStanding => ({ goal: GOAL, checked: { judged: 20, matched: 20 }, version: 1, state: "trying", tried: "2026-12-01T00:00:00.000Z", now: 0.6, nowOf: 50, was: 0.6, wasOf: 50, runs: 20, usd: 3, examples: 45, ...o });
+const due = (o: Partial<CodeStanding>, rule = RULE): boolean => timeToWrite(standing(o), rule) !== undefined;
 
-test("code is written anew when its share of right answers has moved by a lot, down or up", () => {
-  assert.equal(timeToWrite(standing({}), RULE), undefined);
-  assert.match(timeToWrite(standing({ now: 0.7 }), RULE)!, /gives 70% of the model's answers, and it was 90%; 30 run\(s\) and \$3\.00 since the last try/);
-  assert.match(timeToWrite(standing({ was: 0.4, now: 0.6 }), RULE)!, /60%.*40%/);
-  assert.equal(timeToWrite(standing({ now: 0.75 }), RULE), undefined, "fifteen points are not twenty");
-  assert.equal(timeToWrite(standing({ was: 0.4, now: 1 }), RULE), undefined, "nothing is left to win");
+test("after every twenty answers of the model the code is written anew, as long as it does not give them all", () => {
+  assert.deepEqual([due({ runs: 19 }), due({ runs: 20 })], [false, true]);
+  assert.equal(timeToWrite(standing({}), RULE), "its code gives 60% of the model's answers, and the goal is 95%; 20 answer(s) of the model for $3.00 since the last try");
+  assert.equal(due({ now: 0.96, covered: true }), false, "what is covered is left alone");
+  assert.equal(due({ state: "on", runs: 20 }), true, "it answers what it is sure of, and that is not all");
+  const { now: _n, nowOf: _o, was: _w, wasOf: _f, ...none } = standing({ version: 0 });
+  assert.match(timeToWrite(none, RULE)!, /^there is no code for it yet, and the goal is 95%; 20 answer/);
 });
 
-test("no sooner than ten runs or twenty dollars after the last time, whichever comes first", () => {
-  assert.equal(timeToWrite(standing({ now: 0.1, runs: 9, usd: 19 }), RULE), undefined);
-  assert.ok(timeToWrite(standing({ now: 0.1, runs: 10, usd: 0 }), RULE));
-  assert.ok(timeToWrite(standing({ now: 0.1, runs: 4, usd: 20 }), RULE));
+test("how many answers that takes is the owner's word, and twenty dollars are enough as well", () => {
+  assert.deepEqual([due({ runs: 5, goal: { ...GOAL, every: 5 } }), due({ runs: 99, goal: { ...GOAL, every: 100 } })], [true, false]);
+  assert.deepEqual([due({ runs: 4, usd: 19.9 }), due({ runs: 4, usd: 20 })], [false, true]);
 });
 
-test("a step nobody has written code for is due as soon as there is enough, and one that the owner refused never is", () => {
-  const { tried: _, was: _w, now: _n, from: _f, ...never } = standing({});
-  assert.match(timeToWrite({ ...never, version: 0 }, RULE)!, /has answered 30 time\(s\) for \$3\.00, and nobody has written code/);
-  assert.equal(timeToWrite({ ...never, runs: 3 }, RULE), undefined);
-  assert.equal(timeToWrite(standing({ state: "off", now: 0 }), RULE), undefined);
+test("a step nobody has written code for is due as soon as there are answers enough; one that the owner refused never is", () => {
+  const { tried: _t, now: _n, nowOf: _o, was: _w, wasOf: _f, ...never } = standing({ version: 0 });
+  assert.match(timeToWrite(never, RULE)!, /has answered 20 time\(s\) for \$3\.00, and nobody has written code/);
+  assert.equal(timeToWrite({ ...never, runs: 19 }, RULE), undefined);
+  assert.equal(timeToWrite({ ...never, now: 0.97, nowOf: 50, covered: true }, RULE), undefined, "the draft that came with its worker gives them all");
+  assert.equal(due({ state: "off", runs: 1000 }), false);
 });
 
-test("twice as many answers to write from are a reason too, for code that does not give them all", () => {
-  assert.match(timeToWrite(standing({ from: 12, examples: 24 }), RULE)!, /24 answers are kept to write from, and at the last try it was 12/);
-  assert.equal(timeToWrite(standing({ from: 12, examples: 24, now: 1 }), RULE), undefined);
-  const { moreExamples: _, ...without } = RULE;
-  assert.equal(timeToWrite(standing({ from: 12, examples: 24 }), without), undefined);
+test("a step that was given up is left alone, whatever it costs", () => {
+  assert.deepEqual([due({ misses: 4 }), due({ misses: 5, givenUp: true }), due({ misses: 5, givenUp: true, runs: 1000, usd: 100 })], [true, false, false]);
+  const { now: _n, nowOf: _o, was: _w, wasOf: _f, ...none } = standing({ version: 0, misses: 5, givenUp: true });
+  assert.equal(timeToWrite(none, RULE), undefined);
+});
+
+// Counted 2026-12-23: ten runs against ten move by twenty points almost every time, though nothing has changed.
+test("given up, it is tried once more when its codability has moved by a lot, and by more than chance moves it", () => {
+  const given = (o: Partial<CodeStanding>) => timeToWrite(standing({ misses: 5, givenUp: true, ...o }), RULE);
+  assert.match(given({ now: 0.25 })!, /^it was given up, tries without gain: 5; its code gave 60% of the model's answers then, and gives 25% now; 20 answer/);
+  assert.ok(given({ now: 0.92 }), "up as well as down");
+  assert.equal(given({ now: 0.45 }), undefined, "fifteen points are not twenty");
+  assert.equal(given({ now: 0.25, nowOf: 10, wasOf: 10 }), undefined, "of ten runs that is an accident");
+  assert.equal(given({ now: 0.25, runs: 19 }), undefined, "and no sooner than any other try");
 });

@@ -4,13 +4,9 @@
   "stallAfterMinutes": 15,
   "complexityMax": 3,
   "codifiabilityMin": 0.8,
-  "_maturation": "How much shadow evidence earns the word `codable`. This moved out of the engine on 2026-08-02 (it was cell/src/maturation.ts): how many clean comparisons are enough is the nurse's opinion about an investment, not machinery. `promotionWindow: null` falls back to stability alone — the weaker signal, and the advisory says so. `promotionAgreeAt` is the share of the window that has to agree: 1 = every comparison; with less, ask for a longer window too.",
-  "promotionWindow": 10,
-  "promotionAgreeAt": 1,
-  "_rewrite": "When the code of a step is due to be written, or written anew (step-smith does it, once it is switched on). Codability = the share of the model's answers that the code gives as well. `rewriteAt`: how far it has to move, 0.2 = by 20 points. No sooner than after `rewriteRuns` runs or `rewriteUsd` dollars since the last try, whichever comes first. `moreExamples`: also when there are so many times more answers to write from than the last time; null = that is no reason. `rewriteAt: null` switches it all off.",
+  "_maturation": "How much a step's code has to show beside the model before she calls the step `codable` is the owner's word for each worker: `learned` in the config, 95 percent of the last 50 answers unless somebody says otherwise (stem-cell learned <worker> --goal 100 --sample 50). `onStabilityAlone: true` = announce a step whose answers do not change, though no code was ever compared with them: the weaker signal, and the advisory says so.",
+  "onStabilityAlone": false,
+  "_rewrite": "When the code of a step is due to be written, or written anew (step-smith does it, once it is switched on): after every 20 answers of its model, until the code gives them all, or 5 tries in a row have brought nothing. Both numbers are the owner's word for each worker (stem-cell learned <worker> --every 20 --tries 5). `rewriteUsd`: a try is due after so many dollars as well, if that comes first. `rewriteAt`: a step that was given up is tried once more when the share of the model's answers that its code gives has moved so far, 0.2 = by 20 points, and further than chance alone moves it. `rewriteAt: null` switches it all off.",
   "rewriteAt": 0.2,
-  "rewriteRuns": 10,
-  "rewriteUsd": 20,
-  "moreExamples": 2,
-  "paybackHorizonMonths": 3
+  "rewriteUsd": 20
 }

@@ -7,6 +7,7 @@ import type { Medium } from "@stem-cell/medium";
 import { casesOf } from "../../cell/src/cases.js";
 import { loadPolicy } from "../../cell/src/config.js";
 import { readCodes } from "../../cell/src/diagnostics.js";
+import { goalFor, standingOf } from "../../cell/src/lesson.js";
 import { loadManifest } from "../../cell/src/manifest.js";
 import { humanInbox } from "../../cell/src/projections.js";
 import { renderTimings, runTimings, stepTimings } from "../../cell/src/timings.js";
@@ -42,7 +43,9 @@ export function cost(m: Medium, args: Args): number {
   // proof, and absence of evidence is never a verdict.
   // BOTH of these threw at runtime until 2026-08-19 — `cost` on policy.codability, `codes` on
   // opts.confirmAfter — because the scripts were the one layer nobody typechecked.
-  const verdicts = stepVerdicts(m.journal, loadPolicy(ROOT, INSTANCE));
+  const policy = loadPolicy(ROOT, INSTANCE);
+  const standing = (cell: string, step: string) => standingOf({ orgRoot: ROOT, instanceRoot: INSTANCE, journal: m.journal, policy, quarantine }, cell, step);
+  const verdicts = stepVerdicts(m.journal, policy, (cell) => goalFor(ROOT, INSTANCE, cell), standing);
   const held = quarantine.list();
   if (args.has("json")) {
     console.log(JSON.stringify({ verdicts, quarantined: held }, null, 2));

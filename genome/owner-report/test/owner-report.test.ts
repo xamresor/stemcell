@@ -21,6 +21,7 @@ const QUIET: ReportView = {
   until: "2026-12-21T06:00:00.000Z",
   ...{ workers: [], deeds: [], spend: { costUsd: 0 }, price: "", asked: 0, budget: { spentUsd: 0, limitUsd: 3 }, saved: [], trouble: [], handed: [], queue: [], code: [] },
 };
+const GOAL = { goal: 95, sample: 50, every: 20, tries: 5 };
 const BUSY: ReportView = {
   ...QUIET,
   workers: [
@@ -38,7 +39,12 @@ const BUSY: ReportView = {
   handed: [{ cell: "lead-letter", step: "verify", note: "order 2 has no price", times: 2, since: "2026-12-18T06:00:00.000Z" }],
   queue: [{ cell: "lead-triage", waiting: 4, dead: 0 }, { cell: "task-intake", waiting: 0, dead: 3 }],
   copied: "2026-12-20T03:00:00.000Z",
-  code: [{ cell: "lead-triage", step: "judge", state: "on", stateSince: "2026-12-18T06:00:00.000Z", version: 2, runs: 9, usd: 0, examples: 50 }],
+  code: [
+    { cell: "lead-triage", step: "judge", state: "on", stateSince: "2026-12-18T06:00:00.000Z", version: 2, runs: 9, usd: 0, examples: 50, goal: GOAL, checked: { judged: 50, matched: 48 } },
+    { cell: "lead-letter", step: "write", state: "trying", version: 1, now: 0.31, nowOf: 50, tried: "2026-12-19T06:00:00.000Z", misses: 5, givenUp: true, runs: 9, usd: 0, examples: 50, goal: GOAL, checked: { judged: 20, matched: 17 } },
+    { cell: "task-intake", step: "read", state: "trying", version: 0, tried: "2026-12-19T06:00:00.000Z", misses: 5, givenUp: true, runs: 9, usd: 0, examples: 50, goal: GOAL, checked: { judged: 0, matched: 0 } },
+    { cell: "old-news", step: "read", state: "trying", version: 1, tried: "2026-11-19T06:00:00.000Z", misses: 5, givenUp: true, runs: 9, usd: 0, examples: 50, goal: GOAL, checked: { judged: 0, matched: 0 } },
+  ],
 };
 const QUESTIONS: Question[] = [
   { id: "a", title: "Send this? To: Anna", at: "2026-12-19T06:00:00.000Z" },
@@ -65,7 +71,9 @@ test("what needs the owner stands first, then what was done, then the money", ()
 · сделано снаружи: mail 12, telegram message 3; ты разрешил сам: 5
 · результаты: lead-letter 17, lead-triage 12
 · mail-gateway снова работает, стоял с 15 декабря по 17 декабря
-· lead-triage/judge: вместо модели теперь отвечает код, версия 2
+· lead-triage/judge: вместо модели теперь отвечает код, версия 2, верно 48 из 50
+· lead-letter/write: дальше код не идёт, попыток подряд без пользы: 5. Он даёт 31% ответов модели, остальное за ней
+· task-intake/read: кодом этот шаг не становится, попыток подряд без пользы: 5
 
 Деньги
 · потрачено: $1.74, вопросов к моделям: 60 (lead-triage $1.20, lead-letter $0.54)

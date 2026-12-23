@@ -182,16 +182,24 @@ stem-cell on step-smith && stem-cell on step-switch
 
 From then on it goes by itself:
 
-1. **The nurse counts** how many of the model's answers the code would have given as well. When that share has moved by 20
-   points, and at least 10 runs or 20 dollars have passed since the last try, she says so.
+1. **The nurse counts** the answers of the model. After every 20 of them she says so.
 2. **The smith asks a model** to write the code from the past answers. Every third answer is held back.
-3. **The code passes an exam** on the answers it has not seen. It may say "not sure"; it may not be wrong.
+3. **The code is measured** on the answers it has not seen. It may say "not sure"; it may not be wrong. It is kept when it
+   does better than the code before it.
 4. **It runs beside the model** for nothing and is compared with each new answer.
-5. **You are asked** whether it shall answer. After that one answer in twenty is still checked against the model, and code
-   that drifts goes back to learning.
+5. **When it has reached the goal, you are asked** whether it shall answer. After that every third answer is still
+   checked against the model until there are 50 checks, and one in twenty from then on. Code that falls below the goal
+   goes back to learning.
+6. **After the next 20 answers it is written anew**, until it gives all the answers that the model gives. When five tries
+   in a row have brought nothing, that ends. The step was taken for more codable than it is, and is marked so:
+   `stem-cell cost` calls it "not-codable" and says how much of it the code can do. That part stays with the code, once
+   it has reached the goal, and the rest with the model.
 
 Each part of the code earns its own trust: a part that has not yet been right on a real case, or in less than four of
 five, does not answer.
+
+For this a step keeps its last 200 answers together with their questions, on your machine and none longer than 30 days.
+`cases = 0` under the step in its `cell.toml` switches that off, and the step then stays with the model.
 
 ```bash
 stem-cell learned                                  # which steps have code by now, how good it is, what it saved
@@ -200,20 +208,61 @@ stem-cell learn lead-triage/judge                  # write it now
 stem-cell rehearse lead-triage/judge               # a draft of your own against the past answers, free
 ```
 
-The thresholds are `rewriteAt`, `rewriteRuns` and `rewriteUsd` in the settings of `nurse`, and `policy.codability` in
-`organism.json`. What one wrong answer of a step costs can be written into the settings of `step-switch` (`mistake`); then
-the code begins without a question as soon as asking the model costs more than its mistakes.
+**The goal and the rhythm are yours.** Of the last 50 answers of the code, 95% have to be the same as the model's. It is
+written after every 20 answers, and given up after 5 tries that brought nothing. All four numbers are settings, for one
+worker or for all of them:
 
-**What it gave so far,** on the past answers of a live install (81 runs of `lead-triage/judge`, 2026-12-23): code written
-by Claude Sonnet for 0.19 dollars answered 8 of 31 later cases by itself, all rightly, and left 23 to the model.
+```bash
+stem-cell learned lead-triage --goal 100 --sample 50   # one worker; without a name it is for all of them
+stem-cell learned lead-triage --every 20 --tries 5
+```
+
+- Until the code is there, the model answers everything, and each answer of the code is checked against it. "Not sure" is
+  no answer and does not count.
+- The answers it was measured on when it was written count as well: its writer had not seen them. Once 50 later ones have
+  come, only these count.
+- A try has brought something when the new code gives five answers in a hundred more than the one before, or makes few
+  enough mistakes for the goal where the one before did not. A step that was given up is tried once more when the share
+  of answers its code gives has moved by 20 points and that is no accident, when you ask the model something else, or when
+  you say `stem-cell learn`.
+- A try costs 25 to 30 cents with Claude Sonnet. By our count there are 9 to 15 of them before that ends, so a step takes
+  two to five dollars in all.
+- Five fruitless tries are not many. In two of four rounds on the same letters, code that reached the goal in the end had
+  four of them behind it. `--tries 8` gives it more time.
+- Who has set a goal has said yes to what reaches it: the code then begins by itself, and the weekly report says so. With
+  the goal that comes with Stem Cell you are asked first.
+- What the goal promises, by our count: with 95 of 50 no more than 4 wrong answers in a hundred go out, however good
+  or bad the code is. A smaller sample is full sooner and says less: with 95 of 20 it can be 7, because twenty
+  answers are soon right by luck.
+- When a new kind of letters comes in after that, it is seen late. With one check in twenty about 33 wrong answers go out
+  first, with one in ten about 15 (`policy.codability.check` in `organism.json`, `0.1`).
+- With 100, one other answer among the last 50 is one too many. Code that is right 95 times in a hundred needs about 240
+  answers before 50 of them in a row are right, so 100 can take long.
+- Raise the goal, or ask the model something else, and the code goes back beside the model until it has proved
+  itself again.
+
+The numbers lie under `learned` in `out/config/cells/<worker>.json`, or in `out/config/organism.json` for all of them.
+
+The other thresholds are `rewriteAt` and `rewriteUsd` in the settings of `nurse` (a try is due after 20 dollars as
+well, if they come before the 20 answers), and `policy.codability` in `organism.json`. What one wrong answer of a
+step costs can be written into the settings of `step-switch` (`mistake`); then the code begins without a question as
+soon as asking the model costs more than its mistakes.
+
+**What it gave so far,** on the past answers of a live install that judges job offers (2026-12-23): code written by
+Claude Sonnet for 15 to 26 cents answered 63 of 203 later letters rightly by itself, was wrong in 6 and left the
+rest to the model (three sets of letters, the average of two codes for each). `"model": "opus"` in the settings of
+`step-smith` writes for three or four times the price, and its code answers about a quarter more.
+
+**A new source of letters** needs answers of its own, not many: on a job board that the code had never seen, code learned
+from the first 16 answers gave 6 to 8 of the next 16 by itself, none of them wrong.
 
 **Such code for another machine.** `stem-cell learned give lead-triage/judge code.json` writes it down signed,
 without your letters; names, addresses and numbers from them are looked for first. `stem-cell learned take
 code.json` tries it over there on that machine's own answers before it is kept, and it still learns beside the model
 before it may answer. Three warnings:
 
-- It helps where the same kind of letters comes in. Code learned on one job board answered 0 of 32 cases of another
-  one. It was never wrong there; it was only never sure.
+- It helps where the same kind of letters comes in. Code learned on one job board knew the answer to 8 of 32 letters of
+  another one, and was not sure about the rest. Sixteen answers of that board's own taught more than that.
 - A trap that never shows itself in the trial cannot be seen in the trial. Take code only from somebody you know, and read
   it: `learned take` shows it.
 - Not for a step where one wrong answer is dear.

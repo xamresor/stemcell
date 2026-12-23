@@ -37,12 +37,18 @@ const CODE = 'Here:\n=== file: step.mjs ===\nexport default ({ input }) => ({ fi
 /** The jail itself is tried in cell/test/pure.test.ts. */
 const pure: PurePort = {
   answer: async ({ source, questions }) => {
-    const { default: f } = (await import(`data:text/javascript;base64,${Buffer.from(source).toString("base64")}`)) as { default: (q: unknown) => unknown };
-    return questions.map((q) => ({ said: f(q), ran: [0, source.length] }));
+    try {
+      const { default: f } = (await import(`data:text/javascript;base64,${Buffer.from(source).toString("base64")}`)) as { default: (q: unknown) => unknown };
+      return questions.map((q) => ({ said: f(q), ran: [0, source.length] }));
+    } catch (e) {
+      return questions.map(() => ({ failed: (e as Error).message }));
+    }
   },
 };
 
-async function machine(writes: string, letters: string[]) {
+/** `writes`: what the writer answers, one after the other, and the last one from then on. */
+async function machine(writes: string | string[], letters: string[]) {
+  const written = [writes].flat();
   const root = mkdtempSync(join(tmpdir(), "smith-"));
   mkdirSync(join(root, "genome", "thinker"), { recursive: true });
   writeFileSync(join(root, "genome", "thinker", "cell.toml"), THINKER);
@@ -56,7 +62,7 @@ async function machine(writes: string, letters: string[]) {
     call: async (c) => {
       asked.push(c);
       const letter = /^Keep or drop\? (.*)/.exec(c.prompt)?.[1];
-      return { text: letter === undefined ? writes : JSON.stringify({ fit: letter.includes("yes") ? "keep" : "drop" }), costUsd: 0.01, model: "m-1" };
+      return { text: letter === undefined ? (written.length > 1 ? written.shift()! : written[0]!) : JSON.stringify({ fit: letter.includes("yes") ? "keep" : "drop" }), costUsd: 0.01, model: "m-1" };
     },
   };
   const medium = { delivery: new MemoryDelivery({ clock }), journal: new MemoryJournal(clock), budget: new Ledger(join(root, "out", "budget.sqlite"), { limitUsd: 10, clock }), clock, model, pure };
@@ -75,7 +81,7 @@ const LETTERS = Array.from({ length: 15 }, (_, i) => `letter ${i} ${i % 2 ? "yes
 
 test("it reads what the model has answered, writes the code, and the code runs beside the model from then on", async () => {
   const m = await machine(CODE, LETTERS);
-  const r = await m.hears(m.smith, "task.ops.codability_moved", "due", { cell: "thinker", step: "sort" });
+  const r = await m.hears(m.smith, "task.ops.answers_gathered", "due", { cell: "thinker", step: "sort" });
   assert.equal(r.status, "ok", r.error);
   const l = learnedOf(m.root, "thinker", "sort")!;
   assert.deepEqual([l.state, l.use, l.versions[0]!.by, l.versions[0]!.exam.differed], ["trying", 1, "m-1", 0]);
@@ -96,15 +102,45 @@ test("it reads what the model has answered, writes the code, and the code runs b
 test("with too few answers no model is asked, and the try is written down", async () => {
   const m = await machine(CODE, LETTERS.slice(0, 2));
   const before = m.asked.length;
-  const r = await m.hears(m.smith, "task.ops.codability_moved", "due", { cell: "thinker", step: "sort" });
-  assert.deepEqual([r.status, m.asked.length - before, learnedOf(m.root, "thinker", "sort")!.tried!.from], ["ok", 0, 2]);
+  const r = await m.hears(m.smith, "task.ops.answers_gathered", "due", { cell: "thinker", step: "sort" });
+  const { said, misses } = learnedOf(m.root, "thinker", "sort")!.tried!;
+  assert.deepEqual([r.status, m.asked.length - before, misses], ["ok", 0, undefined]);
+  assert.match(said, /has 2 kept answer\(s\), and that is too few/);
   m.close();
 });
 
 test("an answer without code is paid for, and changes nothing", async () => {
   const m = await machine("I would rather write a poem.", LETTERS);
-  const r = await m.hears(m.smith, "task.ops.codability_moved", "due", { cell: "thinker", step: "sort" });
+  const r = await m.hears(m.smith, "task.ops.answers_gathered", "due", { cell: "thinker", step: "sort" });
   assert.equal(r.status, "ok");
   assert.deepEqual([learnedOf(m.root, "thinker", "sort")!.versions.length, learnedOf(m.root, "thinker", "sort")!.use], [0, 0]);
+  m.close();
+});
+
+const BREAKS = '=== file: step.mjs ===\nconst yes = new RegExp("(yes");\nexport default ({ input }) => ({ fit: yes.test(input.text) ? "keep" : "drop" });\n=== end ===\n';
+
+test("code that does not run goes back to its writer once, with the reason and without a letter", async () => {
+  const m = await machine([BREAKS, CODE], LETTERS);
+  const before = m.asked.length;
+  const r = await m.hears(m.smith, "task.ops.answers_gathered", "due", { cell: "thinker", step: "sort" });
+  assert.equal(r.status, "ok", r.error);
+  assert.equal(m.asked.length - before, 2);
+  const again = m.asked.at(-1)!.prompt;
+  assert.match(again, /Invalid regular expression/);
+  assert.ok(again.includes('new RegExp("(yes")'), "it gets its own code back");
+  assert.deepEqual(LETTERS.filter((t) => again.includes(t)), []);
+  const l = learnedOf(m.root, "thinker", "sort")!;
+  assert.deepEqual([l.use, l.versions.length, l.versions[0]!.exam.differed], [1, 1, 0]);
+  m.close();
+});
+
+test("the second code that does not run is the last one", async () => {
+  const m = await machine(BREAKS, LETTERS);
+  const before = m.asked.length;
+  const r = await m.hears(m.smith, "task.ops.answers_gathered", "due", { cell: "thinker", step: "sort" });
+  const l = learnedOf(m.root, "thinker", "sort")!;
+  assert.deepEqual([r.status, m.asked.length - before, l.versions.length], ["ok", 2, 0]);
+  assert.match(l.tried!.said, /does not run/);
+  assert.equal(l.tried!.misses, 1, "one try, and not two");
   m.close();
 });

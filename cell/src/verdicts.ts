@@ -14,9 +14,14 @@
 // and this module is what makes that guess visible instead of plausible.
 import type { JournalPort } from "@stem-cell/medium";
 import { ENGINE_STEPS, NOT_WORKERS, measuredStability, shadowEvidence, type ShadowEvidence } from "./projections.js";
-import type { Policy } from "./config.js";
+import type { Goal, Policy } from "./config.js";
+import { inVain } from "./learned.js";
+import type { CodeStanding } from "./lesson.js";
 
 export type Call = "codable" | "not-codable" | "unknown" | "already-code";
+
+/** A code path that is sure in one run of so many is still found. */
+const FAR = 20;
 
 /** What the shadow stream shows for one step, and whether that window came out clean. */
 export interface PromotionVerdict {
@@ -49,10 +54,14 @@ export interface StepVerdict {
  * earn a promotion" a rule the reporting module had decided for every deployment there will ever be.
  * They are `Policy` now (`config/organism.json` → `policy.codability`, shipped defaults in
  * `DEFAULT_POLICY`), and they are REQUIRED rather than optional: an optional threshold with a default
- * is the same hard-coded number wearing a parameter's clothes.
+ * is the same hard-coded number wearing a parameter's clothes. How much a code path has to show is the goal of the worker
+ * whose step it is, so that is asked for each of them.
+ *
+ * `standingFor`: where a step stands on its way to code that this machine writes (lesson.ts). What is counted there counts
+ * here, and a step that was given up is not codable, however stable it had looked.
  */
-export function stepVerdicts(journal: JournalPort, policy: Policy): StepVerdict[] {
-  const { window, minRuns, stableAt, agreeAt } = policy.codability;
+export function stepVerdicts(journal: JournalPort, policy: Policy, goalFor: (cell: string) => Goal, standingFor?: (cell: string, step: string) => CodeStanding | undefined): StepVerdict[] {
+  const { window, minRuns, stableAt } = policy.codability;
 
   const seen = new Map<string, { cell: string; step: string; executor: string }>();
   for (const e of journal.read()) {
@@ -61,25 +70,25 @@ export function stepVerdicts(journal: JournalPort, policy: Policy): StepVerdict[
   }
 
   return [...seen.values()].map(({ cell, step, executor }) => {
-    const events = journal.read({ cell, step, limit: window * 5 }).filter((e) => !e.replayed);
+    const { goal, sample } = goalFor(cell);
+    const events = journal.read({ cell, step, limit: Math.max(window, sample) * FAR }).filter((e) => !e.replayed);
     const codability = measuredStability(journal, cell, step, window, minRuns);
-    const shadow = shadowEvidence(events, window);
-    // Ready = enough comparisons, and enough of them agreed: all, unless the owner's policy says less. The episode
-    // law stands either way: unknown or insufficient evidence never promotes.
-    const enough = shadow.judged >= window && shadow.matched / shadow.judged >= agreeAt - 1e-9;
+    const code = standingFor?.(cell, step);
+    const shadow = code?.checked ?? shadowEvidence(events, sample);
+    // Ready = enough comparisons, and enough of them agreed. The episode law stands either way: unknown or insufficient
+    // evidence never promotes.
+    const enough = shadow.judged >= sample && (100 * shadow.matched) / shadow.judged >= goal - 1e-9;
     const notSure = shadow.unsure ? `, not sure ${shadow.unsure} time(s)` : "";
     const promotion: PromotionVerdict = {
       ready: enough,
       judged: shadow.judged,
       matched: shadow.matched,
       reason:
-        shadow.judged < window
-          ? `insufficient evidence: ${shadow.judged}/${window} shadow runs${notSure}`
+        shadow.judged < sample
+          ? `insufficient evidence: ${shadow.judged}/${sample} shadow runs${notSure}`
           : shadow.matched === shadow.judged
-            ? `clean window: ${shadow.matched}/${window} matched${notSure}`
-            : enough
-              ? `${shadow.matched}/${shadow.judged} matched, and ${agreeAt * 100}% is enough here${notSure}`
-              : `window not clean: ${shadow.judged - shadow.matched} mismatch(es)${notSure}`,
+            ? `clean window: ${shadow.matched}/${sample} matched${notSure}`
+            : `${shadow.matched}/${shadow.judged} matched, and the goal is ${goal}%${notSure}`,
     };
 
     let call: Call;
@@ -92,13 +101,17 @@ export function stepVerdicts(journal: JournalPort, policy: Policy): StepVerdict[
       call = "already-code";
       const asked = shadow.unsure ? `, and asked the model in ${shadow.unsure} of ${events.length} run(s)` : "";
       why = codability === undefined ? `already crystallized${asked}` : `already crystallized${asked} (stability ${codability.toFixed(2)}, informational)`;
-    } else if (shadow.judged >= window) {
-      // strongest evidence available: a code path ran and was compared, `window` times
+    } else if (code?.givenUp && !promotion.ready) {
+      const gives = code.now === undefined ? "no code gives the model's answers here" : `code gives ${Math.round(code.now * 100)}% of the model's answers here, and no more`;
+      call = "not-codable";
+      why = `${inVain(code.misses!)}: ${gives}`;
+    } else if (shadow.judged >= sample) {
+      // strongest evidence available: a code path ran and was compared, as often as the goal wants it
       call = promotion.ready ? "codable" : "not-codable";
       why = promotion.reason;
     } else if (shadow.judged > 0) {
       call = "unknown";
-      why = `shadow evidence started but is thin: ${shadow.matched}/${shadow.judged} matched${notSure}, need ${window}`;
+      why = `shadow evidence started but is thin: ${shadow.matched}/${shadow.judged} matched${notSure}, need ${sample}`;
     } else if (codability === undefined) {
       call = "unknown";
       why = `insufficient evidence: ${events.length} run(s), need ${minRuns}`;

@@ -20,7 +20,9 @@ interface Words {
   gaveNothing(runs: number): string;
   nobodyWorked: string;
   stood(cell: string, since: string, until: string): string;
-  nowCode(at: string, version: number): string;
+  nowCode(at: string, version: number, right: number, of: number): string;
+  /** nobody tries any more to write better code for this step; `gives`: how much of it code can do, in percent */
+  noFurther(at: string, tries: number, gives: number | undefined): string;
   money: string;
   spent(usd: string, asked: number, by: string): string;
   onPlan(asked: number): string;
@@ -48,7 +50,8 @@ const EN: Words = {
   gaveNothing: (runs) => `the workers looked ${runs} times and found nothing to do`,
   nobodyWorked: "Nobody worked: not a single run.",
   stood: (cell, since, until) => `${cell} works again. It stood from ${since} to ${until}`,
-  nowCode: (at, version) => `${at}: code answers now instead of the model, version ${version}`,
+  nowCode: (at, version, right, of) => `${at}: code answers now instead of the model, version ${version}, right in ${right} of ${of}`,
+  noFurther: (at, tries, gives) => (gives === undefined ? `${at}: this step does not become code, tries in a row without gain: ${tries}` : `${at}: its code gets no further, tries in a row without gain: ${tries}. It gives ${gives}% of the model's answers, and the rest stays with the model`),
   money: "Money",
   spent: (usd, asked, by) => `spent: ${usd}, questions to models: ${asked}${by}`,
   onPlan: (asked) => `questions to models: ${asked}, on the subscription`,
@@ -76,7 +79,8 @@ const RU: Words = {
   gaveNothing: (runs) => `работники смотрели ${runs} раз, дел не нашлось`,
   nobodyWorked: "Никто не работал: ни одного запуска.",
   stood: (cell, since, until) => `${cell} снова работает, стоял с ${since} по ${until}`,
-  nowCode: (at, version) => `${at}: вместо модели теперь отвечает код, версия ${version}`,
+  nowCode: (at, version, right, of) => `${at}: вместо модели теперь отвечает код, версия ${version}, верно ${right} из ${of}`,
+  noFurther: (at, tries, gives) => (gives === undefined ? `${at}: кодом этот шаг не становится, попыток подряд без пользы: ${tries}` : `${at}: дальше код не идёт, попыток подряд без пользы: ${tries}. Он даёт ${gives}% ответов модели, остальное за ней`),
   money: "Деньги",
   spent: (usd, asked, by) => `потрачено: ${usd}, вопросов к моделям: ${asked}${by}`,
   onPlan: (asked) => `вопросов к моделям: ${asked}, по подписке`,
@@ -119,7 +123,8 @@ export function letter(view: ReportView, questions: Question[], o: { language?: 
     ...(view.deeds.length ? [w.left(named(view.deeds, (d) => `${d.what} ${d.times}`), view.deeds.reduce((sum, d) => sum + d.allowed, 0))] : []),
     ...(gave.length ? [w.gave(named(gave, (x) => `${x.cell} ${x.gave}`))] : runs ? [view.workers.some((x) => x.gave === undefined) ? w.ran(runs) : w.gaveNothing(runs)] : []),
     ...view.trouble.filter((t) => t.until).map((t) => w.stood(t.cell, day(t.since), day(t.until!))),
-    ...view.code.filter((c) => c.state === "on" && !c.back && (c.stateSince ?? "") >= view.since).map((c) => w.nowCode(`${c.cell}/${c.step}`, c.version)),
+    ...view.code.filter((c) => c.state === "on" && !c.back && (c.stateSince ?? "") >= view.since).map((c) => w.nowCode(`${c.cell}/${c.step}`, c.version, c.checked.matched, c.checked.judged)),
+    ...view.code.filter((c) => c.givenUp && c.state !== "off" && (c.tried ?? "") >= view.since).map((c) => w.noFurther(`${c.cell}/${c.step}`, c.misses!, c.now === undefined ? undefined : Math.round(c.now * 100))),
   ];
 
   const payers = view.workers.filter((x) => paid(x.spend) > 0);

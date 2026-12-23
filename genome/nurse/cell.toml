@@ -16,16 +16,16 @@ name = "nurse"
 domain = "ops"
 workflow = "health-sweep"
 cell_contract_version = 1
-cell_version = "0.5.0"
+cell_version = "0.6.0"
 consumes = ["task.ops.sweep_due"]
 produces = [
   "task.ops.cell_unhealthy",
   "task.ops.cell_recovered",
   "task.ops.complexity_exceeded",
   "task.ops.step_codifiable",
-  # The share of its model's answers that a step's code gives has moved, or nobody has written any code yet and there are
-  # answers enough to write from. Said only while a worker listens that writes code (genome/step-smith).
-  "task.ops.codability_moved",
+  # So many new answers of its model have come that the code of a step can be written, or written anew. Said only while a
+  # worker listens that writes code (genome/step-smith).
+  "task.ops.answers_gathered",
   "task.ops.diagnostic_alert",
   # A cell waiting for a type nobody announces will never run. A FACT, like the rest — she says the wire
   # is broken and does nothing about it. What happens next is the self-healing loop: human-inbox turns

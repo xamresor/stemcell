@@ -1,6 +1,6 @@
 {
   "name": "@stem-cell/owner-report",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "Writes you a short report once a week, or every day: what needs a hand, what was done, what it took and what it saved.",

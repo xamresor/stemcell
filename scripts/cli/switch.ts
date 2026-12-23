@@ -33,7 +33,8 @@ const MEANS: Record<EffectClass, string> = {
 type Json = Record<string, unknown>;
 /** What the owner has set for one worker on this machine. */
 export const cellFile = (name: string): string => join(INSTANCE, LOCAL_CELL_CONFIG(name));
-const ORGANISM = join(INSTANCE, LOCAL_ORGANISM_CONFIG);
+/** …and for all of them. */
+export const ORGANISM = join(INSTANCE, LOCAL_ORGANISM_CONFIG);
 
 export interface Given {
   allow?: string[];

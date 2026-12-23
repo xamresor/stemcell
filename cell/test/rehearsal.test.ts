@@ -7,7 +7,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { casesOf, type Case } from "../src/cases.js";
+import { casesKept, casesOf, type Case } from "../src/cases.js";
 import { makeCodeExecutor } from "../src/executors.js";
 import { parseManifest } from "../src/manifest.js";
 import { rehearse } from "../src/rehearsal.js";
@@ -46,6 +46,15 @@ test("only the newest, and none that are old: they may hold a person's words", a
   o.medium.clock.advance(31 * DAY);
   await runs(o, thinker(SHADOW("cases = 3")), ["e"]);
   assert.deepEqual(kept(o).map((c) => c.input.text), ["e"]);
+  o.cleanup();
+});
+
+test("two hundred of them unless the manifest says another number, and none that is a whole document", async () => {
+  const kept200 = (step: string): number => casesKept(parseManifest(thinker(step)).steps[0]!);
+  assert.deepEqual([kept200(ai("sort")), kept200(ai("sort") + "cases = 60"), kept200(code("sort"))], [200, 60, 0]);
+  const o = organism();
+  await runs(o, thinker(ai("sort")), ["a", "long ".repeat(60_000)]);
+  assert.deepEqual(kept(o).map((c) => c.input.text), ["a"]);
   o.cleanup();
 });
 

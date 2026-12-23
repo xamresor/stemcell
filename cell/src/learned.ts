@@ -8,7 +8,8 @@
 // The worker whose step it is stays as it is: a release may replace its folder, and its manifest still says that a model
 // answers. What was learned lies with the machine's own data, in `out/learned/<cell>/<step>/`, and has three states:
 //
-//   trying  the code runs beside the model for nothing, and the model's answer counts
+//   trying  the code runs beside the model for nothing, and the model's answer counts. Once it has reached the owner's goal
+//           (`Goal` in config.ts: 95 of its last 50 answers in a hundred) it may answer
 //   on      the code answers, on the ways through it that the answers here have proved (ways.ts). The model is asked where
 //           the code is not sure or has no proof, and one run in twenty checks it
 //   off     the owner has said no: the step runs as its worker declares it
@@ -20,12 +21,13 @@ import { join } from "node:path";
 import { loadJson, saveJson, type PureAnswer, type PurePort } from "@stem-cell/medium";
 import { casesKept, casesOf, type Case } from "./cases.js";
 import type { CompareWords } from "./compare.js";
+import type { Goal } from "./config.js";
 import { placesIn, valueAt } from "./executors.js";
 import { asksModel, type CellManifest, type StepDef } from "./manifest.js";
 import { verdictOn, type Rehearsed } from "./rehearsal.js";
 import type { StepContext, StepResult } from "./steps.js";
 import { low } from "./trust.js";
-import { Proof, Ways, savedWays, wayOf, type Way } from "./ways.js";
+import { Proof, Ways, savedQuestion, savedWays, wayOf, type Way } from "./ways.js";
 
 /** How the code did against the model's answers. A failure is counted apart, and it is no less against the code. */
 export interface Marks {
@@ -36,9 +38,6 @@ export interface Marks {
 }
 
 export const markedOf = (m: Marks): number => m.agreed + m.differed + m.unsure + m.failed;
-
-/** The share of the model's answers that the code gives as well: this step's codability with this code. */
-export const shareOf = (m: Marks): number | undefined => (markedOf(m) ? m.agreed / markedOf(m) : undefined);
 
 /** "4 of 5, not sure 1" */
 export const inWords = (m: Marks): string => {
@@ -54,8 +53,9 @@ export interface Version {
   by?: string;
   /** how many answers were kept when it was written */
   from: number;
-  /** what it did with the answers that its writer had not seen */
+  /** what it did with the answers that its writer had not seen, and what the model was asked then (`fingerprint`) */
   exam: Marks;
+  question: string;
   /** words of it that stand in one single letter: a name perhaps, and hardly a rule */
   single?: string[];
   /** it was written on another machine (skill.ts): the fingerprint of the key that has signed it */
@@ -66,12 +66,22 @@ export interface Learned {
   state: "trying" | "on" | "off";
   /** which version is in use; 0 is the worker's own draft */
   use: number;
+  /** "" = since the first day */
   since: string;
   /** stands for what the model was asked when this code was written (`fingerprint`) */
   question: string;
   versions: Version[];
-  /** the last time somebody tried to write better code, whether it was kept or not, and what came of it in words */
-  tried?: { at: string; from: number; share: number; said: string };
+  /** what was good enough when it was let on: whoever raises the goal later wants to see that first */
+  goal?: Pick<Goal, "goal" | "sample">;
+  /** since when its answers count, where that is not `since`: being let on does not wipe out what it had shown */
+  counts?: string;
+  /** since it was let on it has been checked as often as its goal asks for, and it held (`checkOf`) */
+  settled?: true;
+  /**
+   * The last time somebody tried to write better code, whether it was kept or not, and what came of it in words.
+   * `misses`: so many tries in a row have brought nothing for this `question`.
+   */
+  tried?: { at: string; said: string; question: string; misses?: number };
 }
 
 /** Older ones than this many are thrown away. */
@@ -112,10 +122,18 @@ const save = (instanceRoot: string, cell: string, step: string, l: Learned): Lea
   return l;
 };
 
-/** Written down whether the new code was kept or not: from here the runs are counted that have to pass before the next try. */
-export function noteTry(instanceRoot: string, cell: string, step: string, t: NonNullable<Learned["tried"]> & { question: string; refused?: string }): Learned {
-  const { question, refused, ...tried } = t;
-  const before = learnedOf(instanceRoot, cell, step) ?? { state: "trying", use: 0, since: t.at, question, versions: [] };
+/** How a step stands before this machine has written anything. The draft that came with its worker counts from the first day. */
+const untouched = (question: string): Learned => ({ state: "trying", use: 0, since: "", question, versions: [] });
+
+/**
+ * Written down whether the new code was kept or not: from here the answers are counted that have to come before the next
+ * try. `missed`: something was written, and it was no good.
+ */
+export function noteTry(instanceRoot: string, cell: string, step: string, t: Omit<NonNullable<Learned["tried"]>, "misses"> & { missed?: boolean; refused?: string }): Learned {
+  const { refused, missed, ...now } = t;
+  const before = learnedOf(instanceRoot, cell, step) ?? untouched(t.question);
+  const misses = missesOf(before, t.question) + (missed ? 1 : 0);
+  const tried = { ...now, ...(misses ? { misses } : {}) };
   rmSync(refusedFile(instanceRoot, cell, step), { force: true });
   if (refused !== undefined) {
     mkdirSync(folderOf(instanceRoot, cell, step), { recursive: true });
@@ -124,9 +142,15 @@ export function noteTry(instanceRoot: string, cell: string, step: string, t: Non
   return save(instanceRoot, cell, step, { ...before, tried });
 }
 
-/** New code always begins beside the model, also where an older version has been answering: it has proved nothing yet. */
-export function keepVersion(instanceRoot: string, cell: string, step: string, v: Omit<Version, "n"> & { source: string; question: string }): Learned {
-  const { source, question, ...about } = v;
+/** So many tries in a row have brought nothing. Tries for another question say nothing about the one of today. */
+export const missesOf = (l: Learned, today: string): number => (l.tried?.question === today ? (l.tried.misses ?? 0) : 0);
+
+/** The same in words. */
+export const inVain = (misses: number): string => (misses === 1 ? "one try has brought nothing" : `${misses} tries in a row have brought nothing`);
+
+/** New code always begins beside the model, also where an older version has been answering. */
+export function keepVersion(instanceRoot: string, cell: string, step: string, v: Omit<Version, "n"> & { source: string }): Learned {
+  const { source, ...about } = v;
   const before = learnedOf(instanceRoot, cell, step);
   const n = Math.max(0, ...(before?.versions ?? []).map((x) => x.n)) + 1;
   const said = `version ${n} gave ${inWords(v.exam)} at its exam, and it runs beside the model`;
@@ -135,16 +159,50 @@ export function keepVersion(instanceRoot: string, cell: string, step: string, v:
   rmSync(refusedFile(instanceRoot, cell, step), { force: true });
   const versions = [...(before?.versions ?? []), { n, ...about }];
   for (const old of versions.slice(0, -VERSIONS_KEPT)) rmSync(codeFile(instanceRoot, cell, step, old.n), { force: true });
-  return save(instanceRoot, cell, step, { state: "trying", use: n, since: v.at, question, versions: versions.slice(-VERSIONS_KEPT), tried: { at: v.at, from: v.from, share: shareOf(v.exam) ?? 0, said } });
+  return save(instanceRoot, cell, step, { state: "trying", use: n, since: v.at, question: v.question, versions: versions.slice(-VERSIONS_KEPT), tried: { at: v.at, said, question: v.question } });
 }
 
-/** Says who answers from now on. `question` is what the model is asked today, because that is what the code was found good for. */
-export function switchTo(instanceRoot: string, cell: string, step: string, to: { state: Learned["state"]; use?: number; at: string; question: string }): Learned {
-  const before = learnedOf(instanceRoot, cell, step);
-  const use = to.use ?? before?.use ?? 0;
+/**
+ * Says who answers from now on. `question` is what the model is asked today and `goal` what is good enough today, because
+ * that is what the code was found good for.
+ */
+export function switchTo(instanceRoot: string, cell: string, step: string, to: { state: Learned["state"]; use?: number; at: string; question: string; goal?: Goal; lost?: string }): Learned {
+  const l = learnedOf(instanceRoot, cell, step) ?? untouched(to.question);
+  const use = to.use ?? l.use;
   if (use > 0 && !existsSync(codeFile(instanceRoot, cell, step, use))) throw new Error(`${cell}/${step} has no version ${use}`);
-  return save(instanceRoot, cell, step, { versions: [], ...before, state: to.state, use, since: to.at, question: to.question });
+  const on = to.state === "on" && {
+    ...(to.goal ? { goal: { goal: to.goal.goal, sample: to.goal.sample } } : {}),
+    ...(use === l.use ? { counts: countsSince(instanceRoot, cell, step, l, to.question, to.lost) ?? to.at } : {}),
+  };
+  return save(instanceRoot, cell, step, { state: to.state, use, since: to.at, question: to.question, versions: l.versions, ...on, ...(l.tried ? { tried: l.tried } : {}) });
 }
+
+/**
+ * Code that was just let on is checked every third time, until there are as many checks as its goal asks for.
+ *
+ * COUNTED 2026-12-23 for 95 of 50, by simulation. Whoever waits long enough sees fifty good answers in a row of code that
+ * is right 90 times in a hundred. With one check in twenty from the first day it then stayed for 600 answers, and of all
+ * the answers that went out 6.8% were wrong, where the owner had asked for 5 at most. Every third to begin with: 4.0% at
+ * most, however good the code is. And good code costs the same fifty questions, once.
+ */
+const AT_FIRST = 1 / 3;
+
+const checkOf = (l: Pick<Learned, "settled">, check: number): number => (l.settled || !check ? check : Math.max(check, AT_FIRST));
+
+/** One answer in so many is checked: of code that was just let on, and of code that has settled. 0 = none. */
+export function checksIn(check: number): { first: number; later: number } {
+  const oneIn = (share: number): number => (share ? Math.round(1 / share) : 0);
+  return { first: oneIn(checkOf({}, check)), later: oneIn(check) };
+}
+
+/** Its checks have borne it out. Somebody may have switched it in the meantime, and then this was about something else. */
+export function settle(instanceRoot: string, cell: string, step: string, as: Pick<Learned, "use" | "since">): void {
+  const l = learnedOf(instanceRoot, cell, step);
+  if (l?.state === "on" && l.use === as.use && l.since === as.since) save(instanceRoot, cell, step, { ...l, settled: true });
+}
+
+/** Is more asked of the code today than on the day it was let on? */
+const isMore = (now: Goal, then: Learned["goal"]): boolean => then !== undefined && (now.goal > then.goal || now.sample > then.sample);
 
 /** Why code can never take a step over, in words; undefined = it may. */
 export function notLearnable(s: StepDef): string | undefined {
@@ -255,8 +313,44 @@ const waysFile = (cellOut: string, step: string): string => join(cellOut, "ways"
 /** The lines of this version that still send a question to the model. Undefined: it has not run here yet. */
 export const openLinesOf = (cellOut: string, step: string, version: number, source: string, wayAt: number): number[] | undefined => savedWays(waysFile(cellOut, step), version, source)?.openLines(wayAt);
 
+const askedLast = (instanceRoot: string, cell: string, step: string, l: Learned): ReturnType<typeof savedQuestion> =>
+  l.use ? savedQuestion(waysFile(join(instanceRoot, "out", "cells", cell), step), l.use) : undefined;
+
+/**
+ * Since when the answers of the code in use count for the goal or against it: since it was written, since its question is
+ * the one of `today`, and since it lost its place (`lost`), or yesterday's right answers would bring it back at once.
+ * Undefined: it has not answered the question of today yet.
+ */
+export function countsSince(instanceRoot: string, cell: string, step: string, l: Learned, today: string, lost = ""): string | undefined {
+  const asked = askedLast(instanceRoot, cell, step, l);
+  return asked && asked.question !== today ? undefined : [l.counts ?? l.since, asked?.since ?? "", lost].sort().at(-1)!;
+}
+
+/**
+ * The exam of the code in use, for as long as it speaks for it: the model is asked the same as then, and nobody has begun to
+ * count anew since. Its writer had not seen these answers, so they are worth as much as any later one.
+ *
+ * COUNTED 2026-12-23 by simulation, with a try after every 20 answers and the goal at 95 of 50: code begins to answer at the
+ * 155th letter with them and at the 226th without. Of all the letters after that, 3.4% at most get a wrong answer,
+ * however good the code is, and 3.0% without them.
+ */
+export function examThatCounts(l: Learned, today: string, since: string | undefined): Marks | undefined {
+  const v = l.versions.find((x) => x.n === l.use);
+  return v && v.question === today && v.at === since ? v.exam : undefined;
+}
+
+/** Why code that was let on is beside the model again: it had begun to differ, the model is asked something else now, or its owner asks for more. */
+export type Back = "differs" | "question" | "goal";
+
+export function whyBack(l: Learned, goal: Goal, today: string, lost?: string): Back | undefined {
+  if (l.state !== "on") return undefined;
+  if (lost !== undefined) return "differs";
+  if (l.question !== today) return "question";
+  return isMore(goal, l.goal) ? "goal" : undefined;
+}
+
 /** The code answers one message. What it cannot do, or has not proved yet, is a case for the model, never a failed run. */
-export async function answerByCode(pure: PurePort, code: Code, step: StepDef, ctx: StepContext, wayAt: number): Promise<StepResult> {
+export async function answerByCode(pure: PurePort, code: Code, step: StepDef, ctx: StepContext, o: { wayAt: number; at: string }): Promise<StepResult> {
   const question = given(step, ctx);
   let said: PureAnswer | undefined;
   try {
@@ -277,11 +371,12 @@ export async function answerByCode(pure: PurePort, code: Code, step: StepDef, ct
     file: waysFile(ctx.paths.cellOut, step.name),
     version: code.version,
     question: code.question,
+    at: o.at,
     source: code.source,
     kept: async () => (await tryOn(pure, code, step, casesOf(ctx.paths.cellOut, step.name), ctx.config)).filter(isCounted).map(({ way, said: did }) => ({ way, right: did === "agreed" })),
   });
   const way = wayFor(code, (said as { ran: number[] }).ran, question);
-  const why = (await proof.ways()).open(way, wayAt);
+  const why = (await proof.ways()).open(way, o.wayAt);
   return {
     output: r.output,
     judged: (right) => proof.add(way, right),
@@ -302,8 +397,9 @@ export interface Standing {
   corrections: string[];
   /** is there a jail to run such code in? */
   canRun: boolean;
-  /** what share of its runs a step that answers by itself is still checked with the model */
+  /** what share of its runs a step that answers by itself is still checked with the model, once it has settled */
   check: number;
+  goal: Goal;
   /** has drift been confirmed on this step, so that it has to prove itself again? */
   drifted: (step: string) => boolean;
 }
@@ -319,8 +415,8 @@ export function withLearned(manifest: CellManifest, o: Standing): { manifest: Ce
     const question = fingerprint(step, o.config, o.corrections);
     const from = l.versions.find((v) => v.n === l.use)?.given;
     inUse.set(step.name, { version: l.use, ...(source !== undefined ? { code: { version: l.use, source, question, ...(from !== undefined ? { given: from } : {}) } } : {}) });
-    const answers = l.state === "on" && !o.drifted(step.name) && l.question === question;
-    return answers ? { ...step, executor: "code", canary: step.canary ?? o.check } : { ...step, executor: "shadow" };
+    const answers = l.state === "on" && !o.drifted(step.name) && l.question === question && !isMore(o.goal, l.goal);
+    return answers ? { ...step, executor: "code", canary: step.canary ?? checkOf(l, o.check) } : { ...step, executor: "shadow" };
   });
   return { manifest: inUse.size ? { ...manifest, steps } : manifest, inUse };
 }

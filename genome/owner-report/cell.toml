@@ -16,7 +16,7 @@ name = "owner-report"
 domain = "ops"
 workflow = "report-to-owner"
 cell_contract_version = 1
-cell_version = "0.1.0"
+cell_version = "0.1.1"
 consumes = ["task.ops.report_due", "task.human.decision_requested", "task.human.decided", "task.human.decision_overdue"]
 produces = ["task.comms.send_requested"]
 

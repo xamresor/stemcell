@@ -94,7 +94,8 @@ export class CliModel implements ModelPort {
   async call(c: ModelCall): Promise<ModelResult> {
     if (!(c.capUsd > 0)) throw new ModelFailure("model call refused: the budget authorised nothing (cap 0)", { costUsd: 0 });
     const cmd = this.o.command ?? "claude";
-    const args = ["-p", c.prompt, "--output-format", "json"];
+    // The question is not among them: one word of a command line may have 128 KB, and everybody on the machine can read it.
+    const args = ["-p", "--output-format", "json"];
     const model = c.model || this.o.model;
     if (model) args.push("--model", model);
     // An ALLOW list that starts empty (2026-12-17). The deny list this replaces left everything unnamed
@@ -122,7 +123,7 @@ export class CliModel implements ModelPort {
 
     const label = `model call to ${cmd}`;
     const { stdout, stderr, code } = await Promise.resolve()
-      .then(() => collect(spawnFn(cmd, args, { cwd: c.cwd, stdio: ["ignore", "pipe", "pipe"], detached: true }), { timeoutMs, label, whole: true, ...(c.signal ? { signal: c.signal } : {}) }))
+      .then(() => collect(spawnFn(cmd, args, { cwd: c.cwd, stdio: ["pipe", "pipe", "pipe"], detached: true }), { timeoutMs, label, whole: true, input: c.prompt, ...(c.signal ? { signal: c.signal } : {}) }))
       .catch((e: unknown) => {
         throw notAnswered(e, label);
       });

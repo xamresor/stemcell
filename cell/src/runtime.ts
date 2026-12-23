@@ -17,7 +17,7 @@ import { basename, join, resolve } from "node:path";
 import type { EffectClass } from "./manifest.js";
 import { actsOnce, loadManifest, type CellManifest, type MediumPort } from "./manifest.js";
 import type { Claimed, Medium, ModelPort, StepEvent } from "@stem-cell/medium";
-import { ownersModel, loadLayeredConfig, loadDeploymentGrants, loadPolicy, loadTrustCarry, configLayers, type ConfigLayers, type Policy } from "./config.js";
+import { ownersModel, goalOf, loadLayeredConfig, loadDeploymentGrants, loadPolicy, loadTrustCarry, configLayers, type ConfigLayers, type Goal, type Policy } from "./config.js";
 import { makeAiExecutor, makeCodeExecutor, makeMaintainExecutor, makeToolExecutor, BudgetRefused, NotForAPage, type ModuleLoader } from "./executors.js";
 import { ClaimLost, runSteps, signatureOf, type EngineOptions, type Executors, type RunOutcome, type StepContext, type StepFn, type StepOutcome } from "./steps.js";
 import { RunStopped } from "./diagnostics.js";
@@ -37,8 +37,8 @@ import { makeEnvelope, payloadOf, idemOf, runOf, sourceOf, traceOf, trustOf, typ
 import { CONNECTION_SOURCE, MODEL_SOURCE, MONEY_STEP, runsInLastHour } from "./projections.js";
 import { makeCodeKeeper, makeObserveExecutor } from "./observe.js";
 import type { Asked, SchoolDeps } from "./lesson.js";
-import { hasDrifted, type Quarantine } from "./canary.js";
-import { answerByCode, learnedOf, withLearned, type InUse } from "./learned.js";
+import { checksOf, hasDrifted, type Quarantine } from "./canary.js";
+import { answerByCode, learnedOf, settle, withLearned, type InUse } from "./learned.js";
 import { isPastTick } from "./pulse.js";
 import { BUSY_LIMIT_MS } from "./liveness.js";
 import { loadScheduledTypes } from "./schedule.js";
@@ -172,6 +172,8 @@ export class Cell {
      * carry its own `?? 2`. See `Policy` in config.ts.
      */
     readonly policy: Policy,
+    /** when code that was learned here is good enough to answer alone: the owner's word for this worker (config.ts) */
+    readonly goal: Goal,
     /** what this instance announces on a timer — see OrganismView.scheduled */
     readonly scheduledTypes: string[],
     /** may what this cell emits keep the label of its run? The manifest asks, the deployment answers */
@@ -253,6 +255,7 @@ export class Cell {
       registry,
       { ...o, orgRoot, instanceRoot, cellRoot },
       loadPolicy(orgRoot, instanceRoot),
+      goalOf(orgRoot, instanceRoot, manifest.name),
       o.scheduledTypes ?? loadScheduledTypes(orgRoot, instanceRoot),
       // the name in the manifest is the cell's own word, so the folder has to say the same
       manifest.trust === "carry" && basename(cellRoot) === manifest.name && loadTrustCarry(orgRoot, instanceRoot).includes(manifest.name),
@@ -627,6 +630,7 @@ export class Cell {
       corrections: whatIsCorrected(this.paths.instanceRoot, this.manifest.name),
       canRun: this.medium.pure !== undefined,
       check: this.policy.codability.check,
+      goal: this.goal,
       drifted: (step) => Boolean(quarantine?.has(this.manifest.name, step)),
     });
   }
@@ -663,7 +667,7 @@ export class Cell {
       ...(use ? { tool: notForAPage(use, "calls an outside service") } : {}),
       code: (step, ctx) => {
         const code = inUse.get(step.name)?.code;
-        return code === undefined ? own(step, ctx) : answerByCode(pure!, code, step, ctx, this.policy.codability.wayAt);
+        return code === undefined ? own(step, ctx) : answerByCode(pure!, code, step, ctx, { wayAt: this.policy.codability.wayAt, at: new Date(clock.now()).toISOString() });
       },
       maintain: makeMaintainExecutor({ delivery, clock, aboutCode: makeCodeKeeper(this.school()) }),
       observe: makeObserveExecutor({
@@ -705,7 +709,6 @@ export class Cell {
 
   private engineOptions(inUse: ReadonlyMap<string, InUse>): EngineOptions {
     const { replayPath } = this.opts;
-    const { window, agreeAt } = this.policy.codability;
     const confirmAfter = this.opts.confirmAfter ?? this.policy.confirmAfter;
     const { name } = this.manifest;
     const said = (): Corrections => readCorrections(this.paths.instanceRoot, this.manifest.name);
@@ -721,7 +724,12 @@ export class Cell {
       learned: inUse,
       drifted: (step) => {
         const [used, l] = [inUse.get(step), learnedOf(this.paths.instanceRoot, name, step)];
-        return used !== undefined && l !== undefined && hasDrifted(this.medium.journal, name, step, { version: used.version, since: l.since, window, confirmAfter, agreeAt });
+        return used !== undefined && l !== undefined && hasDrifted(this.medium.journal, name, step, { version: used.version, since: l.since, goal: this.goal, confirmAfter });
+      },
+      agreed: (step) => {
+        const [used, l] = [inUse.get(step), learnedOf(this.paths.instanceRoot, name, step)];
+        if (!used || !l || l.settled) return;
+        if (checksOf(this.medium.journal, name, step, { version: used.version, since: l.since, goal: this.goal }).of >= this.goal.sample) settle(this.paths.instanceRoot, name, step, l);
       },
       ...(replayPath !== undefined ? { replayPath, signature: (step, ctx) => signatureOf(step, ctx, said()) } : {}),
     };
@@ -794,6 +802,9 @@ export class Cell {
       if (req.after_ms !== undefined && !(Number.isFinite(req.after_ms) && req.after_ms >= 0)) {
         throw new Error(`${this.manifest.name}: "${req.type}" should wait ${JSON.stringify(req.after_ms)}, and after_ms is a number of milliseconds`);
       }
+      // it would be lost without a word: step-switch had told itself to switch in this way, and never did (2026-12-23)
+      const hears = this.registry.consumersOf(req.type).map((c) => c.name);
+      if (!req.after_ms && hears.length === 1 && hears[0] === this.manifest.name) throw new Error(`${this.manifest.name} sends "${req.type}" to nobody but itself, and that arrives only with after_ms`);
     }
     return requests;
   }

@@ -201,7 +201,7 @@ It gives the worker only what the worker's manifest names.
 
 **Sent for later.** An emitted item may carry `after_ms`: the queue holds it until then. That is how the courier
 waits before a letter leaves and how `human-inbox` reminds. A cell never receives its own output, unless it has sent
-it for later.
+it for later; what it sends for now to nobody but itself is an error of the step.
 
 **One story, one `trace`.** A message carries the run that caused it (`cause`) and the story it belongs to
 (`trace`). When a run is over, one journal line of the kind `run` says who asked, how it ended, how long it took and
@@ -217,13 +217,24 @@ twenty is shown anyway.
 
 **Learned code** (`cell/src/lesson.ts`, `learned.ts`, `pure.ts`, `ways.ts`). It lies with the machine's data in
 `out/learned/<cell>/<step>/`, never in the worker's folder, so a release does not touch it.
-- The engine holds the exam, not the worker that asks for one. Every third answer is kept from the writer.
+- The engine holds the exam, not the worker that asks for one. Of the last 200 answers (`cases`, none older than 30 days)
+  every third is kept from the writer.
 - The code runs in a jail of its own without files, network, clock or chance. All that is left to it is a wrong answer.
 - V8 tells which parts of the code a question went through. A part answers alone once it has been right on a real
   case, and in at least four of five (`policy.codability.wayAt`). Otherwise the model is asked.
-- One answer in twenty is checked against the model. Code that is wrong goes back to `trying`.
-- The nurse says when it is due, `step-smith` has it written, `step-switch` asks the owner. The engine starts none of
-  this by itself.
+- **The goal** (`goalOf`): `goal` percent of the last `sample` answers of the code are the model's as well, 95 of 50
+  unless the owner says otherwise. The engine counts, the nurse, `step-switch`, the pages and the report all read
+  the same count. The answers at the exam fill up the sample until there are enough later ones, its mistakes first.
+- **The rhythm** (`every`, `tries`, in the same place): after every 20 answers of the model a try is due, until the code
+  gives as many of the model's answers as the goal asks for. A try that brought nothing is a miss (`noteTry`), and with
+  five of them in a row the step is `givenUp`: the engine counts them for the question of today, and what follows from it
+  is the nurse's rule (`timeToWrite`) and a verdict in `stem-cell cost`.
+- Code that was let on is checked against the model every third time until there are as many checks as the goal asks
+  for, then one time in twenty (`policy.codability.check`). Code that falls below the goal goes back to `trying`. A
+  goal that is higher than on the day the code was let on puts it beside the model again, and so does another
+  question.
+- The nurse says when it is due, `step-smith` has it written, `step-switch` asks the owner, or switches it on where
+  the goal is the owner's own. The engine starts none of this by itself.
 
 **A skill** (`cell/src/skill.ts`) is that code in one signed file, for another machine. What the giver says of it
 decides nothing: the taker's machine tries it on its own answers, and after that every way through it has to prove

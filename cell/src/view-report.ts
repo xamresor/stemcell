@@ -5,7 +5,7 @@
 // the owner (genome/owner-report), and this is where they are counted. The words are the worker's.
 import type { BudgetPort, DeliveryPort, JournalPort, StepEvent } from "@stem-cell/medium";
 import type { CodeStanding } from "./lesson.js";
-import { ENGINE_STEPS, NOT_WORKERS, humanInbox } from "./projections.js";
+import { ENGINE_STEPS, NOT_WORKERS, askedModel, humanInbox, isFresh, priceOfAnswer } from "./projections.js";
 import type { ActionReceipt } from "./receipt.js";
 import { runLines } from "./run-line.js";
 import { addSpend, priceText, type TotalSpend } from "./spend.js";
@@ -96,14 +96,11 @@ const LOOK_BACK = 5000;
 /** What failed for less than this is weather: a network that was away for some minutes. */
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-/** The last answers of the model that a price is taken from. */
-const PRICED = 200;
 
 const isWell = (e: StepEvent): boolean => (e.status ?? "ok") === "ok";
 const isTrouble = (e: StepEvent): boolean => e.status === "failed" || e.status === "needs_human";
-const isFresh = (e: StepEvent): boolean => isWell(e) && !e.replayed && !e.resumed;
-const askedModel = (e: StepEvent): boolean => isFresh(e) && (e.executor === "ai" || e.executor === "shadow" || e.unsure === true);
-const answeredByCode = (e: StepEvent): boolean => isFresh(e) && e.executor === "code" && Boolean(e.learned) && !e.unsure;
+/** Nobody has asked the model: neither because the code was not sure, nor to check it. */
+const answeredByCode = (e: StepEvent): boolean => isFresh(e) && e.executor === "code" && Boolean(e.learned) && !askedModel(e);
 
 /** The same words about another task are the same thing to say. */
 const gist = (note = ""): string => note.replace(/\d+/g, "#");
@@ -170,8 +167,8 @@ export function reportView(d: ReportDeps, since: string): ReportView {
     saved.set(key, s);
   }
   for (const s of saved.values()) {
-    const paid = d.journal.read({ cell: s.cell, step: s.step, limit: LOOK_BACK }).filter((e) => askedModel(e) && e.costUsd).slice(-PRICED);
-    if (paid.length) s.usd = (s.answers * paid.reduce((sum, e) => sum + e.costUsd!, 0)) / paid.length;
+    const each = priceOfAnswer(d.journal.read({ cell: s.cell, step: s.step, limit: LOOK_BACK }));
+    if (each !== undefined) s.usd = s.answers * each;
   }
 
   const ill = new Map(mine.filter(isTrouble).map((e) => [`${e.cell}/${e.step}`, { cell: e.cell, step: e.step }]));

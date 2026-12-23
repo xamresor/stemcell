@@ -158,7 +158,7 @@ export class CodexCliModel implements ModelPort {
     const args = ["exec", "--json", "--ephemeral", "--skip-git-repo-check", "-s", "read-only", "-o", lastFile];
     const model = notClaude(c.model) ?? this.o.model;
     if (model) args.push("-m", model);
-    args.push(c.prompt);
+    args.push("-"); // the question comes in on stdin (model-cli.ts says why)
 
     let run = cmd;
     let runArgs = args;
@@ -197,7 +197,7 @@ export class CodexCliModel implements ModelPort {
 
     try {
       const { stdout, stderr, code } = await Promise.resolve()
-        .then(() => collect(spawnFn(run, runArgs, { ...(jail === "off" && c.cwd ? { cwd: c.cwd } : {}), stdio: ["ignore", "pipe", "pipe"], detached: true }), { timeoutMs, label, whole: true, ...(c.signal ? { signal: c.signal } : {}) }))
+        .then(() => collect(spawnFn(run, runArgs, { ...(jail === "off" && c.cwd ? { cwd: c.cwd } : {}), stdio: ["pipe", "pipe", "pipe"], detached: true }), { timeoutMs, label, whole: true, input: c.prompt, ...(c.signal ? { signal: c.signal } : {}) }))
         .catch((e: unknown) => {
           const f = notAnswered(e, label);
           throw failed(f.message, { nothingSent: f.costUsd === 0, ...(f.retryAfterMs !== undefined ? { retryAfterMs: f.retryAfterMs } : {}) });

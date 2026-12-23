@@ -6,10 +6,11 @@
   "timezone": "Europe/Riga",
   "language": "en",
   "prices": { "_comment": "What a minute of yours costs, in dollars. A question to you takes about one, so this decides when a question is dearer than a mistake.", "minute": 0.5 },
+  "learned": { "_comment": "When code that was learned from a model may answer alone: `goal` in a hundred of its last `sample` answers are the model's as well. Until then it is written anew after every `every` answers of the model, and no more after `tries` tries in a row that brought nothing. For one worker: stem-cell learned <worker> --goal 100 --sample 50 --every 20 --tries 5.", "goal": 95, "sample": 50, "every": 20, "tries": 5 },
   "policy": {
     "_comment": "Thresholds layer 2 is TOLD rather than knows. Each of these was a hard-coded number inside an engine module until 2026-08-02, which made it a business decision the engine had taken on its own. The shipped defaults are DEFAULT_POLICY in cell/src/config.ts; this file is where the organism disagrees, and out/config/organism.json is where a target disagrees with this.",
     "inboxWindowDays": 90,
     "confirmAfter": 2,
-    "codability": { "window": 10, "minRuns": 3, "stableAt": 1, "agreeAt": 1, "check": 0.05, "wayAt": 0.8 }
+    "codability": { "window": 10, "minRuns": 3, "stableAt": 1, "check": 0.05, "wayAt": 0.8 }
   }
 }

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import type { StepContext } from "@stem-cell/cell";
 import runSweep, { danglingConsumes, emissionsFor, sweepOnce, VERDICT_TYPES, type NurseSettings, type NurseState } from "../steps/sweep.js";
 
-const SETTINGS: NurseSettings = { stallAfterMs: 10 * 60_000, complexityMax: 3, codifiabilityMin: 0.8 };
+const SETTINGS: NurseSettings = { stallAfterMs: 10 * 60_000, complexityMax: 3, codifiabilityMin: 0.8, onStabilityAlone: true };
 const NOW = Date.parse("2026-08-02T12:00:00.000Z");
 const fresh: NurseState = { sweep: 0, cells: {} };
 
@@ -59,41 +59,42 @@ test("codability is MEASURED, per step, and insufficient evidence stays silent",
 //
 // Stability says a step keeps producing the same answer. That is necessary and nowhere near
 // sufficient: a step can be perfectly stable and have no code path that reproduces it, and calling
-// that "codable" is a guess wearing a measurement's clothes. With `promotionWindow` configured the
-// shadow window decides. SETTINGS above deliberately omits it — that is the documented downgrade for
-// a deployment with no shadow runs yet, and the next test pins what it must say about itself.
-test("with a promotion window, stability ALONE no longer earns the word codable", () => {
-  const WITH_WINDOW: NurseSettings = { ...SETTINGS, promotionWindow: 10 };
-  const stableOnly = cell({ stability: [{ step: "draft", executor: "ai", measured: 1 }] });
-  assert.deepEqual(kinds(sweepOnce(fresh, [stableOnly], [], WITH_WINDOW, NOW).rows), [], "never shadowed is not proof, however stable");
+// that "codable" is a guess wearing a measurement's clothes. So the shadow sample decides, by the goal of
+// the worker. SETTINGS above asks for the other way — that is the documented downgrade for a deployment
+// with no shadow runs yet, and a test below pins what it must say about itself.
+const BY_GOAL: NurseSettings = { ...SETTINGS, onStabilityAlone: false };
+const goal = { goal: 95, sample: 10 };
 
-  const started = cell({ stability: [{ step: "draft", executor: "ai", measured: 1, shadow: { judged: 4, matched: 4 } }] });
-  assert.deepEqual(kinds(sweepOnce(fresh, [started], [], WITH_WINDOW, NOW).rows), [], "evidence started but thin is still unknown");
+test("stability ALONE does not earn the word codable", () => {
+  const stableOnly = cell({ stability: [{ step: "draft", executor: "ai", measured: 1, goal }] });
+  assert.deepEqual(kinds(sweepOnce(fresh, [stableOnly], [], BY_GOAL, NOW).rows), [], "never shadowed is not proof, however stable");
 
-  const dirty = cell({ stability: [{ step: "draft", executor: "ai", measured: 1, shadow: { judged: 10, matched: 9 } }] });
-  assert.deepEqual(kinds(sweepOnce(fresh, [dirty], [], WITH_WINDOW, NOW).rows), [], "one mismatch loses the whole window");
+  const started = cell({ stability: [{ step: "draft", executor: "ai", measured: 1, goal, shadow: { judged: 4, matched: 4 } }] });
+  assert.deepEqual(kinds(sweepOnce(fresh, [started], [], BY_GOAL, NOW).rows), [], "evidence started but thin is still unknown");
 
-  const proven = cell({ stability: [{ step: "draft", executor: "ai", measured: 1, shadow: { judged: 10, matched: 10 } }] });
-  const said = sweepOnce(fresh, [proven], [], WITH_WINDOW, NOW);
+  const dirty = cell({ stability: [{ step: "draft", executor: "ai", measured: 1, goal, shadow: { judged: 10, matched: 9 } }] });
+  assert.deepEqual(kinds(sweepOnce(fresh, [dirty], [], BY_GOAL, NOW).rows), [], "nine of ten are not 95 in a hundred");
+
+  const proven = cell({ stability: [{ step: "draft", executor: "ai", measured: 1, goal, shadow: { judged: 10, matched: 10 } }] });
+  const said = sweepOnce(fresh, [proven], [], BY_GOAL, NOW);
   assert.deepEqual(kinds(said.rows), [VERDICT_TYPES.codable]);
-  assert.match(said.rows[0]!.advisories[0]!.detail, /reproduced it 10\/10 times/, "and the advisory names the evidence, not just the verdict");
+  assert.match(said.rows[0]!.advisories[0]!.detail, /reproduced it 10\/10 times, and the goal is 95%/, "and the advisory names the evidence, not just the verdict");
 });
 
 // Found 2026-12-23: she looked at steps with the executor "ai" only, and a step with a draft beside it is "shadow". So
 // the one kind of step that has this evidence was the one she never spoke about.
 test("a draft that proved itself in the shadow is announced, however different its answers were", () => {
-  const WITH_WINDOW: NurseSettings = { ...SETTINGS, promotionWindow: 10 };
-  const judged = (matched: number, unsure = 0) => cell({ stability: [{ step: "judge", executor: "shadow", measured: 0.1, shadow: { judged: 10, matched, ...(unsure ? { unsure } : {}) } }] });
-  const said = sweepOnce(fresh, [judged(10, 4)], [], WITH_WINDOW, NOW);
+  const judged = (matched: number, unsure = 0, wanted = goal) => cell({ stability: [{ step: "judge", executor: "shadow", measured: 0.1, goal: wanted, shadow: { judged: 10, matched, ...(unsure ? { unsure } : {}) } }] });
+  const said = sweepOnce(fresh, [judged(10, 4)], [], BY_GOAL, NOW);
   assert.deepEqual(kinds(said.rows), [VERDICT_TYPES.codable]);
   assert.match(said.rows[0]!.advisories[0]!.detail, /10\/10 times.*not sure 4 time/);
-  const missed = sweepOnce(said.nextState, [judged(9)], [], WITH_WINDOW, NOW);
+  const missed = sweepOnce(said.nextState, [judged(9)], [], BY_GOAL, NOW);
   assert.deepEqual(kinds(missed.rows), []);
-  assert.deepEqual(kinds(sweepOnce(missed.nextState, [judged(10)], [], WITH_WINDOW, NOW).rows), [VERDICT_TYPES.codable], "and again once it has recovered");
-  assert.deepEqual(kinds(sweepOnce(fresh, [judged(9)], [], { ...WITH_WINDOW, promotionAgreeAt: 0.9 }, NOW).rows), [VERDICT_TYPES.codable], "an owner may accept less than all");
+  assert.deepEqual(kinds(sweepOnce(missed.nextState, [judged(10)], [], BY_GOAL, NOW).rows), [VERDICT_TYPES.codable], "and again once it has recovered");
+  assert.deepEqual(kinds(sweepOnce(fresh, [judged(9, 0, { goal: 90, sample: 10 })], [], BY_GOAL, NOW).rows), [VERDICT_TYPES.codable], "an owner may accept less");
 });
 
-test("without a promotion window it falls back to stability, and SAYS that is what it did", () => {
+test("told to go by stability it does, and SAYS that is what it did", () => {
   const stableOnly = cell({ stability: [{ step: "draft", executor: "ai", measured: 1 }] });
   const said = sweepOnce(fresh, [stableOnly], [], SETTINGS, NOW);
   assert.deepEqual(kinds(said.rows), [VERDICT_TYPES.codable]);
@@ -218,23 +219,34 @@ test("the sweep records who waits for nobody, and counts the schedule and her ow
 });
 
 // Code that the machine writes itself (2026-12-23).
-const LEARNS: NurseSettings = { ...SETTINGS, promotionWindow: 10, rewrite: { rewriteAt: 0.2, rewriteRuns: 10, rewriteUsd: 20 } };
-const learner = (code: object, shadow = { judged: 0, matched: 0 }) => cell({ stability: [{ step: "draft", executor: "ai", shadow, code: { version: 0, runs: 12, usd: 1, examples: 12, ...code } }] });
-const smith = { ...cell({ consumes: ["task.ops.codability_moved"] }), name: "step-smith" };
+const LEARNS: NurseSettings = { ...BY_GOAL, rewrite: { rewriteAt: 0.2, rewriteUsd: 20 } };
+const rhythm = { ...goal, every: 20, tries: 5 };
+const learner = (code: object, shadow: { judged: number; matched: number; since?: string } = { judged: 0, matched: 0 }) =>
+  cell({ stability: [{ step: "draft", executor: "ai", goal, shadow, code: { version: 0, runs: 20, usd: 1, examples: 20, goal: rhythm, checked: shadow, ...code } }] });
+const smith = { ...cell({ consumes: ["task.ops.answers_gathered"] }), name: "step-smith" };
 const decider = { ...cell({ consumes: ["task.ops.step_codifiable"] }), name: "step-switch" };
 
 test("that code is due is said once for each try, and only while somebody is there who writes it", () => {
   assert.deepEqual(kinds(sweepOnce(fresh, [learner({})], [], LEARNS, NOW).rows), []);
   const first = sweepOnce(fresh, [learner({}), smith], [], LEARNS, NOW);
-  assert.deepEqual(kinds(first.rows), [VERDICT_TYPES.moved]);
-  assert.deepEqual(emissionsFor(first.rows)[0]!.payload, { cell: "worker", step: "draft", version: 0, runs: 12, usd: 1, examples: 12, detail: "code-check: its model has answered 12 time(s) for $1.00, and nobody has written code from that yet" });
-  const second = sweepOnce(first.nextState, [learner({ runs: 13 }), smith], [], LEARNS, NOW);
+  assert.deepEqual(kinds(first.rows), [VERDICT_TYPES.gathered]);
+  assert.deepEqual(emissionsFor(first.rows)[0]!.payload, { cell: "worker", step: "draft", version: 0, runs: 20, usd: 1, examples: 20, goal: rhythm, checked: { judged: 0, matched: 0 }, detail: "code-check: its model has answered 20 time(s) for $1.00, and nobody has written code from that yet" });
+  const second = sweepOnce(first.nextState, [learner({ runs: 39 }), smith], [], LEARNS, NOW);
   assert.deepEqual(kinds(second.rows), []);
+  assert.deepEqual(kinds(sweepOnce(second.nextState, [learner({ runs: 40 }), smith], [], LEARNS, NOW).rows), [VERDICT_TYPES.gathered], "twenty more, and nobody has tried: that try was lost, and it is asked for again");
   // tried at noon, and since then the world has changed
-  const tried = { state: "trying" as const, version: 1, tried: "2026-12-23T12:00:00.000Z", was: 1, now: 0.5 };
+  const tried = { state: "trying" as const, version: 1, tried: "2026-12-23T12:00:00.000Z", now: 0.5, nowOf: 20 };
   const third = sweepOnce(second.nextState, [learner(tried), smith], [], LEARNS, NOW);
-  assert.deepEqual(kinds(third.rows), [VERDICT_TYPES.moved]);
-  assert.deepEqual(Object.keys(third.nextState.cells.worker!.commands), ["codable:draft:1", "moved:draft:2026-12-23T12:00:00.000Z"].filter((k) => k in third.nextState.cells.worker!.commands), "the latch of the older try is gone");
+  assert.deepEqual(kinds(third.rows), [VERDICT_TYPES.gathered]);
+  assert.deepEqual(Object.keys(third.nextState.cells.worker!.commands), ["gathered:draft:2026-12-23T12:00:00.000Z:1"], "the latch of the older try is gone");
+});
+
+test("while the smith has something to do it is asked for nothing more: a wait of its model is not two tries on the same answers", () => {
+  const busy = { ...smith, backlog: 1 };
+  const first = sweepOnce(fresh, [learner({}), smith], [], LEARNS, NOW);
+  const waits = sweepOnce(first.nextState, [learner({ runs: 60 }), busy], [], LEARNS, NOW);
+  assert.deepEqual(kinds(waits.rows), []);
+  assert.deepEqual(kinds(sweepOnce(waits.nextState, [learner({ runs: 60 }), smith], [], LEARNS, NOW).rows), [VERDICT_TYPES.gathered], "it has nothing to do any more, and has not tried");
 });
 
 test("a clean window of a new version is news of its own, and what somebody has decided is not asked again", () => {
@@ -247,6 +259,13 @@ test("a clean window of a new version is news of its own, and what somebody has 
   assert.deepEqual(kinds(sweepOnce(fresh, [learner({ state: "on", version: 1 }, clean), decider], [], LEARNS, NOW).rows), []);
   assert.deepEqual(kinds(sweepOnce(fresh, [learner({ state: "off", version: 1 }, clean), decider], [], LEARNS, NOW).rows), []);
   assert.deepEqual(kinds(sweepOnce(fresh, [learner({ state: "on", version: 1, back: true }, clean), decider], [], LEARNS, NOW).rows), [VERDICT_TYPES.codable], "it had lost its place and has proved itself again");
+});
+
+test("told to go on learning, or counted anew for another reason, it is announced again when it has reached the goal again", () => {
+  const reached = (since: string) => [learner({ state: "trying", version: 1 }, { judged: 10, matched: 10, since }), decider];
+  const first = sweepOnce(fresh, reached("2026-12-01T00:00:00.000Z"), [], LEARNS, NOW);
+  assert.deepEqual(kinds(sweepOnce(first.nextState, reached("2026-12-01T00:00:00.000Z"), [], LEARNS, NOW).rows), []);
+  assert.deepEqual(kinds(sweepOnce(first.nextState, reached("2026-12-09T00:00:00.000Z"), [], LEARNS, NOW).rows), [VERDICT_TYPES.codable]);
 });
 
 test("said to nobody, it is said again on the day somebody is there to decide", () => {

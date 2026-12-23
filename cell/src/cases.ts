@@ -5,7 +5,7 @@
 // Kept, they are the test set of every next draft (rehearsal.ts).
 //
 // They stay on this machine, in the worker's own folder. A case holds the message, and that may be a person's words, so
-// there are few of them and none is older than a month.
+// none is older than a month.
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { loadJson, saveJson, type ClockPort } from "@stem-cell/medium";
@@ -16,8 +16,15 @@ import type { TrustLabel } from "./trust.js";
 
 const OLDEST_MS = 30 * 24 * 60 * 60 * 1000;
 
-/** More than this is a document, and fifty of them are somebody's disk. */
-const MAX_CHARS = 1_000_000;
+/** More than this is a document, and two hundred of them are somebody's disk. */
+const MAX_CHARS = 250_000;
+
+/**
+ * COUNTED 2026-12-23 on the answers of a live bot. A third of the kept answers is the exam of new code (learned.ts). Of
+ * fifty that is 17, and 17 cannot tell code that settles 45 letters in a hundred from code that settles 50. And with
+ * fifty kept, nobody has more to write from after the first week, so code that was weak then would stay so.
+ */
+const KEPT = 200;
 
 export interface Case {
   at: string;
@@ -37,10 +44,10 @@ export interface Case {
 }
 
 /**
- * How many cases a step keeps: what its manifest says, or fifty for every step that asks a model (since 3.31.0; before
- * that only where a draft stood beside it). A first draft is written from them, and other models are measured on them.
+ * How many cases a step keeps: what its manifest says, or two hundred for every step that asks a model. A first draft is
+ * written from them, and other models are measured on them.
  */
-export const casesKept = (s: StepDef): number => s.cases ?? (asksModel(s) ? 50 : 0);
+export const casesKept = (s: StepDef): number => s.cases ?? (asksModel(s) ? KEPT : 0);
 
 /** The question as it stands before the step, because a draft may change it on the way. Undefined = JSON cannot hold it. */
 export function questionOf(ctx: StepContext): string | undefined {

@@ -38,10 +38,10 @@ test("a tick becomes verdicts on the wire, and the sweep state survives to the n
     clock,
   };
   // Enough identical ok runs of drafter's ai step that its stability is measurable, not unknown —
-  // and, since 2026-08-02, a full clean SHADOW window too. Stability alone stopped being enough to
-  // earn the word `codable`: it says the step keeps giving the same answer, not that anybody's code
-  // reproduced it. See genome/nurse/steps/maturation.ts.
-  for (let i = 0; i < 10; i++) {
+  // and, since 2026-08-02, a full SHADOW sample too: the last fifty answers, unless the owner says another
+  // number. Stability alone stopped being enough to earn the word `codable`: it says the step keeps giving
+  // the same answer, not that anybody's code reproduced it. See genome/nurse/steps/maturation.ts.
+  for (let i = 0; i < 50; i++) {
     medium.journal.append({ runId: `r${i}`, cell: "drafter", step: "a", executor: "ai", ms: 1, outputHash: "same", status: "ok", shadowMatched: true });
     clock.advance(1000);
   }

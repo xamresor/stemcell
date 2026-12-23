@@ -2,17 +2,17 @@
 // step-smith and step-switch do by themselves, a person can do here, and see what they did.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { Medium } from "@stem-cell/medium";
-import { codeFile, codeOf, inWords, learnedOf, openLinesOf, refusedFile, type Learned } from "../../cell/src/learned.js";
+import { loadJson, saveJson, type Medium } from "@stem-cell/medium";
+import { codeFile, codeOf, inVain, inWords, learnedOf, openLinesOf, refusedFile, type Back, type Learned } from "../../cell/src/learned.js";
 import { letAnswer, standingOf, type CodeStanding } from "../../cell/src/lesson.js";
 import { asksModel } from "../../cell/src/manifest.js";
-import { loadPolicy } from "../../cell/src/config.js";
+import { deepMerge, goalOf, loadPolicy, readGoal } from "../../cell/src/config.js";
 import { usd } from "../../cell/src/spend.js";
 import type { Args } from "./args.js";
 import { INSTANCE, ROOT, cellNames, isOn, learnable, open, quarantine, stepsOf } from "./context.js";
 import { forgetForeign, goIntoJail, wantsJail } from "./own-process.js";
 import { give, take } from "./skill.js";
-import { tellTheRunning, turnOn } from "./switch.js";
+import { ORGANISM, cellFile, tellTheRunning, turnOn } from "./switch.js";
 
 const SMITH = "step-smith";
 const SWITCH = "step-switch";
@@ -21,15 +21,47 @@ const percent = (share: number): string => `${Math.round(share * 100)}%`;
 const standing = (m: Medium, cell: string, step: string): CodeStanding | undefined =>
   standingOf({ orgRoot: ROOT, instanceRoot: INSTANCE, journal: m.journal, policy: loadPolicy(ROOT, INSTANCE), quarantine }, cell, step);
 
-/** "answers, version 2: 96% of the model's answers in the last runs" */
+const BACK: Record<Back, string> = { differs: "it had begun to differ", question: "the model is asked something else now", goal: "its goal is higher now" };
+
+/** What there is to learn from since the last try, or why there will be no other. */
+const nextTry = (s: CodeStanding): string =>
+  s.covered
+    ? "nothing is left to write"
+    : s.givenUp
+      ? `given up: ${inVain(s.misses!)}`
+      : `${s.runs} answer(s) of the model${s.usd ? ` for ${usd(s.usd)}` : ""}${s.tried !== undefined ? " since the last try" : ""}, and a try is due after every ${s.goal.every}`;
+
+/** "beside the model, version 2: right in 31 of 33, and the goal is 95% of 50; 34% of the model's answers in its last runs" */
 function inOneLine(l: Learned | undefined, s: CodeStanding): string {
-  const paid = `${s.runs} run(s)${s.usd ? ` for ${usd(s.usd)}` : ""}`;
-  if (!l || (l.use === 0 && l.state === "trying")) return `${s.now !== undefined ? `its worker's own draft gives ${percent(s.now)} of the answers · ` : "no code yet · "}${s.examples} answer(s) kept, ${paid}${l?.tried ? ` since the last try: ${l.tried.said}` : ""}`;
+  if (!l || (l.use === 0 && l.state === "trying")) return `${s.now !== undefined ? `its worker's own draft gives ${percent(s.now)} of the answers` : "no code yet"} · ${nextTry(s)}${l?.tried ? `. The last one: ${l.tried.said}` : ""}`;
   const who = l.use ? `version ${l.use}` : "its worker's own draft";
   if (l.state === "off") return `off: the owner has said no to code here (${l.since.slice(0, 10)})`;
-  const how = s.now !== undefined ? `, ${percent(s.now)} of the model's answers in its last runs` : l.use ? `, ${inWords(l.versions.find((v) => v.n === l.use)!.exam)} at its exam` : "";
-  if (l.state === "trying") return `beside the model, ${who}${how}`;
-  return s.back ? `beside the model again, ${who}: it had begun to differ${how}` : `answers since ${l.since.slice(0, 10)}, ${who}${how}`;
+  const shown = s.checked.judged ? `right in ${s.checked.matched} of ${s.checked.judged}${s.checked.exam ? ` (${s.checked.exam} of them at its exam)` : ""}` : l.use ? `${inWords(l.versions.find((v) => v.n === l.use)!.exam)} at its exam` : "not compared yet";
+  const how = `${who}: ${shown}, and the goal is ${s.goal.goal}% of ${s.goal.sample}${s.now !== undefined ? `; ${percent(s.now)} of the model's answers in its last runs` : ""}; ${nextTry(s)}`;
+  if (l.state === "trying") return `beside the model, ${how}`;
+  return s.back ? `beside the model again (${BACK[s.back]}), ${how}` : `answers since ${l.since.slice(0, 10)}, ${how}`;
+}
+
+const NUMBERS = "[<worker>] --goal 95 --sample 50 --every 20 --tries 5";
+
+/**
+ * What is good enough before code may answer, and how often it is written anew until then, for one worker or for all of
+ * them. The owner says it once and is not asked again.
+ */
+function setGoal(args: Args): number {
+  const [target, ...more] = args.names;
+  if (more.length) throw new Error(`stem-cell learned ${NUMBERS}`);
+  const cell = target?.split("/")[0];
+  if (cell !== undefined && !cellNames.includes(cell)) throw new Error(`there is no worker "${cell}"`);
+  const learned = readGoal({ goal: args.number("goal"), sample: args.number("sample"), every: args.number("every"), tries: args.number("tries") }, "stem-cell");
+  const file = cell === undefined ? ORGANISM : cellFile(cell);
+  saveJson(file, deepMerge(loadJson<Record<string, unknown>>(file, {}), { learned }));
+  tellTheRunning();
+  const { goal, sample, every, tries } = goalOf(ROOT, INSTANCE, cell ?? "");
+  console.log(`✅ ${cell ?? "every worker here"}: code answers alone once ${goal}% of its last ${sample} answers are the model's as well. Until then the model checks each of them`);
+  console.log(`   After every ${every} answers of the model it is written anew, until it gives them all or ${inVain(tries)}`);
+  if (!isOn(SMITH) || !isOn(SWITCH)) console.log(`· nobody does that here yet: stem-cell on ${[SMITH, SWITCH].filter((w) => !isOn(w)).join(" && stem-cell on ")}`);
+  return 0;
 }
 
 /** Runs step-smith on one step now, whatever the nurse thinks of the time. */
@@ -58,10 +90,11 @@ export async function learn(m: Medium, args: Args): Promise<number> {
 
 export async function learned(m: Medium, args: Args): Promise<number> {
   const [target, to] = args.names;
+  if (["goal", "sample", "every", "tries"].some((name) => args.text(name) !== undefined)) return setGoal(args);
   if (!target) return list(m);
   if (target === "give") return give(m, args);
   if (target === "take") return take(m, args);
-  const { cell, step, at } = learnable(target, "stem-cell learned [<cell>/<step> [on|off|try] [--use N]] | give <cell>/<step> [file] | take <file>");
+  const { cell, step, at } = learnable(target, "stem-cell learned [<cell>/<step> [on|off|try] [--use N]] | [<worker>] --goal 95 --sample 50 --every 20 --tries 5 | give <cell>/<step> [file] | take <file>");
   if (to !== undefined) {
     const state = ({ on: "on", off: "off", try: "trying" } as const)[to];
     if (!state) throw new Error(`stem-cell learned ${at} on | off | try, and not "${to}"`);
@@ -97,9 +130,9 @@ function list(m: Medium): number {
   for (const { at, l, s } of rows) console.log(`  ${at.padEnd(width)}  ${inOneLine(l, s)}`);
   console.log(
     isOn(SMITH)
-      ? `\n${SMITH} writes the code when it is time; stem-cell learn <cell>/<step> does it now`
+      ? `\n${SMITH} writes the code when there are answers enough for the next try; stem-cell learn <cell>/<step> does it now`
       : `\nnobody writes code here: stem-cell on ${SMITH}, or stem-cell learn <cell>/<step> for one step`,
   );
-  console.log(isOn(SWITCH) ? `${SWITCH} asks you before it lets code answer` : `who may answer is said by hand: stem-cell learned <cell>/<step> on, or stem-cell on ${SWITCH}, and you are asked`);
+  console.log(isOn(SWITCH) ? `${SWITCH} asks you before it lets code answer, or does it by itself where you have set the goal: stem-cell learned <worker> --goal 95 --sample 50` : `who may answer is said by hand: stem-cell learned <cell>/<step> on, or stem-cell on ${SWITCH}, and you are asked`);
   return 0;
 }

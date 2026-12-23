@@ -1,6 +1,6 @@
 {
   "name": "@stem-cell/step-smith",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Writes the code of a step from what its model has answered: the engine examines it on answers that the writer never saw, and it runs beside the model until somebody lets it answer.",

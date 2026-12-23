@@ -66,6 +66,10 @@ test("one that never ends, never stops talking, is no program or gives nothing h
   assert.equal(await failed("await new Promise(() => {}); export default () => 1;"), "it ended in the middle");
   assert.match(await failed("export default () => { oops"), /Unexpected end of input/);
   assert.equal(await failed("export const answer = 1;"), "its default export is no function");
+  const long = await failed(`const all = 1;\nconst words = /(?:${"word|".repeat(200)}/;\nexport default () => all;`);
+  assert.match(long, /^Invalid regular expression: .* … .*Unterminated group$/, "of a long reason both ends are told: the writer has to find the place");
+  assert.ok(long.length < 330, `${long.length}`);
+  assert.match(await failed(`export default () => 1;\n\nconst words = new RegExp("(" + "word|".repeat(200));`), /Unterminated group \(line 3\)$/, "and the line, where it is known");
   assert.equal(await failed("export default () => {};"), "it gave no answer");
   assert.equal(await failed("export default () => 'x'.repeat(2e6);"), "its answer is too long");
 });

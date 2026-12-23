@@ -25,7 +25,7 @@ workflow = "cell-anatomy"
 consumes = []
 produces = []
 cell_contract_version = 1
-cell_version = "0.3.0"
+cell_version = "0.4.0"
 concurrency = 1
 queue_limit = 20
 max_runs_per_hour = 600
@@ -335,9 +335,9 @@ name = "nurse"
 domain = "ops"
 workflow = "health-sweep"
 consumes = ["task.ops.sweep_due"]
-produces = ["task.ops.cell_unhealthy", "task.ops.cell_recovered", "task.ops.complexity_exceeded", "task.ops.step_codifiable", "task.ops.codability_moved", "task.ops.diagnostic_alert"]
+produces = ["task.ops.cell_unhealthy", "task.ops.cell_recovered", "task.ops.complexity_exceeded", "task.ops.step_codifiable", "task.ops.answers_gathered", "task.ops.diagnostic_alert"]
 cell_contract_version = 1
-cell_version = "0.5.0"
+cell_version = "0.6.0"
 concurrency = 1
 queue_limit = 20
 steps = [{ name = "look", executor = "observe" }, { name = "codes", executor = "observe" }, { name = "judge", executor = "code" }]
@@ -365,7 +365,7 @@ workflow = "report-to-owner"
 consumes = ["task.ops.report_due", "task.human.decision_requested", "task.human.decided", "task.human.decision_overdue"]
 produces = ["task.comms.send_requested"]
 cell_contract_version = 1
-cell_version = "0.1.0"
+cell_version = "0.1.1"
 concurrency = 1
 queue_limit = 200
 max_runs_per_hour = 600
@@ -488,14 +488,14 @@ origin = "catalog"
 name = "step-smith"
 domain = "engineering"
 workflow = "code-from-answers"
-consumes = ["task.ops.codability_moved"]
+consumes = ["task.ops.answers_gathered"]
 produces = ["task.step.code_written"]
 cell_contract_version = 1
-cell_version = "0.1.0"
+cell_version = "0.2.0"
 concurrency = 1
 queue_limit = 50
 max_runs_per_hour = 6
-steps = [{ name = "lesson", executor = "observe" }, { name = "write", executor = "ai" }, { name = "keep", executor = "maintain" }]
+steps = [{ name = "lesson", executor = "observe" }, { name = "write", executor = "ai" }, { name = "keep", executor = "maintain" }, { name = "repair", executor = "ai" }, { name = "keep_repaired", executor = "maintain" }]
 origin = "catalog"
 
 [[cell]]
@@ -505,7 +505,7 @@ workflow = "let-code-answer"
 consumes = ["task.ops.step_codifiable", "task.human.decided", "task.step.switch_due"]
 produces = ["task.human.decision_requested", "task.step.switch_due", "task.step.switched"]
 cell_contract_version = 1
-cell_version = "0.1.0"
+cell_version = "0.2.0"
 concurrency = 1
 queue_limit = 200
 max_runs_per_hour = 600

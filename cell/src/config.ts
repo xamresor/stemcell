@@ -167,6 +167,59 @@ export function ownersModel(instanceRoot: string, cell: string): string | undefi
   return typeof model === "string" && model.trim() ? model.trim() : undefined;
 }
 
+/**
+ * When code that this machine has learned is good enough to answer alone (learned.ts): of its last `sample` answers that
+ * the model was asked for as well, `goal` in a hundred are the model's. Until then the model checks every one of them.
+ *
+ * And how it gets there: after `every` new answers of the model the code is written anew, and measured on answers that
+ * its writer has not seen, until it gives them all. When so many `tries` in a row have brought nothing, the step is less
+ * codable than it was taken for, and nobody tries any more.
+ *
+ * All four are the owner's word (2026-12-23), for all workers or for a single one, so they are read from the organism's
+ * files and from the machine's own ones: `"learned": {"goal": 95, "sample": 50, "every": 20, "tries": 5}`. What a
+ * worker's author has shipped does not count: whoever is examined does not say what is enough.
+ */
+export interface Goal {
+  goal: number;
+  sample: number;
+  every: number;
+  tries: number;
+  /** the owner of this machine has said what is good enough, so nobody has to ask them again whether it is */
+  own?: true;
+}
+
+/** For whoever names none. */
+export const DEFAULT_GOAL: Goal = { goal: 95, sample: 50, every: 20, tries: 5 };
+
+const MOST = 1000;
+const isCount = (n: number): boolean => Number.isInteger(n) && n >= 1 && n <= MOST;
+const MAY_BE = {
+  goal: { is: (n: number): boolean => n >= 50 && n <= 100, words: "a percentage from 50 to 100, for example 95" },
+  sample: { is: isCount, words: `a number of answers from 1 to ${MOST}` },
+  every: { is: isCount, words: `a number of answers from 1 to ${MOST}` },
+  tries: { is: isCount, words: `a number of tries from 1 to ${MOST}` },
+};
+
+/** What a file, or a person at the keyboard, says about it. A number that cannot be meant is an error in words. */
+export function readGoal(learned: unknown, where: string): Partial<Goal> {
+  const said = (typeof learned === "object" && learned !== null ? learned : {}) as Record<string, unknown>;
+  const out: Partial<Goal> = {};
+  for (const name of Object.keys(MAY_BE) as (keyof typeof MAY_BE)[]) {
+    const n = said[name];
+    if (n === undefined) continue;
+    if (typeof n !== "number" || !MAY_BE[name].is(n)) throw new Error(`${where}: learned.${name} is ${MAY_BE[name].words}, and not ${JSON.stringify(n)}`);
+    out[name] = n;
+  }
+  return out;
+}
+
+export function goalOf(orgRoot: string, instanceRoot: string, cell: string): Goal {
+  const said = (path: string): Partial<Goal> => readGoal(loadJson<{ learned?: unknown }>(path, {}).learned, path);
+  const here = { ...said(join(instanceRoot, LOCAL_ORGANISM_CONFIG)), ...said(join(instanceRoot, LOCAL_CELL_CONFIG(cell))) };
+  const own = here.goal !== undefined || here.sample !== undefined;
+  return { ...DEFAULT_GOAL, ...said(join(orgRoot, ORGANISM_CONFIG)), ...here, ...(own ? { own } : {}) };
+}
+
 // ── policy: the numbers layer 2 must be TOLD rather than know ─────────────────
 //
 // Every threshold below used to be a `?? 10` inside the module that used it — which reads as harmless
@@ -184,22 +237,20 @@ export interface Policy {
   /** occurrences before a diagnostic or a canary divergence stops being PENDING and becomes CONFIRMED */
   confirmAfter: number;
   codability: {
-    /** how many runs the stability and shadow windows look back over */
+    /** how many runs the stability of a step is taken over. How much code has to show is a `Goal` */
     window: number;
     /** below this many runs, stability is `undefined` rather than a number — insufficient evidence is not a verdict */
     minRuns: number;
     /** stability at or above this counts as "stable" for CANDIDACY. Not a licence: only shadow evidence is. */
     stableAt: number;
-    /**
-     * what share of the comparisons in the window has to agree. 1 = all of them. Less is for a decision whose mistakes
-     * are cheap, and it says so with the window: 0.95 of 10 is still all of them, so ask for more runs with it.
-     */
-    agreeAt: number;
-    /** what share of its runs a step whose learned code answers is still checked with the model (learned.ts) */
+    /** what share of its runs a step whose learned code answers is still checked with the model, after the first checks (learned.ts) */
     check: number;
     /**
      * How often a part of learned code has to have been right before it may answer alone (ways.ts). At 0.8 one mistake is
      * made good by four right answers. 1 = a part that was wrong once never answers again, 0 = one right answer is enough.
+     *
+     * It is not the goal, and it does not have to be as high. MEASURED 2026-12-23, twenty codes on the later answers of a
+     * live bot: at 0.8 they gave 372 answers and 95 in a hundred were right; at 0.95 they gave 285, and 96 were right.
      */
     wayAt: number;
   };
@@ -214,7 +265,7 @@ export interface Policy {
 export const DEFAULT_POLICY: Policy = {
   inboxWindowDays: 90,
   confirmAfter: 2,
-  codability: { window: 10, minRuns: 3, stableAt: 1, agreeAt: 1, check: 0.05, wayAt: 0.8 },
+  codability: { window: 10, minRuns: 3, stableAt: 1, check: 0.05, wayAt: 0.8 },
 };
 
 /** The instance's policy: the shipped defaults, then `config/organism.json`, then the target's own word. */

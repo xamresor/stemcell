@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { parseManifest } from "../src/manifest.js";
 import type { StepContext, StepResult } from "../src/steps.js";
 import { stepVerdicts } from "../src/verdicts.js";
-import { DEFAULT_POLICY } from "../src/config.js";
+import { DEFAULT_GOAL, DEFAULT_POLICY } from "../src/config.js";
 import { ai, code, model, organism, thinker } from "./fixture.js";
 
 const loading = (steps: Record<string, (ctx: StepContext) => StepResult>) => ({ loadModule: async (path: string) => async (ctx: StepContext) => steps[/([\w-]+)\.mjs$/.exec(path)![1]!]!(ctx) });
@@ -50,7 +50,7 @@ test("a draft in the shadow that is not sure neither agrees nor misses", async (
   o.ask(cell, "b", { text: "hello" });
   await cell.pump(2);
   assert.deepEqual(o.medium.journal.read({ step: "sort" }).map((e) => [e.shadowMatched, e.unsure]), [[true, undefined], [undefined, true]]);
-  const [v] = stepVerdicts(o.medium.journal, DEFAULT_POLICY);
+  const [v] = stepVerdicts(o.medium.journal, DEFAULT_POLICY, () => DEFAULT_GOAL);
   assert.deepEqual(v!.shadow, { judged: 1, matched: 1, unsure: 1 });
   o.cleanup();
 });

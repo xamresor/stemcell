@@ -8,18 +8,25 @@
 # three), and keeps the code only when it does better than what is there. What was kept runs beside the model for nothing.
 # Who lets it answer is somebody else: genome/step-switch asks the owner.
 #
-# When it is time is the nurse's word (`rewriteAt`, `rewriteRuns`, `rewriteUsd` in genome/nurse/config.json).
+# When it is time is said by the nurse: after every so many answers of the model, until the code gives them all or so many
+# tries in a row have brought nothing. Both numbers are the owner's (stem-cell learned <worker> --every 20 --tries 5).
 #
 # WHERE THE LETTERS GO. The examples are the letters that the other worker has read, and the model that writes the code
 # reads them. They go only to a model of the maker that has had them already, or to one that keeps them on this machine;
 # any others are left out, and when too few remain, no model is asked at all (cell/src/lesson.ts).
+#
+# WHY IT BEGINS WITH THE QUESTION. The first instructions said "find the rule in the examples", and the code knew the words
+# of these examples. MEASURED 2026-12-23 on the answers of a live bot, thirty to learn from on each of two sources: the same
+# model with the instructions below gave 23 of the 35 later answers of the one and 14 of the 63 of the other, and before that
+# 6 and 10. The price is a mistake here and there: 4 in these 126 where there had been 1. So each rule has a branch of its
+# own, and each branch proves itself beside the model first (cell/src/ways.ts).
 
 name = "step-smith"
 domain = "engineering"
 workflow = "code-from-answers"
 cell_contract_version = 1
-cell_version = "0.1.0"
-consumes = ["task.ops.codability_moved"]
+cell_version = "0.2.0"
+consumes = ["task.ops.answers_gathered"]
 produces = ["task.step.code_written"]
 
 concurrency = 1
@@ -70,11 +77,19 @@ HOW TO WRITE IT
 - One JavaScript module: `export default function (q) { … }`. `q` is the object after GIVEN; any part of it may be missing.
   Return the answer: an object, an array of objects, or a text.
 - It runs alone: no import, no file, no network, no clock, no chance. The same question always gets the same answer.
-- A wrong answer is worse than none. Where your rules do not decide, return { askModel: "the reason in a few words" },
-  and the model is asked about this one. Do not guess, and do not let the last `return` be a guess either.
-- Find the rule and not the letters. Your code is examined on answers that are not shown here. The name, the address or
-  the number of one person is no rule; a list of the examples is no rule.
-- The words of the question may state the rule outright. Then follow the question, and check it against the examples.
+- Begin with the question, and not with the examples. The examples come from one place and from a few weeks. Tomorrow the
+  same question comes about letters from somewhere else: other trades, other words, another language, another way to write
+  things down. So take the rules of the question one by one, and write down for each what you know of the world that
+  belongs to it: the trades, the tools, the phrases, in every language that such letters may come in, with their endings.
+  The examples show how the model reads its rules. Where they go against what you would have thought, they are right.
+- A rule that no example shows is welcome when the question asks for it. Nothing is risked by it: every part of your code
+  works beside the model first, and it answers alone only after it has been right there. So give each rule and each group
+  of words a branch of its own, so that one that turns out wrong does not take the others with it.
+- What comes in may hold more lines than the examples do, or fewer. Take what you know and leave the rest.
+- Do not guess. Where no rule of the question decides, or where two of them pull in different directions, return
+  { askModel: "the reason in a few words" }, and the model is asked about this one. The last `return` is no guess either.
+- Find the rule and not the letters. The name, the address or the number of one person is no rule; a list of the examples
+  is no rule.
 - Plain code, short names, and a comment where a rule is not obvious: the owner reads it before it may answer. Write every
   letter as itself ("ā") and never as its number (\\u0101), which nobody can read.
 
@@ -89,3 +104,36 @@ name = "keep"
 executor = "maintain"
 action = "code.keep"
 args = { cell = "{{input.cell}}", step = "{{input.step}}", answers = ["{{state.write.text?}}"] }
+
+# One long module with one bad pattern in it does not run at all, and everything that was paid for it is lost. So it goes
+# back once, with the reason. No letter goes with it, and what comes back takes the same exam.
+[[steps]]
+name = "repair"
+executor = "ai"
+when = "state.keep.broken > 0"
+cases = 0
+prompt = """
+You have written a JavaScript module, and it cannot be used as it is.
+
+WHY
+{{state.keep.broken}}
+
+WHAT YOU HAVE WRITTEN
+{{state.write.text}}
+
+Put right what is wrong, look for the same mistake in the rest of it, and change nothing else. It has to be one module
+with `export default function (q) { … }`, without an import, and no longer than 60000 characters.
+
+Answer with the whole code in one block and nothing after it:
+=== file: step.mjs ===
+<the module>
+=== end ===
+"""
+
+[[steps]]
+name = "keep_repaired"
+executor = "maintain"
+action = "code.keep"
+when = "state.keep.broken > 0"
+# the same try: a module that went back once is not counted twice
+args = { cell = "{{input.cell}}", step = "{{input.step}}", answers = ["{{state.repair.text?}}"], again = true }

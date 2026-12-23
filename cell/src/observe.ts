@@ -15,9 +15,9 @@ import { join } from "node:path";
 import { loadJson, type BudgetPort, type DeliveryPort, type JournalPort, type StepEvent } from "@stem-cell/medium";
 import { OBSERVATION_VIEWS, type StepDef } from "./manifest.js";
 import type { AnyRegistry, CellEntry } from "./registry.js";
-import { humanInbox, measuredStability, runsInLastHour, shadowEvidence, type InboxItem, type ShadowEvidence } from "./projections.js";
+import { humanInbox, measuredStability, runsInLastHour, type InboxItem } from "./projections.js";
 import { readCodes, type Dtc } from "./diagnostics.js";
-import type { Policy } from "./config.js";
+import { DEFAULT_GOAL, type Goal, type Policy } from "./config.js";
 import { readReceipts } from "./receipt.js";
 import { priceText } from "./spend.js";
 import type { StepContext, StepFn, StepResult } from "./steps.js";
@@ -26,8 +26,8 @@ import { leadsView } from "./view-leads.js";
 import { reportView, type ReportView } from "./view-report.js";
 import { runsView } from "./view-runs.js";
 import { fillAll, blank } from "./executors.js";
-import { codeOf, learnedOf, type Learned } from "./learned.js";
-import { examine, lessonFor, letAnswer, standingOf, type CodeStanding, type SchoolDeps, type StandingDeps } from "./lesson.js";
+import { checksIn, codeOf, learnedOf, type Learned } from "./learned.js";
+import { examine, goalFor, lessonFor, letAnswer, shownSoFar, standingOf, type CodeStanding, type SchoolDeps, type Shown, type StandingDeps } from "./lesson.js";
 
 export * from "./view-anatomy.js";
 export * from "./view-leads.js";
@@ -75,7 +75,7 @@ export interface CellSummary {
    * so the cell that decides — the nurse — can decide from an observation instead of reaching for the
    * journal itself (invariant 7).
    */
-  stability?: { step: string; executor: string; measured?: number; shadow?: ShadowEvidence; code?: CodeStanding }[];
+  stability?: { step: string; executor: string; measured?: number; shadow?: Shown; goal?: Goal; code?: CodeStanding }[];
   /**
    * The cell's console-tab declaration, carried through so a nav can be a PROJECTION of the manifests.
    * Plug in a cartridge with a [ui] block and its tab appears; remove it and the tab goes. Nobody
@@ -179,15 +179,11 @@ export interface ObserveDeps {
 
 const lastEventTs = (events: StepEvent[]): string | undefined => events[events.length - 1]?.ts;
 
-/**
- * How much shadow evidence this step has, over the policy's window. A MEASUREMENT and nothing else:
- * how many comparisons happened and how many agreed. What counts as enough, and what a clean window
- * earns, is somebody else's call — see `genome/nurse/steps/maturation.ts`.
- */
-function shadowWindow(d: ObserveDeps, cell: string, step: string): ShadowEvidence {
-  const { window } = d.policy.codability;
-  const events = d.journal.read({ cell, step, limit: window * 5 });
-  return shadowEvidence(events, window, d.instanceRoot ? learnedOf(d.instanceRoot, cell, step)?.use : undefined);
+/** Code that answers beside a step's model: what is good enough for it here, and what it has shown. Also for a draft that this machine did not write. */
+function besideTheModel(d: ObserveDeps, cell: string, step: string, code: CodeStanding | undefined): { shadow: Shown; goal: Goal } {
+  if (code) return { shadow: code.checked, goal: code.goal };
+  const goal = d.orgRoot && d.instanceRoot ? goalFor(d.orgRoot, d.instanceRoot, cell) : DEFAULT_GOAL;
+  return { shadow: shownSoFar(d.journal, cell, step, goal), goal };
 }
 
 function summarize(d: ObserveDeps, entry: CellEntry, waiting: InboxItem[]): CellSummary {
@@ -216,8 +212,10 @@ function summarize(d: ObserveDeps, entry: CellEntry, waiting: InboxItem[]): Cell
           stability: entry.steps.map((st) => {
             const { window, minRuns } = d.policy.codability;
             const measured = measuredStability(d.journal, entry.name, st.name, window, minRuns);
-            const code = d.school && (st.executor === "ai" || st.executor === "shadow") ? standingOf(d.school, entry.name, st.name) : undefined;
-            return { step: st.name, executor: st.executor, ...(measured !== undefined ? { measured } : {}), shadow: shadowWindow(d, entry.name, st.name), ...(code ? { code } : {}) };
+            const row = { step: st.name, executor: st.executor, ...(measured !== undefined ? { measured } : {}) };
+            if (st.executor !== "ai" && st.executor !== "shadow") return row;
+            const code = d.school && standingOf(d.school, entry.name, st.name);
+            return { ...row, ...besideTheModel(d, entry.name, st.name, code), ...(code ? { code } : {}) };
           }),
         }
       : {}),
@@ -323,7 +321,10 @@ export interface LearnedView {
   standing?: CodeStanding;
   source?: string;
   version?: Learned["versions"][number];
-  shadow: ShadowEvidence;
+  shadow: Shown;
+  goal: Goal;
+  /** once it answers, the model checks one answer in so many: at first, and when as many checks as the goal asks for have held */
+  checks: { first: number; later: number };
 }
 
 /** Which step of which worker a step is about, from its `args`. */
@@ -342,7 +343,7 @@ export function makeCodeKeeper(school: SchoolDeps): StepFn {
     if (step.action === "code.keep") {
       const answers = [about.answers].flat().filter((a): a is string => typeof a === "string" && a.trim() !== "");
       const by = school.journal.read({ cell: ctx.cell }).filter((e) => e.runId === ctx.runId && e.model).at(-1)?.model;
-      return { output: { cell, step: name, ...(await examine(school, cell, name, answers, by)) } };
+      return { output: { cell, step: name, ...(await examine(school, cell, name, answers, { ...(by !== undefined ? { by } : {}), again: about.again === true })) } };
     }
     const state = String(about.state) as Learned["state"];
     if (!["trying", "on", "off"].includes(state)) throw new Error(`"${step.name}": the state is trying, on or off, and not ${JSON.stringify(about.state)}`);
@@ -374,8 +375,7 @@ export function makeObserveExecutor(deps: Omit<ObserveDeps, "nowMs"> & { now: ()
         const standing = standingOf(school, cell, name);
         const source = codeOf(school.instanceRoot, cell, name, l?.use ?? 0);
         const version = l?.versions.find((v) => v.n === l.use);
-        const shadow = shadowWindow({ ...d, instanceRoot: school.instanceRoot }, cell, name);
-        return { output: { cell, step: name, ...(standing ? { standing } : {}), ...(source !== undefined ? { source } : {}), ...(version ? { version } : {}), shadow } satisfies LearnedView };
+        return { output: { cell, step: name, ...(standing ? { standing } : {}), ...(source !== undefined ? { source } : {}), ...(version ? { version } : {}), ...besideTheModel({ ...d, ...school }, cell, name, standing), checks: checksIn(d.policy.codability.check) } satisfies LearnedView };
       }
       case "inbox":
         return { output: inboxProjection(d) };

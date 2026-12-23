@@ -63,12 +63,12 @@ export function unavailableFor(message: string, status?: number | null): number 
   return undefined;
 }
 
-/** A program that is not there or may not run is this machine's trouble; a prompt too long for a command line is its own. */
+/** A program that is not there or may not run is this machine's trouble. */
 const MACHINE = new Set(["ENOENT", "EACCES", "EAGAIN", "EMFILE", "ENFILE", "ENOMEM"]);
 
 /**
  * What `collect` or `spawn` threw, as a model failure. A call that ran out of time was sent, so its price is unknown.
- * Anything else happened before the program ran. `spawn` itself throws for some errors (a prompt over 128 KB is E2BIG).
+ * Anything else happened before the program ran. `spawn` itself throws for some errors.
  */
 export function notAnswered(e: unknown, label: string): ModelFailure {
   if (e instanceof ProcessFailure && e.started) return new ModelFailure(e.message, { cause: e });

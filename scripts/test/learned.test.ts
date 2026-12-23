@@ -39,8 +39,8 @@ module = "steps/say.mjs"
 
 /** The model's tool: it counts what it was asked, sorts letters by a rule of its own, and writes that rule down when asked to. */
 const CLAUDE = `#!/usr/bin/env node
-import { appendFileSync } from "node:fs";
-const prompt = process.argv[3];
+import { appendFileSync, readFileSync } from "node:fs";
+const prompt = readFileSync(0, "utf8");
 appendFileSync(process.env.HOME + "/asked", prompt.startsWith("Is this") ? "letter\\n" : "lesson\\n");
 const code = 'export default ({ input }) => input.text.length > 200 ? { askModel: "too long for a rule" } : { order: input.text.includes("buy") };';
 const answer = prompt.startsWith("Is this") ? JSON.stringify({ order: prompt.includes("buy") }) : "=== file: step.mjs ===\\n" + code + "\\n=== end ===";
@@ -112,7 +112,17 @@ test("a model's answers become code, and the owner lets it answer", { skip: !can
   const shown = await cli("learned", "sorter/sort");
   assert.match(shown.out, /→ version 1 .*claude-test-1.*from 24 answers/);
   assert.match(shown.out, /export default/);
-  assert.match((await cli("learned")).out, /sorter\/sort +answers since/);
+  assert.match((await cli("learned")).out, /sorter\/sort +answers since .*right in (\d+) of \1 \(\d+ of them at its exam\), and the goal is 95% of 50.*; 2 answer\(s\) of the model for \$0\.02 since the last try, and a try is due after every 20/);
+
+  const wrong = await cli("learned", "sorter", "--goal", "0.95");
+  assert.deepEqual([wrong.code, /goal is a percentage from 50 to 100, for example 95, and not 0\.95/.test(wrong.out)], [1, true], wrong.out);
+  const higher = await cli("learned", "sorter", "--goal", "100", "--sample", "2");
+  assert.match(higher.out, /✅ sorter: code answers alone once 100% of its last 2 answers are the model's as well/);
+  const rhythm = await cli("learned", "sorter", "--every", "10", "--tries", "3");
+  assert.match(rhythm.out, /100% of its last 2 answers.*After every 10 answers of the model it is written anew.*3 tries in a row/s);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, "state", "out", "config", "cells", "sorter.json"), "utf8")), { enabled: true, learned: { goal: 100, sample: 2, every: 10, tries: 3 } });
+  assert.equal((await sorted("Do let me buy a fig")).executor, "shadow", "more is asked of it now than on the day it was let on");
+  assert.match((await cli("learned", "sorter/sort")).out, /beside the model again \(its goal is higher now\), version 1: right in 2 of 2, and the goal is 100% of 2/);
   assert.match((await cli("learned", "sorter/sort", "off")).out, /off: the owner has said no/);
   assert.equal((await sorted("May I buy bread?")).executor, "ai");
   assert.ok(existsSync(join(dir, "state", "out", "learned", "sorter", "sort", "1.mjs")), "a no throws nothing away");

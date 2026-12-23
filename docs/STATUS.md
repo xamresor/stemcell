@@ -1,4 +1,4 @@
-# What works, what does not, and what comes next — 2026-12-23 · 3.31.0
+# What works, what does not, and what comes next — 2026-12-24 · 3.32.0
 
 This file answers three questions and nothing else: what already works, what is still missing, and in what order it
 gets done. How to use it is in `docs/GUIDE.md`; the whole design is in `docs/PLAIN.md`; why it is that way is in
@@ -10,7 +10,7 @@ gets done. How to use it is in `docs/GUIDE.md`; the whole design is in `docs/PLA
 | | |
 |---|---|
 | workers | 42 |
-| tests | 1160, green |
+| tests | 1193, green |
 | check suites | five: broken parcels, a clean machine, four other businesses, load, first install |
 | type check | all three levels plus the tools |
 | real work | since autumn 2026 one install reads job-board listings, judges them and drafts replies for the owner |
@@ -34,10 +34,16 @@ real kills, not with a power cut. A spent plan or a dead login makes the work wa
 for the model's service, not yet with a plan that really ran out.
 
 **From a model to code.** A step's code is written by a model from its own past answers, examined on answers that
-were kept from the writer, and answers only on the ways through it that have proved themselves. On 81 kept answers
-of a live install the code that Claude wrote for 19 cents answered 8 of 31 later cases, all of them right, and left
-23 to the model. A step that runs for real has not gone over to code yet. Code learned on one job board answered
-nothing on another one: 0 of 32, none of them wrong.
+were kept from the writer, and answers only on the ways through it that have proved themselves. On the kept answers
+of a live install, code that Claude Sonnet wrote answered 63 of 203 later letters rightly, was wrong in 6, and left
+the rest to the model. Then the whole round was run on 209 past letters of that install, in their order, with the
+four real workers and a try after every 20 answers. With the shipped goal, 95 of 50, nine tries did not get there.
+After five in a row without gain the step was marked: its code was right in 31 of 32, but sure in one letter of six,
+and the model had answered them all. With 95 of 20 code gave 68 answers by itself, 9 of them wrong, and was taken
+back at letter 205. With code from earlier rounds, drawn four ways, 95 of 50 was reached each time, at letter 174 to
+207. A step that runs for real has not gone over to code yet. Code learned on one job board knew the answer to 8 of
+32 letters of another one, none of them wrong; the goal was 26. Code from that board's own first 16 answers gave 6
+to 8 of the next 16.
 
 **What the owner says.** `stem-cell correct` gives a worker's model a standing instruction, `stem-cell rehearse` tries new
 code on the model's earlier answers, and `stem-cell measure` puts the same questions to every model on the list.

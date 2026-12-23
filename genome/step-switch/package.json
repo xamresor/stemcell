@@ -1,6 +1,6 @@
 {
   "name": "@stem-cell/step-switch",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Lets learned code answer instead of the model: it shows a person the code and its record and asks, or does the sum when the owner has said what a mistake costs.",

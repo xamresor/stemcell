@@ -67,7 +67,7 @@ test("the worker gets its answer, and sees neither the login nor the settings of
   put("home/letters/private.txt", "nobody's business");
   put("asked/.keep", "");
   // the model's tool: it notes with what it was started, and that it does see its login
-  put("bin/claude", `#!/bin/sh\nprintf '%s\\n' "$@" "login: $(cat "$HOME/.claude/login")" > ${dir}/asked/last\necho '{"result":"a plum","total_cost_usd":0.01}'\n`, 0o755);
+  put("bin/claude", `#!/bin/sh\nprintf '%s\\n' "$@" "login: $(cat "$HOME/.claude/login")" "question: $(cat)" > ${dir}/asked/last\necho '{"result":"a plum","total_cost_usd":0.01}'\n`, 0o755);
   put("state/genome/asker/cell.toml", ASKER);
   put("state/genome/asker/steps/look.mjs", LOOK);
   put("state/genome/asker/steps/say.mjs", SAY);

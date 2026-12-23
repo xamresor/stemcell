@@ -9,9 +9,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import type { spawn } from "node:child_process";
 import { CliModel } from "../src/model-cli.js";
+import { CodexCliModel } from "../src/model-codex.js";
 
 function fakeSpawn(seen: { args: string[][] }): typeof spawn {
   return ((cmd: string, args: string[]) => {
@@ -37,6 +41,24 @@ test("by default the model gets no tools, no connected services and none of the 
   assert.ok(a.includes("--strict-mcp-config"), "the services connected to the owner's account stay out");
   assert.equal(after(a, "--setting-sources"), "", "the owner's own permissions and hooks do not apply to a worker");
   assert.ok(!a.includes("--disallowedTools"), "a deny list is what let everything else through");
+});
+
+// Linux takes 128 KB for one word of a command line. Found on 2026-12-23: a model was to write code from two hundred kept
+// answers, and "spawn E2BIG" came back. A command line is also read by everybody on the machine (`ps`).
+test("the question goes in by the front door: longer than a command line may be, and in nobody's list of processes", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "question-"));
+  const program = (name: string, answer: string): string => {
+    const file = join(dir, name);
+    writeFileSync(file, `#!/usr/bin/env node\nconst said = require("node:fs").readFileSync(0, "utf8");\nconst seen = process.argv.slice(2).some((a) => a.includes("письмо"));\nconst text = said.length + " letters, " + (seen ? "seen" : "not seen") + " by others";\n${answer}\n`);
+    chmodSync(file, 0o755);
+    return file;
+  };
+  const prompt = "письмо ".repeat(50_000);
+  const claude = program("claude", 'console.log(JSON.stringify({ result: text, total_cost_usd: 0.01 }));');
+  assert.equal((await new CliModel({ command: claude }).call({ prompt, capUsd: 1 })).text, "350000 letters, not seen by others");
+  const codex = program("codex", 'console.log(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text } }));');
+  assert.equal((await new CodexCliModel({ command: codex, jail: "off", loginStatus: () => "" }).call({ prompt, capUsd: 1 })).text, "350000 letters, not seen by others");
+  rmSync(dir, { recursive: true, force: true });
 });
 
 test("a step that declared read tools gets exactly those", async () => {

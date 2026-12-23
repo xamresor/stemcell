@@ -230,16 +230,16 @@ npx tsx scripts/stem-cell.ts correct triage-lite "Titles in English."
 npx tsx scripts/stem-cell.ts correct triage-lite              # the list; --forget 1 removes the first
 ```
 
-**Try new code on old answers.** A step that has both a prompt and code (`shadow`, `canary`, code with a prompt) keeps
-its last 50 questions with the model's answers for 30 days in `out/cells/<name>/cases/`; `cases = 50` on an `ai` step
-does the same before there is any code. `stem-cell rehearse <name>/<step>` runs the code on them: free, nothing is
-sent, nothing is written.
+**Try new code on old answers.** A step with a prompt keeps its last 200 questions with the model's answers in
+`out/cells/<name>/cases/`, none of them longer than 30 days; `cases = 0` switches that off.
+`stem-cell rehearse <name>/<step>` runs the code on them: free, nothing is sent, nothing is written.
 
-**Let a model write that code.** `on step-smith` and `on step-switch`, and it goes by itself; or by hand: `learn
-<name>/<step>` has it written from the kept answers and examines it on every third one, `learned` shows how it
-stands, `learned <name>/<step> on` lets it answer. A step that shall take part keeps its answers (`cases = 50`) and
-says what counts as the same answer, when it holds free text: `[steps.compare]` in `genome/task-intake/cell.toml`
-shows how.
+**Let a model write that code.** `on step-smith` and `on step-switch`, and it goes by itself: after every 20 answers of
+the model the code is written anew and examined on every third kept one, until it gives them all or five tries in a row
+have brought nothing. By hand: `learn <name>/<step>` does it now, `learned` shows how it stands, `learned
+<name>/<step> on` lets it answer. How good and how often is the owner's word: `learned <name> --goal 95 --sample 50
+--every 20 --tries 5`. A step whose answer holds free text says what counts as the same answer: `[steps.compare]` in
+`genome/task-intake/cell.toml` shows how.
 
 ## 5. Events from outside (webhooks), and answers to them
 

@@ -14,12 +14,13 @@ import type { JournalPort, PurePort, StepEvent } from "@stem-cell/medium";
 import type { Quarantine } from "./canary.js";
 import { casesOf, countCases, type Case } from "./cases.js";
 import { recordsOf, type CompareWords } from "./compare.js";
-import { loadLayeredConfig, type Policy } from "./config.js";
+import { DEFAULT_GOAL, goalOf, loadLayeredConfig, type Goal, type Policy } from "./config.js";
 import { readCorrections, whatIsCorrected, withCorrections } from "./corrections.js";
 import { makeCodeExecutor } from "./executors.js";
 import { cellRootOf } from "./genomes.js";
-import { codeOf, fingerprint, given, inWords, keepVersion, learnedOf, noteTry, notLearnable, onProvedWays, shareOf, switchTo, tryOn, type Code, type Learned, type Marks, type Tried } from "./learned.js";
+import { codeOf, countsSince, examThatCounts, fingerprint, given, inWords, keepVersion, learnedOf, markedOf, missesOf, noteTry, notLearnable, onProvedWays, switchTo, tryOn, whyBack, type Back, type Code, type Learned, type Marks, type Tried } from "./learned.js";
 import { loadManifest, type CellManifest, type StepDef } from "./manifest.js";
+import { askedModel, isFresh, priceOfAnswer, shadowEvidence, type ShadowEvidence } from "./projections.js";
 import { rehearse, type Rehearsed } from "./rehearsal.js";
 import { hideSecrets } from "./secrets.js";
 import type { StepContext } from "./steps.js";
@@ -60,13 +61,17 @@ interface Pupil {
 /** One answer in three is for the exam. It stays there for good, so no later writer ever sees it. */
 export const isForExam = (c: Pick<Case, "runId">): boolean => createHash("sha256").update(c.runId).digest().readUInt32BE(0) % 3 === 0;
 
+type Roots = Pick<SchoolDeps, "orgRoot" | "instanceRoot">;
+const configOf = (d: Roots, cell: string, cellRoot: string): Record<string, unknown> => loadLayeredConfig<Record<string, unknown>>(d.orgRoot, cellRoot, {}, { cellName: cell, instanceRoot: d.instanceRoot });
+const questionOf = (d: Roots, cell: string, step: StepDef, config: Record<string, unknown>): string => fingerprint(step, config, whatIsCorrected(d.instanceRoot, cell));
+
 function pupilOf(d: SchoolDeps, cell: string, stepName: string): Pupil {
   const cellRoot = cellRootOf(d.orgRoot, d.instanceRoot, cell);
   if (!cell || !existsSync(join(cellRoot, "cell.toml"))) throw new Error(`there is no worker "${cell}"`);
   const manifest = loadManifest(join(cellRoot, "cell.toml"));
   const step = manifest.steps.find((s) => s.name === stepName);
   if (!step) throw new Error(`${cell} has no step "${stepName}"`);
-  const config = loadLayeredConfig<Record<string, unknown>>(d.orgRoot, cellRoot, {}, { cellName: cell, instanceRoot: d.instanceRoot });
+  const config = configOf(d, cell, cellRoot);
   const paths = { cellRoot, instanceRoot: d.instanceRoot, cellOut: join(d.instanceRoot, "out", "cells", cell), cellRuns: join(d.instanceRoot, "runs", cell) };
   const learned = learnedOf(d.instanceRoot, cell, stepName);
   const cases = casesOf(paths.cellOut, stepName);
@@ -75,7 +80,7 @@ function pupilOf(d: SchoolDeps, cell: string, stepName: string): Pupil {
     step,
     config,
     paths,
-    question: fingerprint(step, config, whatIsCorrected(d.instanceRoot, cell)),
+    question: questionOf(d, cell, step, config),
     ...(learned ? { learned } : {}),
     cases,
     kept: cases.length,
@@ -115,7 +120,7 @@ const example = (p: Pupil, c: Case, n: number): string => {
   return hideSecrets(`--- example ${n}\nGIVEN: ${cut(JSON.stringify(given(p.step, { input: c.input, state: c.state, config: p.config })), MAX_EXAMPLE)}\nANSWER: ${cut(answer, MAX_EXAMPLE)}`);
 };
 
-/** The newest ones, but from every kind of decision in turn: an answer that was given twice in fifty has to be among them. */
+/** The newest ones, but from every kind of decision in turn: an answer that was given only twice has to be among them. */
 function chosen(p: Pupil, cases: Case[]): Case[] {
   const kinds = new Map<string, Case[]>();
   for (const c of [...cases].reverse()) {
@@ -128,11 +133,12 @@ function chosen(p: Pupil, cases: Case[]): Case[] {
   return inTurn.filter((c) => (room -= example(p, c, 0).length) >= 0).sort((a, b) => (a.at < b.at ? -1 : 1));
 }
 
-function whyNothing(d: SchoolDeps, p: Pupil): string | undefined {
+/** `missed`: that says something about the step, and it is a try like any other. The rest will be different tomorrow, or somewhere else. */
+function whyNothing(d: SchoolDeps, p: Pupil): { said: string; missed?: true } | undefined {
   const at = `${p.manifest.name}/${p.step.name}`;
   const never = notLearnable(p.step);
-  if (never) return `${at} cannot become code: ${never}`;
-  if (!d.pure) return "code that a model wrote is run only in a jail, and this process has none";
+  if (never) return { said: `${at} cannot become code: ${never}` };
+  if (!d.pure) return { said: "code that a model wrote is run only in a jail, and this process has none" };
   const { mine } = d;
   const theirs = d.modelOf(p.manifest.name);
   const seen = (c: Case): boolean => mine?.own === true || (mine?.provider !== undefined && (c.provider ?? theirs?.provider) === mine.provider);
@@ -141,10 +147,10 @@ function whyNothing(d: SchoolDeps, p: Pupil): string | undefined {
   const hidden = p.cases.filter(isForExam).length;
   if (hidden < 1 || p.cases.length - hidden < 2) {
     const elsewhere = unseen ? `; ${unseen} more went to a model of somebody else, and they are not shown to ${mine?.provider ?? "this one"}` : "";
-    return `${at} has ${p.cases.length} kept answer(s), and that is too few to write from and to examine with${elsewhere}`;
+    return { said: `${at} has ${p.cases.length} kept answer(s), and that is too few to write from and to examine with${elsewhere}` };
   }
   const kinds = new Set(p.cases.map((c) => decisionIn(p.step, c.output))).size;
-  if (!p.step.compare && kinds > p.cases.length / 2) return `${at} gives a new text almost every time (${kinds} different ones in ${p.cases.length}). If one field of it is the decision, name it under [steps.compare]`;
+  if (!p.step.compare && kinds > p.cases.length / 2) return { said: `${at} gives a new text almost every time (${kinds} different ones in ${p.cases.length}). If one field of it is the decision, name it under [steps.compare]`, missed: true };
   return undefined;
 }
 
@@ -158,7 +164,7 @@ const SHAPE = {
 export async function lessonFor(d: SchoolDeps, cell: string, step: string): Promise<Lesson> {
   const p = pupilOf(d, cell, step);
   const nothing = whyNothing(d, p);
-  if (nothing) return { nothing, question: "", decision: "", examples: "", shown: 0, exam: 0, now: "" };
+  if (nothing) return { nothing: nothing.said, question: "", decision: "", examples: "", shown: 0, exam: 0, now: "" };
   const shown = chosen(p, p.cases.filter((c) => !isForExam(c)));
   const { compare } = p.step;
   const inUse = codeInUse(d, p);
@@ -267,11 +273,22 @@ export function wordsOfLetters(d: SchoolDeps, cell: string, step: string, source
   return wordsOfOne(source, textsOf(p), p.step.prompt);
 }
 
-/** Code that is right as often as the owner asks for comes first, then the code that settles more. */
-const betterThan = (a: Marks, b: Marks | undefined, agreeAt: number): boolean => {
+/**
+ * A try has brought something when the new code settles so much more of the exam than the one that is there. Each version
+ * begins anew to prove itself, and for one letter in a hundred that is a bad bargain.
+ *
+ * COUNTED 2026-12-23 by simulation, a thousand letters: without it the tries went on until the 526th, in four steps of a
+ * hundred to the end, and the code answered 64% of the letters by itself. With five in a hundred the last try is at the
+ * 446th, and it answers 62%.
+ */
+const WORTH_IT = 0.05;
+
+/** Code that is right as often as the owner asks for comes first, then the code that settles more: `by` so much of the exam. */
+const betterThan = (a: Marks, b: Marks | undefined, { goal }: Goal, by = 0): boolean => {
   if (!b) return true;
-  const right = (m: Marks): number => (m.agreed && m.agreed / (m.agreed + m.differed) >= agreeAt - 1e-9 ? 1 : 0);
-  return right(a) - right(b) > 0 || (right(a) === right(b) && a.agreed - a.differed > b.agreed - b.differed);
+  const right = (m: Marks): number => (m.agreed && (100 * m.agreed) / (m.agreed + m.differed) >= goal - 1e-9 ? 1 : 0);
+  const more = a.agreed - a.differed - (b.agreed - b.differed);
+  return right(a) - right(b) > 0 || (right(a) === right(b) && more > 0 && more >= by * markedOf(a) - 1e-9);
 };
 
 /** How the step does without the new code, in the answers that count. Undefined: a model gives all of them. */
@@ -288,20 +305,25 @@ export interface Kept {
   version?: number;
   exam?: Marks;
   before?: Marks;
+  /** the code did not run at all, and this is why: its writer can put that right without another look at the letters */
+  broken?: string;
 }
 
-/** The exam. The best of the written codes is kept when it does better than what is there, and the try is noted either way. */
-export async function examine(d: SchoolDeps, cell: string, step: string, answers: string[], by?: string): Promise<Kept> {
+/**
+ * The exam. The best of the written codes is kept when it does better than what is there, and the try is noted either way.
+ * `by`: the model that has written them. `again`: they are the second go of a try that is noted already.
+ */
+export async function examine(d: SchoolDeps, cell: string, step: string, answers: string[], { by, again }: { by?: string; again?: boolean } = {}): Promise<Kept> {
   const p = pupilOf(d, cell, step);
   const nothing = whyNothing(d, p);
   const at = new Date(d.now()).toISOString();
-  const goOn = (said: string, share: number, refused?: string): Kept => {
+  const goOn = (said: string, missed = false, refused?: string): Kept => {
     // written down too, or the same would be asked again after every run
-    if (!notLearnable(p.step)) noteTry(d.instanceRoot, cell, step, { at, from: p.kept, share, said, question: p.question, ...(refused !== undefined ? { refused } : {}) });
+    if (!notLearnable(p.step)) noteTry(d.instanceRoot, cell, step, { at, said, question: p.question, missed: missed && !again, ...(refused !== undefined ? { refused } : {}) });
     return { kept: false, said };
   };
-  if (nothing) return goOn(nothing, p.learned?.tried?.share ?? 0);
-  const { agreeAt } = d.policy.codability;
+  if (nothing) return goOn(nothing.said, nothing.missed);
+  const goal = goalOf(d.orgRoot, d.instanceRoot, cell);
   const before = await marksNow(d, p, isForExam);
   let best: { source: string; marks: Marks; broken?: string } | undefined;
   let why = "";
@@ -314,13 +336,14 @@ export async function examine(d: SchoolDeps, cell: string, step: string, answers
     }
     const rows = (await wouldDo(d, p, { source: source! })).filter((_, i) => isForExam(p.cases[i]!));
     const marks = marksOf(rows);
-    const broken = marks.failed === rows.length ? (rows[0]?.note ?? "it breaks") : undefined;
-    if (!best || betterThan(marks, best.marks, agreeAt)) best = { source: source!, marks, ...(broken !== undefined ? { broken } : {}) };
+    const broken = marks.failed === rows.length ? (rows[0]?.note ?? "it breaks").slice(0, 500) : undefined;
+    if (!best || betterThan(marks, best.marks, goal)) best = { source: source!, marks, ...(broken !== undefined ? { broken } : {}) };
   }
-  if (!best?.marks.agreed || !betterThan(best.marks, before, agreeAt)) {
-    const did = best?.broken !== undefined ? `does not run (${best.broken.slice(0, 200)})` : best && `gave ${inWords(best.marks)} at the exam`;
+  if (!best?.marks.agreed || !betterThan(best.marks, before, goal, WORTH_IT)) {
+    const did = best?.broken !== undefined ? `does not run (${best.broken})` : best && `gave ${inWords(best.marks)} at the exam`;
     const said = best ? `the new code ${did}, ${before ? `and the one there gives ${inWords(before)}, so it stays` : "so nothing was kept"}` : `nothing was kept: ${why}`;
-    return { ...goOn(said, (before && shareOf(before)) ?? 0, best?.source), ...(best ? { exam: best.marks } : {}), ...(before ? { before } : {}) };
+    const broken = best ? best.broken : why;
+    return { ...goOn(said, true, best?.source), ...(best ? { exam: best.marks } : {}), ...(before ? { before } : {}), ...(broken ? { broken } : {}) };
   }
   const single = wordsOfOne(best.source, textsOf(p), p.step.prompt);
   const l = keepVersion(d.instanceRoot, cell, step, { source: best.source, question: p.question, at, from: p.kept, exam: best.marks, ...(by ? { by } : {}), ...(single.length ? { single } : {}) });
@@ -332,9 +355,11 @@ export async function examine(d: SchoolDeps, cell: string, step: string, answers
  * count, and no letter goes anywhere. What the giver says of it decides nothing. When it is good it begins beside the
  * model, as every new code does.
  *
- * MEASURED 2026-12-23 with a live bot that reads job offers. Code learned from the offers of one site gave 13 of 22 of its
- * later answers, and of the answers on two other sites 0 of 32 and 2 of 91. It was wrong in none of them: it knew the words
- * of its own site. So a skill is for a machine that gets the same kind of letters, and these numbers say so in a second.
+ * MEASURED 2026-12-23 with a live bot that reads job offers. Code learned from 43 offers of one site gave 16 of 22 of its
+ * other answers, and of the answers on two other sites 8 of 32 and 8 of 93, none of them wrong. (Before the writer was told to
+ * begin with the question: 0 of 32 and 2 of 91.) On such a site 16 answers of its own were worth more: code learned from
+ * them gave 6 and 8 of the next 16 by itself, and behind that code the one from the other site added nothing. So a skill is
+ * for a machine that gets the same kind of letters, and these numbers say so in a second.
  */
 export async function examineGiven(d: SchoolDeps, cell: string, step: string, theirs: { source: string; given: string; by?: string }): Promise<Kept> {
   const p = pupilOf(d, cell, step);
@@ -350,7 +375,7 @@ export async function examineGiven(d: SchoolDeps, cell: string, step: string, th
   const exam = marksOf(onProvedWays(rows, theirs.source, d.policy.codability.wayAt));
   const has = { exam, ...(before ? { before } : {}) };
   if (rows.length && !says.agreed) return { kept: false, said: `it is no good for this machine: ${inWords(says)}`, ...has };
-  if (!betterThan(exam, before, d.policy.codability.agreeAt)) return { kept: false, said: `it may give ${inWords(exam)} by itself here, and what is here gives ${inWords(before!)}, so that stays`, ...has };
+  if (!betterThan(exam, before, goalOf(d.orgRoot, d.instanceRoot, cell))) return { kept: false, said: `it may give ${inWords(exam)} by itself here, and what is here gives ${inWords(before!)}, so that stays`, ...has };
   const l = keepVersion(d.instanceRoot, cell, step, { source: theirs.source, question: p.question, at: new Date(d.now()).toISOString(), from: 0, exam, given: theirs.given, ...(theirs.by !== undefined ? { by: theirs.by } : {}) });
   const said = rows.length
     ? `here it gives ${inWords(says)}. By itself it may give ${exam.agreed ? `${exam.agreed} of them` : "none of them"} today: the rest of it has not been proved here yet`
@@ -364,7 +389,8 @@ export function letAnswer(d: Pick<SchoolDeps, "orgRoot" | "instanceRoot" | "quar
   const never = notLearnable(p.step);
   if (never) throw new Error(`${cell}/${step} cannot be answered by code of this machine: ${never}`);
   if ((to.use ?? p.learned?.use ?? 0) === 0 && to.state !== "off" && p.step.executor !== "shadow") throw new Error(`${cell}/${step} has no code yet`);
-  const l = switchTo(d.instanceRoot, cell, step, { ...to, at: new Date(d.now()).toISOString(), question: p.question });
+  const lost = d.quarantine?.entry(cell, step)?.since;
+  const l = switchTo(d.instanceRoot, cell, step, { ...to, at: new Date(d.now()).toISOString(), question: p.question, goal: goalOf(d.orgRoot, d.instanceRoot, cell), ...(lost !== undefined ? { lost } : {}) });
   d.quarantine?.clear(cell, step);
   return l;
 }
@@ -374,30 +400,53 @@ export interface CodeStanding {
   stateSince?: string;
   version: number;
   /**
-   * Codability: the share of the model's answers that the code gives as well. `now` in the last window of runs, `was`
-   * before that: in the runs since the last try when there are enough of them, and at its exam when there are not.
+   * Codability: the share of the model's answers that the code in use gives as well, in its last runs, and of how many runs
+   * that is a share. `was`: the same on the day of the last try.
    */
-  was?: number;
   now?: number;
+  nowOf?: number;
+  was?: number;
+  wasOf?: number;
+  /** that is as much as the goal asks for: nothing is left to write */
+  covered?: true;
   /** when somebody last tried to write code for it */
   tried?: string;
-  /** what has passed since then, or ever; no more than the last MANY runs are counted */
+  /** so often the model has answered since then, or ever, and for so much. What the code answers alone teaches nobody anything */
   runs: number;
   usd: number;
-  /** answers kept now, and at the last try */
+  /** what one answer of the model costs; absent where nobody knows, or where it costs nothing */
+  usdEach?: number;
+  /** answers kept now */
   examples: number;
-  from?: number;
-  /** the question has changed since, or the code has begun to differ: it is beside the model again */
-  back?: boolean;
+  /** so many tries in a row have brought nothing. As many as its owner allows: nobody tries any more */
+  misses?: number;
+  givenUp?: true;
+  /** what is good enough here, and what the code in use has shown of it so far */
+  goal: Goal;
+  checked: Shown;
+  /** it was let on, and it is beside the model again */
+  back?: Back;
+}
+
+/** The last answers of a code, wherever the model was asked as well. They count since then. */
+export interface Shown extends ShadowEvidence {
+  since?: string;
+  /** so many of them are answers of its exam */
+  exam?: number;
 }
 
 const round = (n: number): number => Math.round(n * 1e4) / 1e4;
 
+/** How a code does is what it did in its last runs, and in no more of them than this: a good year does not hide a bad week. */
+const LATE = 50;
+
 /** How often the code was sure, times how often it was right where somebody looked. */
-function codability(runs: StepEvent[]): number {
-  const compared = runs.filter((e) => e.shadowMatched !== undefined);
+function codability(runs: StepEvent[], least: number): { share: number; of: number } | undefined {
+  const late = runs.slice(-LATE);
+  if (late.length < least) return undefined;
+  const compared = late.filter((e) => e.shadowMatched !== undefined);
   const right = compared.length ? compared.filter((e) => e.shadowMatched).length / compared.length : 1;
-  return (1 - runs.filter((e) => e.unsure).length / runs.length) * right;
+  return { share: round((1 - late.filter((e) => e.unsure).length / late.length) * right), of: late.length };
 }
 
 /** A page asks this about every step of every worker, so it does not read a journal of years. */
@@ -406,27 +455,84 @@ const MANY = 1000;
 /** What it takes to say where a step stands. */
 export type StandingDeps = Pick<SchoolDeps, "orgRoot" | "instanceRoot" | "journal" | "policy" | "quarantine">;
 
+/** The code has to be sure at least once in so many runs, or its sample is never full. Then it is worth little anyway. */
+const RUNS_PER_ANSWER = 20;
+
+/** A wrong number in a file stops its worker and is said there. A page about all the workers opens all the same. */
+export function goalFor(orgRoot: string, instanceRoot: string, cell: string): Goal {
+  try {
+    return goalOf(orgRoot, instanceRoot, cell);
+  } catch {
+    return DEFAULT_GOAL;
+  }
+}
+
+/** What the model is asked in a step today. A file that cannot be read is no other question: see `goalFor`. */
+function askedToday(d: Roots, cell: string, cellRoot: string, step: StepDef, before: string): string {
+  try {
+    return questionOf(d, cell, step, configOf(d, cell, cellRoot));
+  } catch {
+    return before;
+  }
+}
+
+/** So much of the sample there is by now. A MEASUREMENT and nothing else: what it earns is somebody else's call. */
+export function shownSoFar(journal: JournalPort, cell: string, step: string, { sample }: Pick<Goal, "sample">, version?: number, since?: string): Shown {
+  const events = journal.read({ cell, step, limit: sample * RUNS_PER_ANSWER, ...(since !== undefined ? { since } : {}) });
+  return { ...shadowEvidence(events, sample, version), ...(since !== undefined ? { since } : {}) };
+}
+
+/** Where the runs are not enough yet, the exam fills up the sample. Its mistakes come first, so that room is found for each. */
+function filledUp(ran: Shown, exam: Marks, sample: number): Shown {
+  const n = Math.min(sample - ran.judged, exam.agreed + exam.differed);
+  return n > 0 ? { ...ran, judged: ran.judged + n, matched: ran.matched + Math.max(0, n - exam.differed), exam: n } : ran;
+}
+
 /** Where a step stands on its way to code, from the journal. Undefined: it never will be code. */
 export function standingOf(d: StandingDeps, cell: string, stepName: string): CodeStanding | undefined {
   const root = cellRootOf(d.orgRoot, d.instanceRoot, cell);
   const step = existsSync(join(root, "cell.toml")) ? loadManifest(join(root, "cell.toml")).steps.find((s) => s.name === stepName) : undefined;
   if (!step || notLearnable(step)) return undefined;
+  const goal = goalFor(d.orgRoot, d.instanceRoot, cell);
+  const all = d.journal.read({ cell, step: stepName, limit: Math.max(MANY, goal.every * RUNS_PER_ANSWER) }).filter(isFresh);
+  const asked = all.filter(askedModel);
+  const usdEach = priceOfAnswer(asked);
   const l = learnedOf(d.instanceRoot, cell, stepName);
-  const since = l?.tried?.at;
-  const { window, minRuns } = d.policy.codability;
-  const events = d.journal.read({ cell, step: stepName, limit: MANY, ...(since !== undefined ? { since } : {}) }).filter((e) => !e.replayed && (e.status ?? "ok") === "ok");
-  const mine = events.filter((e) => (e.learned ?? 0) === (l?.use ?? 0) && (e.shadowMatched !== undefined || e.unsure || e.executor === "code"));
-  const earlier = mine.slice(0, -window);
-  const was = earlier.length >= window ? codability(earlier) : l?.tried?.share;
+  const tried = l?.tried?.at;
+  const fresh = tried === undefined ? asked : asked.filter((e) => e.ts >= tried);
+  // the whole life of the code in use, and not only what came after the last try: a try that brought nothing changes nothing
+  const mine = all.filter((e) => (e.learned ?? 0) === (l?.use ?? 0) && (e.shadowMatched !== undefined || e.unsure || e.executor === "code"));
+  const now = codability(mine, d.policy.codability.minRuns);
+  const was = tried === undefined ? undefined : codability(mine.filter((e) => e.ts < tried), d.policy.codability.minRuns);
   return {
-    ...(l ? { state: l.state, stateSince: l.since } : {}),
     version: l?.use ?? 0,
-    ...(was !== undefined ? { was: round(was) } : {}),
-    ...(l?.tried ? { from: l.tried.from, tried: l.tried.at } : {}),
-    ...(mine.length >= minRuns ? { now: round(codability(mine.slice(-window))) } : {}),
-    runs: events.length,
-    usd: round(events.reduce((sum, e) => sum + (e.costUsd ?? 0) + (e.countedUsd ?? 0), 0)),
+    ...(now ? { now: now.share, nowOf: now.of } : {}),
+    ...(was ? { was: was.share, wasOf: was.of } : {}),
+    ...(now && 100 * now.share >= goal.goal - 1e-9 ? { covered: true } : {}),
+    ...(tried !== undefined ? { tried } : {}),
+    runs: fresh.length,
+    usd: round(fresh.reduce((sum, e) => sum + (e.costUsd ?? 0) + (e.countedUsd ?? 0), 0)),
+    ...(usdEach !== undefined ? { usdEach: round(usdEach) } : {}),
     examples: countCases(join(d.instanceRoot, "out", "cells", cell), stepName),
-    ...(l?.state === "on" && d.quarantine?.has(cell, stepName) ? { back: true } : {}),
+    goal,
+    ...(l ? learnedSoFar(d, cell, step, l, goal, askedToday(d, cell, root, step, l.question)) : { checked: shownSoFar(d.journal, cell, stepName, goal) }),
+  };
+}
+
+/** What is known only where this machine has tried to write code, or its owner has said who answers. */
+function learnedSoFar(d: StandingDeps, cell: string, step: StepDef, l: Learned, goal: Goal, today: string): Pick<CodeStanding, "state" | "stateSince" | "misses" | "givenUp" | "checked" | "back"> {
+  const lost = d.quarantine?.entry(cell, step.name)?.since;
+  const back = whyBack(l, goal, today, lost);
+  const misses = missesOf(l, today);
+  const since = countsSince(d.instanceRoot, cell, step.name, l, today, lost);
+  const ran = since === undefined ? { judged: 0, matched: 0 } : shownSoFar(d.journal, cell, step.name, goal, l.use, since || undefined);
+  const exam = examThatCounts(l, today, since);
+  return {
+    state: l.state,
+    stateSince: l.since,
+    ...(misses ? { misses } : {}),
+    ...(misses >= goal.tries ? { givenUp: true } : {}),
+    checked: exam ? filledUp(ran, exam, goal.sample) : ran,
+    ...(back ? { back } : {}),
   };
 }

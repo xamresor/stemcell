@@ -16,6 +16,7 @@
 //      it does not edit your source.
 import { createHash } from "node:crypto";
 import { loadJson, saveJson, type JournalPort } from "@stem-cell/medium";
+import type { Goal } from "./config.js";
 
 /** Deterministic sampling: no RNG, so a run's behaviour is reproducible from its runId. */
 export function shouldSample(rate: number, runId: string, step: string): boolean {
@@ -71,15 +72,28 @@ export interface CanaryVerdict {
   confirmedOn?: string;
 }
 
+/** Some of a step's runs are not sure, and only some of the others are checked: so far back a full sample lies. */
+const RUNS_PER_CHECK = 100;
+
+/** The last checks of a version since it was let on, no more than the goal wants. */
+export function checksOf(journal: JournalPort, cell: string, step: string, o: { version: number; since: string; goal: Goal }): { of: number; differed: number } {
+  const checks = journal
+    .read({ cell, step, since: o.since, limit: o.goal.sample * RUNS_PER_CHECK })
+    .filter((e) => e.canary === true && e.shadowMatched !== undefined && (e.learned ?? 0) === o.version)
+    .slice(-o.goal.sample);
+  return { of: checks.length, differed: checks.filter((e) => e.shadowMatched === false).length };
+}
+
 /**
- * Has code that this machine learned stopped giving the model's answers? Looks at its last checks, whatever they were
- * about. The rule below waits for the same input class twice, and no two letters are the same, so there it would wait
- * for ever.
+ * Has code that this machine learned stopped being as good as its owner wants it? Looks at its last checks, whatever they
+ * were about. The rule below waits for the same input class twice, and no two letters are the same, so there it would
+ * wait for ever.
+ *
+ * One difference may be the model's mood. Whoever asks for a hundred of a hundred leaves no room for moods.
  */
-export function hasDrifted(journal: JournalPort, cell: string, step: string, o: { version: number; since: string; window: number; confirmAfter: number; agreeAt: number }): boolean {
-  const checks = journal.read({ cell, step, since: o.since }).filter((e) => e.canary === true && e.shadowMatched !== undefined && (e.learned ?? 0) === o.version).slice(-o.window);
-  const differed = checks.filter((e) => e.shadowMatched === false).length;
-  return differed >= o.confirmAfter && (checks.length - differed) / checks.length < o.agreeAt - 1e-9;
+export function hasDrifted(journal: JournalPort, cell: string, step: string, o: { version: number; since: string; goal: Goal; confirmAfter: number }): boolean {
+  const { of, differed } = checksOf(journal, cell, step, o);
+  return differed >= (o.goal.goal === 100 ? 1 : o.confirmAfter) && (100 * (of - differed)) / of < o.goal.goal - 1e-9;
 }
 
 /**

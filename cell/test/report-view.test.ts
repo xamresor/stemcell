@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { MemoryJournal, type StepEvent } from "@stem-cell/medium";
+import { DEFAULT_GOAL } from "../src/config.js";
 import { writeRunLine } from "../src/run-line.js";
 import { reportView, type ReportDeps } from "../src/view-report.js";
 
@@ -52,6 +53,8 @@ test("the money: who took it, and what code has answered where the model was ask
   const r = told([ai(20 * DAY, 0.02), ai(6 * DAY, 0.04), code, code, { ...code, unsure: true, costUsd: 0.03 }, { ...code, resumed: true }, { ago: HOUR, cell: "page", runId: "serve:page:1" }]);
   assert.deepEqual(r.saved, [{ cell: "judge", step: "sort", answers: 2, usd: 0.06 }]);
   assert.deepEqual([r.asked, r.price, r.budget], [2, "$0.07", { spentUsd: 1, limitUsd: 3 }]);
+  const checked = told([ai(6 * DAY, 0.04), code, { ...code, canary: true, shadowMatched: true, costUsd: 0.04 }]);
+  assert.deepEqual([checked.saved[0]!.answers, checked.asked], [1, 2], "an answer that the model was asked for as well, to check it, has saved nothing");
   assert.deepEqual(r.workers.map((w) => [w.cell, w.runs]), [["judge", 5]], "somebody who looks at a page is no work");
   const onPlan = told([{ ago: 6 * DAY, step: "sort", executor: "ai", onPlan: true }, { ago: DAY, step: "sort", learned: 1 }]);
   assert.deepEqual(onPlan.saved, [{ cell: "reader", step: "sort", answers: 1 }]);
@@ -72,7 +75,7 @@ test("what waits, what was given up, and the steps that are on their way to code
   const r = told([], {
     workers: [{ name: "a", steps: ["sort"] }, { name: "b", steps: ["write"] }],
     delivery: { waiting: (c) => ({ count: c === "a" ? 2 : 0 }), deadCount: (c) => (c === "a" ? 1 : 0) },
-    standing: (cell) => ({ version: cell === "a" ? 2 : 0, runs: 9, usd: 0, examples: 9, ...(cell === "a" ? { state: "on" as const } : {}) }),
+    standing: (cell) => ({ version: cell === "a" ? 2 : 0, runs: 9, usd: 0, examples: 9, goal: DEFAULT_GOAL, checked: { judged: 50, matched: 48 }, ...(cell === "a" ? { state: "on" as const } : {}) }),
   });
   assert.deepEqual(r.queue, [{ cell: "a", waiting: 2, dead: 1 }]);
   assert.deepEqual(r.code.map((c) => [c.cell, c.state, c.version]), [["a", "on", 2]]);

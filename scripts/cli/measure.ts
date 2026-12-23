@@ -33,17 +33,17 @@ function table(rows: string[][]): void {
 }
 
 /**
- * The cheapest one that agrees as often as the owner's policy asks of code. The choice stays a person's.
+ * The cheapest one that agrees as often as this worker's goal asks of code. The choice stays a person's.
  *
  * One of them is usually compared with its own answers. The first real trial recommended that one: Haiku had agreed
  * with Haiku five times of five (2026-12-23). So it is only the price to beat, and never the advice.
  */
-function advice(r: Measured, agreeAt: number, now: string | undefined): string {
+function advice(r: Measured, goal: number, now: string | undefined): string {
   const self = r.models.find((m) => m.self);
   const [best] = r.models
-    .filter((m) => m !== self && m.compared && !m.failed && !m.out && m.agreed / m.compared >= agreeAt - 1e-9 && (!self || dear(m) < dear(self)))
+    .filter((m) => m !== self && m.compared && !m.failed && !m.out && (100 * m.agreed) / m.compared >= goal - 1e-9 && (!self || dear(m) < dear(self)))
     .sort((a, b) => dear(a) - dear(b));
-  if (!best) return self ? `no cheaper one answers like ${self.name} as often as the policy asks (${agreeAt * 100}%)` : `none agrees as often as the policy asks (${agreeAt * 100}%)`;
+  if (!best) return self ? `no cheaper one answers like ${self.name} as often as this worker's goal asks (${goal}%)` : `none agrees as often as this worker's goal asks (${goal}%)`;
   if (best.name === now) return `${best.name} is the cheapest that agrees often enough, and it is the one this worker asks`;
   return `${best.name} is the cheapest that agrees often enough. To give it to this worker: stem-cell models use ${best.name} --for ${r.cell}`;
 }
@@ -101,7 +101,7 @@ export async function measureCmd(m: Medium, args: Args): Promise<number> {
   else if (r.models.some((x) => x.compared)) {
     const own = r.models.find((x) => x.self && x.name !== r.reference);
     if (own) console.log(`the answers then are ${own.name}'s own, so this counts who answers like it, not who is right. Look at the ones that differ, or take a stronger one as the measure: --reference <name>`);
-    console.log(advice(r, cell.policy.codability.agreeAt, ownersModel(INSTANCE, cell.manifest.name) ?? m.models!.default));
+    console.log(advice(r, cell.goal.goal, ownersModel(INSTANCE, cell.manifest.name) ?? m.models!.default));
     if (r.cases.length < FEW) console.log(`${r.cases.length} question(s) are few: one answer more or less is ${Math.round(100 / r.cases.length)}% of the count`);
   }
   return 0;

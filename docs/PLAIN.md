@@ -97,14 +97,20 @@ call to the model is gone.
 
 A model writes this code itself, from the answers it gave before. Every third answer is kept back, and the code has to
 pass an exam on those. It may say "not sure" there; it may not be wrong. Then it runs silently next to the model and
-the answers are compared. Only after that you are asked whether the code shall answer. If it starts making mistakes
-later, the step goes back to the model.
+the answers are compared. The goal: of the last fifty answers of the code, 95% are the same as the model's. When it is
+there, you are asked whether the code shall answer. The model goes on checking some of its answers, more of them at first.
+If the code is wrong more often later, the step goes back to the model.
+
+The code is written after every twenty answers of the model, each time with more to learn from, until it can give them
+all. Some steps cannot be written as rules. When five tries in a row have brought nothing, the step gets a mark that says
+so, and nobody tries any more. What the code can do it goes on doing, and the model does the rest. You can change all
+these numbers for each worker, and code that reaches a goal of yours then begins by itself.
 
 Code meets cases its rules say nothing about. It then says "not sure", and the model answers that one case. The same
 holds for a part of the code that has not been right on a real case yet.
 
-One more check is whether the rewrite pays off: it makes sense only when the saving is larger than what the rewrite
-takes. So the code is written anew when enough has changed, and not every week.
+The rewriting costs something too: two to five dollars of a model's work for one step, by our count. A step that is asked
+a hundred times a day earns that back soon. To one that is asked twice a week you can say no.
 
 ## How it learns from what you do
 

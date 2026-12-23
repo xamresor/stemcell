@@ -197,6 +197,8 @@ export interface EngineOptions {
   learned?: ReadonlyMap<string, { version: number }>;
   /** has that code stopped giving the model's answers? Asked when a check has just differed */
   drifted?: (step: string) => boolean;
+  /** a check has just agreed */
+  agreed?: (step: string) => void;
 }
 
 export interface StepOutcome extends Spend {
@@ -671,6 +673,7 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
     // disagrees is a draft being measured: the model is still the truth, the miss is already in the journal
     // as shadowMatched=false with its note, and that stream is what the nurse reads. Raising a code on every
     // miss would turn "the draft is not ready yet" into an alarm (2026-12-17).
+    if (shadowMatched === true && canaryRun) opts.agreed?.(step.name);
     if (shadowMatched === false && canaryRun) {
       emitDtc(opts.journal, {
         code: SPINE_CODES.CANARY_DIVERGENCE,

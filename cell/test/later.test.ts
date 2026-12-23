@@ -40,10 +40,18 @@ async function patient() {
   return { f, cell, seen };
 }
 
-test("a worker may send itself something for later, and nothing for now", async () => {
+test("what a worker sends itself for now would be lost, so it is a mistake of the step and nothing is sent", async () => {
+  const { f, cell } = await patient();
+  const lost = await cell.invoke({ emit: [{ type: "task.demo.done" }, { type: "task.demo.look_again" }] }, { type: "task.demo.asked", idempotencyKey: "lost" });
+  assert.deepEqual([lost.status, lost.emitted, f.medium.delivery.depth("listener")], ["failed", [], 0]);
+  assert.match(lost.error!, /sends "task\.demo\.look_again" to nobody but itself, and that arrives only with after_ms/);
+  f.cleanup();
+});
+
+test("a worker may send itself something for later", async () => {
   const { f, cell, seen } = await patient();
-  const first = await cell.invoke({ emit: [{ type: "task.demo.look_again", idempotency_key: "now" }, { type: "task.demo.look_again", idempotency_key: "tomorrow", after_ms: 24 * HOUR }] }, { type: "task.demo.asked", idempotencyKey: "a" });
-  assert.deepEqual(first.emitted.map((e) => e.delivered), [[], ["patient"]]);
+  const first = await cell.invoke({ emit: { type: "task.demo.look_again", idempotency_key: "tomorrow", after_ms: 24 * HOUR } }, { type: "task.demo.asked", idempotencyKey: "a" });
+  assert.deepEqual(first.emitted.map((e) => e.delivered), [["patient"]]);
   assert.deepEqual(await cell.pump(5), [], "it is not due yet, and it costs nothing");
   assert.equal(f.medium.delivery.depth("patient"), 0);
   f.medium.clock.advance(24 * HOUR);

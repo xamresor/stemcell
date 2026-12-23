@@ -20,7 +20,7 @@ import type { StepContext, StepResult } from "@stem-cell/cell";
 import { advise, type Advisory, type CheckResult } from "./advise.js";
 import { initialRecord, judge, type CellRecord, type JudgeSettings, type Transition } from "./judge.js";
 import { writeJsonAtomic } from "./json-file.js";
-import { promotionReady, timeToWrite, type CodeStanding, type RewriteSettings, type ShadowEvidence } from "./maturation.js";
+import { promotionReady, timeToWrite, type CodeStanding, type Goal, type RewriteSettings, type ShadowEvidence } from "./maturation.js";
 
 export interface NurseSettings extends JudgeSettings {
   /** steps.length above this → a complexity verdict; undefined = the check is off */
@@ -28,12 +28,10 @@ export interface NurseSettings extends JudgeSettings {
   /** measured stability at or above this on an ai step → a codability verdict; undefined = off */
   codifiabilityMin?: number;
   /**
-   * How many clean shadow comparisons license the word `codable`. Undefined = judge on stability
-   * alone, which is the weaker signal, and the advisory says so out loud.
+   * Say `codable` of a step whose answers do not change, though no code has ever been compared with them. It
+   * is the weaker signal, and the advisory says so out loud. Without this the goal of the worker decides.
    */
-  promotionWindow?: number;
-  /** what share of that window has to agree; all of it by default */
-  promotionAgreeAt?: number;
+  onStabilityAlone?: boolean;
   /** when the code of a step is due to be written; undefined = the check is off */
   rewrite?: RewriteSettings;
 }
@@ -58,7 +56,7 @@ export const VERDICT_TYPES = {
   recovered: "task.ops.cell_recovered",
   complexity: "task.ops.complexity_exceeded",
   codable: "task.ops.step_codifiable",
-  moved: "task.ops.codability_moved",
+  gathered: "task.ops.answers_gathered",
   diagnostic: "task.ops.diagnostic_alert",
   wiring: "task.ops.wiring_broken",
 } as const;
@@ -85,7 +83,7 @@ interface OrganismSummary {
   /** the wire this cell is on — what it waits for and what it announces */
   consumes?: string[];
   produces?: string[];
-  stability?: { step: string; executor: string; measured?: number; shadow?: ShadowEvidence; code?: CodeStanding }[];
+  stability?: { step: string; executor: string; measured?: number; shadow?: ShadowEvidence & { since?: string }; goal?: Goal; code?: CodeStanding }[];
 }
 
 /**
@@ -123,7 +121,9 @@ export function sweepOnce(
   const sweepIdx = state.sweep + 1;
   // A latch speaks once. What is said while nobody listens would be used up on the day somebody does.
   const listens = (type: string): boolean => cells.some((c) => c.consumes?.includes(type));
-  const [somebodyWrites, somebodyDecides] = [listens(VERDICT_TYPES.moved), listens(VERDICT_TYPES.codable)];
+  const [somebodyWrites, somebodyDecides] = [listens(VERDICT_TYPES.gathered), listens(VERDICT_TYPES.codable)];
+  // What waits there already is about the same answers, and a second try on them brings nothing but a mark against the step.
+  const writes = cells.some((c) => c.consumes?.includes(VERDICT_TYPES.gathered) && c.backlog > 0);
   const rows: SweepRow[] = [];
   const records: Record<string, CellRecord> = { ...state.cells };
 
@@ -151,11 +151,12 @@ export function sweepOnce(
     if (settings.rewrite && somebodyWrites) {
       for (const { step, code } of c.stability ?? []) {
         if (!code) continue; // it never will be code
-        const why = timeToWrite(code, settings.rewrite, settings.promotionAgreeAt);
+        const why = timeToWrite(code, settings.rewrite);
         checks.push({
-          latchKey: `moved:${step}:${code.tried ?? "never"}`,
-          envType: VERDICT_TYPES.moved,
-          value: why ? 1 : 0,
+          // once for each try, and once more when as many answers have come again and nobody has tried: that one was lost
+          latchKey: `gathered:${step}:${code.tried ?? "never"}:${Math.floor(code.runs / code.goal.every)}`,
+          envType: VERDICT_TYPES.gathered,
+          value: writes ? undefined : why ? 1 : 0,
           condition: (v) => v === 1,
           payload: { cell: c.name, step, ...code },
           detail: `code-check: ${why ?? ""}`,
@@ -166,24 +167,26 @@ export function sweepOnce(
       for (const st of c.stability ?? []) {
         if (st.executor !== "ai" && st.executor !== "shadow") continue; // only a step the model answers can become code
         if (st.code?.state === "off" || (st.code?.state === "on" && !st.code.back)) continue; // somebody has decided
-        // a new version has everything to prove, whatever was said about the one before
-        const latchKey = `codable:${st.step}${st.code?.version || somebodyDecides ? `:${st.code?.version ?? 0}${somebodyDecides ? ":told" : ""}` : ""}`;
+        // A new version has everything to prove, whatever was said about the one before. So has one that lost its place,
+        // and one that its owner has told to go on learning: they are counted anew, and that is an episode of its own.
+        const latchKey = `codable:${st.step}${st.code?.version || somebodyDecides ? `:${st.code?.version ?? 0}:${st.shadow?.since ?? ""}${somebodyDecides ? ":told" : ""}` : ""}`;
         const about = { cell: c.name, step: st.step, ...(st.measured !== undefined ? { codifiability: st.measured } : {}), codifiability_min: settings.codifiabilityMin };
         // Two different strengths of evidence, and which one spoke is the point. STABILITY says the
-        // step keeps giving the same answer — a candidate. A clean SHADOW window says somebody's code
-        // reproduced it — a licence. When a window is configured it decides, and it decides alone: a
-        // merely-stable step stays quiet instead of being announced as ready, and a step whose answers
-        // differ because its questions do is announced when its draft agrees.
-        const promotion = settings.promotionWindow !== undefined ? promotionReady(st.shadow, settings.promotionWindow, settings.promotionAgreeAt) : undefined;
-        if (promotion) {
+        // step keeps giving the same answer — a candidate. A full SHADOW sample says somebody's code
+        // reproduced it — a licence. It decides alone: a merely-stable step stays quiet instead of being
+        // announced as ready, and a step whose answers differ because its questions do is announced when
+        // its draft agrees.
+        if (!settings.onStabilityAlone) {
+          if (!st.goal) continue; // an engine that does not say what is enough
+          const promotion = promotionReady(st.shadow, st.goal);
           const notSure = st.shadow?.unsure ? `; it was not sure ${st.shadow.unsure} time(s), and there the model would still be asked` : "";
           checks.push({
             latchKey,
             envType: VERDICT_TYPES.codable,
-            value: promotion.judged < settings.promotionWindow! ? undefined : Number(promotion.ready), // started is not in yet, and unknown is not a verdict
+            value: promotion.judged < st.goal.sample ? undefined : Number(promotion.ready), // started is not in yet, and unknown is not a verdict
             condition: (v) => v === 1,
-            payload: { ...about, version: st.code?.version ?? 0, shadow_judged: promotion.judged, shadow_matched: promotion.matched, shadow_unsure: st.shadow?.unsure ?? 0 },
-            detail: `code-check: a code path for step "${st.step}" reproduced it ${promotion.matched}/${promotion.judged} times${notSure} — a candidate WITH evidence`,
+            payload: { ...about, version: st.code?.version ?? 0, goal: st.goal.goal, sample: st.goal.sample, shadow_judged: promotion.judged, shadow_matched: promotion.matched, shadow_unsure: st.shadow?.unsure ?? 0 },
+            detail: `code-check: a code path for step "${st.step}" reproduced it ${promotion.matched}/${promotion.judged} times, and the goal is ${st.goal.goal}%${notSure} — a candidate WITH evidence`,
           });
           continue;
         }
@@ -230,7 +233,7 @@ export function sweepOnce(
 
     // the latches of older tries and older versions are never asked again
     const asked = new Set(checks.map((x) => x.latchKey));
-    for (const key of Object.keys(next.commands)) if (/^(moved|codable):.+:/.test(key) && !asked.has(key)) delete next.commands[key];
+    for (const key of Object.keys(next.commands)) if (/^(gathered|codable):.+:/.test(key) && !asked.has(key)) delete next.commands[key];
 
     const advisories = advise(next.commands, checks);
     records[c.name] = next;
@@ -268,19 +271,15 @@ export function emissionsFor(rows: SweepRow[]): { type: string; payload: Record<
 export default async function sweep(ctx: StepContext): Promise<StepResult> {
   const view = ctx.state.look as { cells?: OrganismSummary[]; scheduled?: string[]; totals?: { spentUsd: number; assumedUsd?: number; limitUsd: number } } | undefined;
   const codes = (ctx.state.codes as { standing?: { cell: string; code: string; step: string; count: number; signature: string; state: string }[] } | undefined)?.standing ?? [];
-  const cfg = ctx.config as { stallAfterMinutes?: number; complexityMax?: number | null; codifiabilityMin?: number | null; promotionWindow?: number | null; promotionAgreeAt?: number; rewriteAt?: number | null; rewriteRuns?: number; rewriteUsd?: number; moreExamples?: number | null };
+  const cfg = ctx.config as { stallAfterMinutes?: number; complexityMax?: number | null; codifiabilityMin?: number | null; onStabilityAlone?: boolean; rewriteAt?: number | null; rewriteUsd?: number };
 
   const settings: NurseSettings = {
     stallAfterMs: (cfg.stallAfterMinutes ?? 15) * 60_000,
     // null in config means "switched off here" — distinct from absent, which takes the shipped default
     ...(cfg.complexityMax !== null ? { complexityMax: cfg.complexityMax ?? 3 } : {}),
     ...(cfg.codifiabilityMin !== null ? { codifiabilityMin: cfg.codifiabilityMin ?? 0.8 } : {}),
-    // null here means "judge on stability alone" — a deliberate downgrade, not an absence
-    ...(cfg.promotionWindow !== null ? { promotionWindow: cfg.promotionWindow ?? 10 } : {}),
-    promotionAgreeAt: cfg.promotionAgreeAt ?? 1,
-    ...(cfg.rewriteAt !== null
-      ? { rewrite: { rewriteAt: cfg.rewriteAt ?? 0.2, rewriteRuns: cfg.rewriteRuns ?? 10, rewriteUsd: cfg.rewriteUsd ?? 20, ...(cfg.moreExamples !== null ? { moreExamples: cfg.moreExamples ?? 2 } : {}) } }
-      : {}),
+    onStabilityAlone: cfg.onStabilityAlone === true,
+    ...(cfg.rewriteAt !== null ? { rewrite: { rewriteAt: cfg.rewriteAt ?? 0.2, rewriteUsd: cfg.rewriteUsd ?? 20 } } : {}),
   };
 
   const path = statePath(ctx);

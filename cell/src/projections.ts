@@ -27,6 +27,21 @@ export function measuredStability(journal: JournalPort, cell: string, step: stri
   return Math.max(...counts.values()) / runs.length;
 }
 
+/** A run that went well, and no repetition of another one. */
+export const isFresh = (e: StepEvent): boolean => (e.status ?? "ok") === "ok" && !e.replayed && !e.resumed;
+
+/** The model has answered in this run: alone, beside a code, after one that was not sure, or to check one. */
+export const askedModel = (e: StepEvent): boolean => isFresh(e) && (e.executor === "ai" || e.executor === "shadow" || e.unsure === true || e.canary === true);
+
+/** The last answers of the model that a price is taken from. */
+const PRICED = 200;
+
+/** What one answer of the model costs, by the last ones that had a price. Undefined: none had. */
+export function priceOfAnswer(events: StepEvent[]): number | undefined {
+  const paid = events.filter((e) => askedModel(e) && e.costUsd).slice(-PRICED);
+  return paid.length ? paid.reduce((sum, e) => sum + e.costUsd!, 0) / paid.length : undefined;
+}
+
 /** What the runs of a step say about a code path that answered beside the model. */
 export interface ShadowEvidence {
   /** comparisons in the window */

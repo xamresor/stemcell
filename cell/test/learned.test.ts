@@ -161,6 +161,101 @@ test("a check that finds a mistake closes the way at once, and an answer to anot
   s.cleanup();
 });
 
+/** What it has no rule for is no order: right nine times in ten, and one day it throws an order away. */
+const DROPS_THE_REST = 'export default ({ input }) => ({ fit: input.text.includes("shop") ? "keep" : "drop" });\n';
+const DEAR = SORT.replace('equal = ["fit"]\n', 'equal = ["fit"]\ndear = ["keep"]\n');
+const order = (text: string): string => JSON.stringify({ fit: /shop|bot/.test(text) ? "keep" : "drop" });
+const curtains = (n: number): string[] => many(n, (i) => (i % 6 ? `curtains ${i}` : `a shop ${i}`));
+
+test("where something must not get lost, code that has lost it does not answer, however often it was right", async () => {
+  const marks = async (toml: string): Promise<{ checked: unknown; beside: boolean }> => {
+    const s = school(toml, order);
+    mkdirSync(join(s.root, "config"));
+    writeFileSync(join(s.root, "config", "organism.json"), JSON.stringify({ policy: { codability: { check: 1 } } }));
+    await s.runs("a shop to begin with");
+    keep(s, DROPS_THE_REST);
+    await s.runs(...curtains(30));
+    letAnswer(s.deps, "thinker", "sort", { state: "on" });
+    await s.runs(...curtains(10));
+    assert.equal(s.last().executor, "code");
+    await s.runs("a bot, please", "curtains again");
+    const { judged, matched, lost } = standingOf(s.deps, "thinker", "sort")!.checked;
+    const beside = s.last().executor === "shadow";
+    s.cleanup();
+    return { checked: [judged - matched, lost], beside };
+  };
+  assert.deepEqual(await marks(SORT), { checked: [1, undefined], beside: false }, "one mistake in fifty is allowed, as long as nobody says what it was");
+  assert.deepEqual(await marks(DEAR), { checked: [1, 1], beside: true }, "the bot was an order, and the first one is enough");
+});
+
+test("a check that finds an order thrown away gives it back: this time the model's answer counts, and it is paid once", async () => {
+  const s = school(DEAR, order);
+  mkdirSync(join(s.root, "config"));
+  writeFileSync(join(s.root, "config", "organism.json"), JSON.stringify({ policy: { codability: { check: 1 } } }));
+  await s.runs("a shop to begin with");
+  const kept = s.last().outputHash;
+  keep(s, DROPS_THE_REST);
+  await s.runs(...curtains(12));
+  letAnswer(s.deps, "thinker", "sort", { state: "on" });
+  await s.runs("curtains once more");
+  assert.notEqual(s.last().outputHash, kept);
+  await s.runs("a bot, please");
+  assert.deepEqual([s.last().executor, s.last().lost, s.last().outputHash, s.last().costUsd], ["code", true, kept, 0.1]);
+  s.cleanup();
+});
+
+test("an order that the code leaves to the model is not held against it", async () => {
+  const bots = `export default ({ input }) => {
+  if (input.text.includes("shop")) return went(1) && { fit: "keep" };
+  if (input.text.includes("bot")) return went(2) && { fit: "drop" };
+  return went(3) && { fit: "drop" };
+};
+`;
+  const s = school(DEAR, order);
+  await s.runs(...curtains(40), ...many(12, (i) => `a bot ${i}`));
+  const { exam } = await examine(s.deps, "thinker", "sort", [bots]);
+  assert.ok(exam!.unsure > 0, "the part that was wrong each time does not answer");
+  assert.deepEqual([exam!.differed, exam!.lost], [0, undefined]);
+  s.cleanup();
+});
+
+test("where something must not get lost, every third answer of the code is checked for good", async () => {
+  assert.deepEqual([0.05, 0.5, 0].map((check) => checksIn(check, true)), [{ first: 3, later: 3 }, { first: 2, later: 2 }, { first: 0, later: 0 }]);
+  const s = school(DEAR, order);
+  setGoal(s, { goal: 90, sample: 4 });
+  await s.runs("a shop to begin with");
+  keep(s, DROPS_THE_REST);
+  await s.runs(...curtains(12));
+  letAnswer(s.deps, "thinker", "sort", { state: "on" });
+  await s.runs(...curtains(60));
+  assert.equal(learnedOf(s.root, "thinker", "sort")!.settled, true);
+  const late = s.medium.journal.read({ cell: "thinker", step: "sort" }).slice(-30);
+  assert.deepEqual(late.filter((e) => e.canary).map((e) => e.runId), late.filter((e) => shouldSample(1 / 3, e.runId, "sort")).map((e) => e.runId));
+  s.cleanup();
+});
+
+test("at its exam code that loses an order is behind code that knows less and loses none", async () => {
+  const careful = 'export default ({ input }) => /curtains \\d*[02468]$/.test(input.text) ? { fit: "drop" } : input.text.includes("shop") ? { fit: "keep" } : { askModel: "it may be an order" };\n';
+  const texts = [...many(120, (i) => (i % 12 ? `curtains ${i}` : `a shop ${i}`)), "a bot 1", "a bot 2", "a bot 3", "a bot 4", "a bot 5", "a bot 6"];
+  const best = async (toml: string): Promise<unknown> => {
+    const s = school(toml, order);
+    setGoal(s, { goal: 90 });
+    await s.runs(...texts);
+    const kept = await examine(s.deps, "thinker", "sort", [DROPS_THE_REST, careful]);
+    s.cleanup();
+    return [kept.exam!.unsure > 0, kept.exam!.lost];
+  };
+  assert.deepEqual([await best(SORT), await best(DEAR)], [[false, undefined], [true, undefined]]);
+});
+
+test("which answer must not get lost is said to the writer, and it is no other question", async () => {
+  assert.equal(fingerprint(stepOf(DEAR), { floor: 20 }, []), fingerprint(stepOf(SORT), { floor: 20 }, []));
+  const s = school(DEAR, order);
+  await s.runs(...many(12, (i) => (i % 4 ? `curtains ${i}` : `a shop ${i}`)));
+  assert.match((await lessonFor(s.deps, "thinker", "sort")).decision, /"keep" must not get lost/);
+  s.cleanup();
+});
+
 test("code from another machine is labelled low, whatever the letter was", async () => {
   const s = school();
   await s.runs("yes 1", "no 1");
@@ -638,7 +733,7 @@ test("code that was just let on is looked at every third time, until the goal ha
 });
 
 test("who wants no checks at all gets none, at the beginning neither", async () => {
-  assert.deepEqual([0.05, 0.5, 0].map(checksIn), [{ first: 3, later: 20 }, { first: 2, later: 2 }, { first: 0, later: 0 }]);
+  assert.deepEqual([0.05, 0.5, 0].map((check) => checksIn(check)), [{ first: 3, later: 20 }, { first: 2, later: 2 }, { first: 0, later: 0 }]);
   const s = school();
   mkdirSync(join(s.root, "config"));
   writeFileSync(join(s.root, "config", "organism.json"), JSON.stringify({ policy: { codability: { check: 0 } } }));

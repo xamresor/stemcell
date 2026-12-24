@@ -198,6 +198,21 @@ From then on it goes by itself:
 Each part of the code earns its own trust: a part that has not yet been right on a real case, or in less than four of
 five, does not answer.
 
+**What must not get lost.** One order among fifty advertisements: code that throws it away is still right 49 times. So the
+step can name the answers that are dear, in its `cell.toml`:
+
+```toml
+[steps.compare]
+format = "jsonl"
+key = "id"
+equal = ["fit"]
+dear = ["keep"]
+```
+
+You are not asked about code that has given another answer in the place of a dear one, whatever its percentage. Every third
+of its answers is checked for good, not one in twenty. A check that finds a dear one thrown away takes the model's answer,
+and the code is put back beside the model at once.
+
 For this a step keeps its last 200 answers together with their questions, on your machine and none longer than 30 days.
 `cases = 0` under the step in its `cell.toml` switches that off, and the step then stays with the model.
 
@@ -205,8 +220,21 @@ For this a step keeps its last 200 answers together with their questions, on you
 stem-cell learned                                  # which steps have code by now, how good it is, what it saved
 stem-cell learned lead-triage/judge                # the code itself; with on, off or try you decide
 stem-cell learn lead-triage/judge                  # write it now
+stem-cell learn lead-triage/judge --from old.jsonl # first bring the answers that a model gave before, then write
 stem-cell rehearse lead-triage/judge               # a draft of your own against the past answers, free
 ```
+
+**Old answers count as well.** Whoever has asked a model the same thing for months has its answers in a log, and need not
+wait for new ones. Put them into a file, one line for each:
+
+```json
+{"input": {"text": "Do you deliver to Riga?"}, "answer": {"kind": "delivery"}, "at": "2026-03-01T09:00:00Z", "provider": "openai"}
+```
+
+`input` holds what stands in the prompt as `{{input.…}}`, and `state` what stands there as `{{state.…}}`. `provider` says
+whose model it was, because the letters are shown only to a maker that has had them. The newest 200 find room beside those
+that were given here, every third of them is kept back for the exam, and after 30 days on this machine they are deleted.
+Take only answers to the question as it is asked today: with another prompt they teach something else.
 
 **The goal and the rhythm are yours.** Of the last 50 answers of the code, 95% have to be the same as the model's. It is
 written after every 20 answers, and given up after 5 tries that brought nothing. All four numbers are settings, for one

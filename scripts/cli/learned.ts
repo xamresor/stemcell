@@ -1,8 +1,9 @@
 // `learn` and `learned`: the code that this machine has written out of its models' answers (cell/src/learned.ts). What
 // step-smith and step-switch do by themselves, a person can do here, and see what they did.
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadJson, saveJson, type Medium } from "@stem-cell/medium";
+import { bringAnswers } from "../../cell/src/brought.js";
 import { codeFile, codeOf, inVain, inWords, learnedOf, openLinesOf, refusedFile, type Back, type Learned } from "../../cell/src/learned.js";
 import { letAnswer, standingOf, type CodeStanding } from "../../cell/src/lesson.js";
 import { asksModel } from "../../cell/src/manifest.js";
@@ -36,7 +37,7 @@ function inOneLine(l: Learned | undefined, s: CodeStanding): string {
   if (!l || (l.use === 0 && l.state === "trying")) return `${s.now !== undefined ? `its worker's own draft gives ${percent(s.now)} of the answers` : "no code yet"} · ${nextTry(s)}${l?.tried ? `. The last one: ${l.tried.said}` : ""}`;
   const who = l.use ? `version ${l.use}` : "its worker's own draft";
   if (l.state === "off") return `off: the owner has said no to code here (${l.since.slice(0, 10)})`;
-  const shown = s.checked.judged ? `right in ${s.checked.matched} of ${s.checked.judged}${s.checked.exam ? ` (${s.checked.exam} of them at its exam)` : ""}` : l.use ? `${inWords(l.versions.find((v) => v.n === l.use)!.exam)} at its exam` : "not compared yet";
+  const shown = s.checked.judged ? `right in ${s.checked.matched} of ${s.checked.judged}${s.checked.exam ? ` (${s.checked.exam} of them at its exam)` : ""}${s.checked.lost ? `, ${s.checked.lost} of the others must not get lost` : ""}` : l.use ? `${inWords(l.versions.find((v) => v.n === l.use)!.exam)} at its exam` : "not compared yet";
   const how = `${who}: ${shown}, and the goal is ${s.goal.goal}% of ${s.goal.sample}${s.now !== undefined ? `; ${percent(s.now)} of the model's answers in its last runs` : ""}; ${nextTry(s)}`;
   if (l.state === "trying") return `beside the model, ${how}`;
   return s.back ? `beside the model again (${BACK[s.back]}), ${how}` : `answers since ${l.since.slice(0, 10)}, ${how}`;
@@ -64,14 +65,27 @@ function setGoal(args: Args): number {
   return 0;
 }
 
+/** The answers in a file become examples like the ones that were given here. Says what came of it, and whether there was any. */
+function bring(cell: string, step: string, at: string, file: string): boolean {
+  if (!existsSync(file)) throw new Error(`there is no file ${file}`);
+  const { kept, known, over, useless } = bringAnswers({ orgRoot: ROOT, instanceRoot: INSTANCE, now: Date.now }, cell, step, readFileSync(file, "utf8"));
+  const rest = [...(known ? [`${known} were here already`] : []), ...(over ? [`${over} older ones found no room`] : [])].join(", ");
+  console.log(`${kept || known ? "✅" : "❌"} ${at}: ${kept} answer(s) from ${file} are kept now${rest ? `; ${rest}` : ""}`);
+  for (const { line, why } of useless.slice(0, 5)) console.log(`    line ${line} is no use: ${why}`);
+  if (useless.length > 5) console.log(`    and ${useless.length - 5} more`);
+  return kept + known > 0;
+}
+
 /** Runs step-smith on one step now, whatever the nurse thinks of the time. */
 export async function learn(m: Medium, args: Args): Promise<number> {
-  const { cell, step, at } = learnable(args.names[0], "stem-cell learn <cell>/<step> — write code for this step from what its model has answered");
+  const { cell, step, at } = learnable(args.names[0], "stem-cell learn <cell>/<step> [--from answers.jsonl] — write code for this step from what its model has answered");
+  const from = args.text("from");
+  if (from !== undefined && !bring(cell, step.name, at, from)) return 1;
   if (!isOn(SMITH)) {
     if (!(await turnOn(SMITH, m, { allow: args.list("allow") }))) return 1;
     tellTheRunning();
   }
-  if (wantsJail()) return goIntoJail([SMITH]);
+  if (wantsJail()) return goIntoJail([SMITH], ["learn", at]); // the file is kept by now, and nobody finds it in there
   forgetForeign([SMITH]);
   const before = learnedOf(INSTANCE, cell, step.name)?.use ?? 0;
   const receipt = await (await open(SMITH, m)).invoke({ cell, step: step.name }, { idempotencyKey: `cli:learn:${at}:${Date.now()}` });

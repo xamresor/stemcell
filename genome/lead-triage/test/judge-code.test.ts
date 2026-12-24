@@ -47,5 +47,5 @@ test("the manifest: judge runs in the shadow — the model decides, the code is 
   const judge = m.steps.find((s) => s.name === "judge")!;
   assert.equal(judge.executor, "shadow");
   assert.equal(judge.module, "steps/judge-code.ts");
-  assert.deepEqual({ ...judge.compare, equal: [...(judge.compare?.equal ?? [])] }, { format: "jsonl", key: "id", equal: ["fit"] });
+  assert.deepEqual({ ...judge.compare, equal: [...(judge.compare?.equal ?? [])] }, { format: "jsonl", key: "id", equal: ["fit"], dear: ["keep"] });
 });

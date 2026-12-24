@@ -230,9 +230,10 @@ twenty is shown anyway.
   five of them in a row the step is `givenUp`: the engine counts them for the question of today, and what follows from it
   is the nurse's rule (`timeToWrite`) and a verdict in `stem-cell cost`.
 - Code that was let on is checked against the model every third time until there are as many checks as the goal asks
-  for, then one time in twenty (`policy.codability.check`). Code that falls below the goal goes back to `trying`. A
-  goal that is higher than on the day the code was let on puts it beside the model again, and so does another
-  question.
+  for, then one time in twenty (`policy.codability.check`). Where a step names answers that must not get lost
+  (`compare.dear`), it stays at every third. Code that falls below the goal, or has lost one of those answers, goes back
+  to `trying`. A goal that is higher than on the day the code was let on puts it beside the model again, and so does
+  another question.
 - The nurse says when it is due, `step-smith` has it written, `step-switch` asks the owner, or switches it on where
   the goal is the owner's own. The engine starts none of this by itself.
 

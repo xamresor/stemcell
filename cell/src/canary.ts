@@ -76,12 +76,12 @@ export interface CanaryVerdict {
 const RUNS_PER_CHECK = 100;
 
 /** The last checks of a version since it was let on, no more than the goal wants. */
-export function checksOf(journal: JournalPort, cell: string, step: string, o: { version: number; since: string; goal: Goal }): { of: number; differed: number } {
+export function checksOf(journal: JournalPort, cell: string, step: string, o: { version: number; since: string; goal: Goal }): { of: number; differed: number; lost: number } {
   const checks = journal
     .read({ cell, step, since: o.since, limit: o.goal.sample * RUNS_PER_CHECK })
     .filter((e) => e.canary === true && e.shadowMatched !== undefined && (e.learned ?? 0) === o.version)
     .slice(-o.goal.sample);
-  return { of: checks.length, differed: checks.filter((e) => e.shadowMatched === false).length };
+  return { of: checks.length, differed: checks.filter((e) => e.shadowMatched === false).length, lost: checks.filter((e) => e.lost).length };
 }
 
 /**
@@ -89,11 +89,12 @@ export function checksOf(journal: JournalPort, cell: string, step: string, o: { 
  * were about. The rule below waits for the same input class twice, and no two letters are the same, so there it would
  * wait for ever.
  *
- * One difference may be the model's mood. Whoever asks for a hundred of a hundred leaves no room for moods.
+ * One difference may be the model's mood. Whoever asks for a hundred of a hundred leaves no room for moods, and where
+ * something must not get lost (`compare.dear`), one that is lost is enough.
  */
 export function hasDrifted(journal: JournalPort, cell: string, step: string, o: { version: number; since: string; goal: Goal; confirmAfter: number }): boolean {
-  const { of, differed } = checksOf(journal, cell, step, o);
-  return differed >= (o.goal.goal === 100 ? 1 : o.confirmAfter) && (100 * (of - differed)) / of < o.goal.goal - 1e-9;
+  const { of, differed, lost } = checksOf(journal, cell, step, o);
+  return lost > 0 || (differed >= (o.goal.goal === 100 ? 1 : o.confirmAfter) && (100 * (of - differed)) / of < o.goal.goal - 1e-9);
 }
 
 /**

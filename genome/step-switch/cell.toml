@@ -14,8 +14,8 @@
 #
 # Code from another machine is always asked about, whatever the numbers say.
 #
-# What has begun to answer is checked with the model once in twenty runs, and loses its place when it differs. That is
-# the engine's work (cell/src/learned.ts), and it needs nobody.
+# What has begun to answer is checked with the model once in twenty runs, or every third time where something must not get
+# lost, and loses its place when it differs. That is the engine's work (cell/src/learned.ts), and it needs nobody.
 
 name = "step-switch"
 domain = "engineering"

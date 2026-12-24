@@ -88,9 +88,17 @@ HOW TO WRITE IT
   works beside the model first, and it answers alone only after it has been right there. So give each rule and each group
   of words a branch of its own, so that one that turns out wrong does not take the others with it.
 - What comes in may hold more lines than the examples do, or fewer. Take what you know and leave the rest.
-- Do not guess. Where no rule of the question decides, or where two of them pull in different directions, return
-  { askModel: "the reason in a few words" }, and the model is asked about this one. The last `return` is no guess either.
-  Where the answer is a list, one such record is enough: the model is then asked about the whole list.
+- What is missing is a rule too. Often most of what comes in holds nothing of what the question looks for, and the model
+  gives all of that the same answer. Look whether it is so in the examples. If it is, that is the last rule, behind all the
+  others.
+- The rare answer is the dear one: one order among fifty advertisements. Asking the model ten times too often costs little,
+  and throwing that one away costs the order. So a rule gives the common answer only where nothing speaks for the rare one.
+  Put a wide net before the last rule, and before every rule that goes by a trade or a title: all the words, in every
+  language and spelling, that could belong to the rare answer, if only from afar. What is caught in the net and has met no
+  rule of the rare answer goes to the model.
+- Do not guess. Where two rules pull in different directions, where there is too little to read, or where the examples of
+  one kind got now this answer and now that one, return { askModel: "the reason in a few words" }, and the model is asked
+  about this one. Where the answer is a list, one such record is enough: the model is then asked about the whole list.
 - Find the rule and not the letters. The name, the address or the number of one person is no rule; a list of the examples
   is no rule.
 - Plain code, short names, and a comment where a rule is not obvious: the owner reads it before it may answer. Write every

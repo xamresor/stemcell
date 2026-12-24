@@ -45,7 +45,7 @@ export const placesIn = (template: string): string[] => [...new Set([...template
  * An unknown placeholder is left as written rather than replaced with "undefined", and named in `missing`: the word
  * undefined in the middle of a sentence gets answered by the model as if it meant something.
  */
-function fill(template: string, ctx: StepContext): { text: string; missing: string[] } {
+export function fill(template: string, ctx: StepContext): { text: string; missing: string[] } {
   const source = sourceOf(ctx);
   const missing = new Set<string>();
   const text = template.replace(PLACE, (whole, path: string, mayBeMissing: string | undefined) => {

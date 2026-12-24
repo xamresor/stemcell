@@ -13,7 +13,7 @@ import { join } from "node:path";
 import type { JournalPort, PurePort, StepEvent } from "@stem-cell/medium";
 import type { Quarantine } from "./canary.js";
 import { casesOf, countCases, type Case } from "./cases.js";
-import { recordsOf, type CompareWords } from "./compare.js";
+import { recordsOf, type CompareSpec, type CompareWords } from "./compare.js";
 import { DEFAULT_GOAL, goalOf, loadLayeredConfig, type Goal, type Policy } from "./config.js";
 import { readCorrections, whatIsCorrected, withCorrections } from "./corrections.js";
 import { makeCodeExecutor } from "./executors.js";
@@ -65,7 +65,7 @@ type Roots = Pick<SchoolDeps, "orgRoot" | "instanceRoot">;
 const configOf = (d: Roots, cell: string, cellRoot: string): Record<string, unknown> => loadLayeredConfig<Record<string, unknown>>(d.orgRoot, cellRoot, {}, { cellName: cell, instanceRoot: d.instanceRoot });
 const questionOf = (d: Roots, cell: string, step: StepDef, config: Record<string, unknown>): string => fingerprint(step, config, whatIsCorrected(d.instanceRoot, cell));
 
-function pupilOf(d: SchoolDeps, cell: string, stepName: string): Pupil {
+export function pupilOf(d: Roots, cell: string, stepName: string): Pupil {
   const cellRoot = cellRootOf(d.orgRoot, d.instanceRoot, cell);
   if (!cell || !existsSync(join(cellRoot, "cell.toml"))) throw new Error(`there is no worker "${cell}"`);
   const manifest = loadManifest(join(cellRoot, "cell.toml"));
@@ -173,7 +173,7 @@ export async function lessonFor(d: SchoolDeps, cell: string, step: string): Prom
   const mistakes = source === undefined ? undefined : mistakesOf(await tryOn(d.pure!, { source }, p.step, shown, p.config, NAMES));
   return {
     question: hideSecrets(withCorrections(p.step.prompt!, readCorrections(d.instanceRoot, cell).lines)),
-    decision: compare ? `${SHAPE[compare.format]} These fields are the decision and have to be right: ${compare.equal.join(", ")}.${compare.key ? ` Records are matched by "${compare.key}".` : ""} Every other field is wording: fill it with something short and true.` : SHAPE.text,
+    decision: compare ? `${SHAPE[compare.format]} These fields are the decision and have to be right: ${compare.equal.join(", ")}.${compare.key ? ` Records are matched by "${compare.key}".` : ""} Every other field is wording: fill it with something short and true.${dearIn(compare)}` : SHAPE.text,
     examples: shown.map((c, i) => example(p, c, i + 1)).join("\n"),
     shown: shown.length,
     exam: p.cases.filter(isForExam).length,
@@ -182,6 +182,9 @@ export async function lessonFor(d: SchoolDeps, cell: string, step: string): Prom
 }
 
 const NAMES = { names: ["the model", "the code"], values: true } satisfies CompareWords;
+
+const dearIn = ({ dear }: CompareSpec): string =>
+  dear ? `\n${dear.map((v) => JSON.stringify(v)).join(" and ")} must not get lost. Code that gives another answer in its place, even once, is of no use here; asking the model instead costs little.` : "";
 
 const codeInUse = (d: SchoolDeps, p: Pupil): Pick<Code, "source" | "given"> | undefined => {
   const use = p.learned?.use ?? 0;
@@ -219,7 +222,8 @@ async function draftOn(p: Pupil, cases: Case[]): Promise<Rehearsed[] | undefined
 
 const marksOf = (rows: Rehearsed[]): Marks => {
   const count = (said: Rehearsed["said"]): number => rows.filter((r) => r.said === said).length;
-  return { agreed: count("agreed"), differed: count("differed"), unsure: count("not sure"), failed: count("failed") };
+  const lost = rows.filter((r) => r.lost).length;
+  return { agreed: count("agreed"), differed: count("differed"), unsure: count("not sure"), failed: count("failed"), ...(lost ? { lost } : {}) };
 };
 
 function mistakesOf(rows: Rehearsed[]): { count: number; text: string } {
@@ -285,7 +289,7 @@ const WORTH_IT = 0.05;
 
 /** How often it was right, of a hundred answers that it gave. */
 const rightOf = (m: Marks): number => (m.agreed ? (100 * m.agreed) / (m.agreed + m.differed) : 0);
-const reaches = (m: Marks, { goal }: Goal): boolean => rightOf(m) >= goal - 1e-9;
+const reaches = (m: Marks, { goal }: Goal): boolean => !m.lost && rightOf(m) >= goal - 1e-9;
 
 /** Code that is right as often as the owner asks for comes first, then the code that settles more: `by` so much of the exam. */
 const betterThan = (a: Marks, b: Marks | undefined, goal: Goal, by = 0): boolean => {
@@ -432,6 +436,8 @@ export interface CodeStanding {
   /** what is good enough here, and what the code in use has shown of it so far */
   goal: Goal;
   checked: Shown;
+  /** some of its answers must not get lost (`compare.dear`), so its code is checked more often */
+  dear?: true;
   /** it was let on, and it is beside the model again */
   back?: Back;
 }
@@ -493,7 +499,8 @@ export function shownSoFar(journal: JournalPort, cell: string, step: string, { s
 /** Where the runs are not enough yet, the exam fills up the sample. Its mistakes come first, so that room is found for each. */
 function filledUp(ran: Shown, exam: Marks, sample: number): Shown {
   const n = Math.min(sample - ran.judged, exam.agreed + exam.differed);
-  return n > 0 ? { ...ran, judged: ran.judged + n, matched: ran.matched + Math.max(0, n - exam.differed), exam: n } : ran;
+  const lost = (ran.lost ?? 0) + (exam.lost ?? 0);
+  return n > 0 ? { ...ran, judged: ran.judged + n, matched: ran.matched + Math.max(0, n - exam.differed), ...(lost ? { lost } : {}), exam: n } : ran;
 }
 
 /** Where a step stands on its way to code, from the journal. Undefined: it never will be code. */
@@ -512,18 +519,20 @@ export function standingOf(d: StandingDeps, cell: string, stepName: string): Cod
   const mine = all.filter((e) => (e.learned ?? 0) === (l?.use ?? 0) && (e.shadowMatched !== undefined || e.unsure || e.executor === "code"));
   const now = codability(mine, d.policy.codability.minRuns);
   const was = tried === undefined ? undefined : codability(mine.filter((e) => e.ts < tried), d.policy.codability.minRuns);
+  const learned = l ? learnedSoFar(d, cell, step, l, goal, askedToday(d, cell, root, step, l.question)) : { checked: shownSoFar(d.journal, cell, stepName, goal) };
   return {
     version: l?.use ?? 0,
     ...(now ? { now: now.share, nowOf: now.of } : {}),
     ...(was ? { was: was.share, wasOf: was.of } : {}),
-    ...(now && 100 * now.share >= goal.goal - 1e-9 ? { covered: true } : {}),
+    ...(now && 100 * now.share >= goal.goal - 1e-9 && !learned.checked.lost ? { covered: true } : {}),
     ...(tried !== undefined ? { tried } : {}),
     runs: fresh.length,
     usd: round(fresh.reduce((sum, e) => sum + (e.costUsd ?? 0) + (e.countedUsd ?? 0), 0)),
     ...(usdEach !== undefined ? { usdEach: round(usdEach) } : {}),
     examples: countCases(join(d.instanceRoot, "out", "cells", cell), stepName),
     goal,
-    ...(l ? learnedSoFar(d, cell, step, l, goal, askedToday(d, cell, root, step, l.question)) : { checked: shownSoFar(d.journal, cell, stepName, goal) }),
+    ...(step.compare?.dear ? { dear: true } : {}),
+    ...learned,
   };
 }
 

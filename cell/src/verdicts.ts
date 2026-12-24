@@ -77,8 +77,8 @@ export function stepVerdicts(journal: JournalPort, policy: Policy, goalFor: (cel
     const shadow = code?.checked ?? shadowEvidence(events, sample);
     // Ready = enough comparisons, and enough of them agreed. The episode law stands either way: unknown or insufficient
     // evidence never promotes.
-    const enough = shadow.judged >= sample && (100 * shadow.matched) / shadow.judged >= goal - 1e-9;
-    const notSure = shadow.unsure ? `, not sure ${shadow.unsure} time(s)` : "";
+    const enough = shadow.judged >= sample && (100 * shadow.matched) / shadow.judged >= goal - 1e-9 && !shadow.lost;
+    const notSure = `${shadow.lost ? `, but ${shadow.lost} of the others must not get lost` : ""}${shadow.unsure ? `, not sure ${shadow.unsure} time(s)` : ""}`;
     const promotion: PromotionVerdict = {
       ready: enough,
       judged: shadow.judged,

@@ -1,8 +1,10 @@
 // The desk's memory and its words. Pure functions over one small store, so the suite argues with them
 // without a wire.
 //
-// Commands are plain Telegram commands, not inline buttons: `/send_486562` is a tappable link in any client,
-// needs no callback plumbing in the gateway, and reads the same in the chat history as it did when pressed.
+// Commands about offers are plain Telegram commands, not inline buttons: `/send_486562` is a tappable link in any client,
+// needs no callback plumbing in the gateway, and reads the same in the chat history as it did when pressed. A question
+// of another worker has buttons, because the inbox holds it and knows no command.
+import { createHash } from "node:crypto";
 
 export interface Pending {
   id: string;
@@ -102,6 +104,18 @@ export function statusText(s: Store, nowIso: string, timeZone: string): string {
     ...s.sent.slice(0, 5).map((r) => `• ${clip(r.title, 50)} — ${priceText(r.cost, r.costTo)}${r.position ? `, ${r.position}-й из ${r.total}` : ""}`),
   ];
   return lines.join("\n");
+}
+
+export interface Button { text: string; code: string }
+
+/** A code as the inbox reads it (human-inbox/steps/ask.mjs); a worker does not import another one, and a test holds them together. */
+export function buttonsFor(question: Record<string, unknown>): Button[] {
+  const id = String(question["id"] ?? "").trim();
+  const options = Array.isArray(question["options"]) ? question["options"].map(String).filter(Boolean) : [];
+  const labels = (question["labels"] ?? {}) as Record<string, string>;
+  if (!id || options.length < 2) return []; // the inbox does not take it either
+  const name = createHash("sha256").update(id).digest("hex").slice(0, 12);
+  return options.map((o, i) => ({ text: labels[o] ?? o, code: `${name}:${i}` }));
 }
 
 export const HELP = "Я понимаю: «статус», /send_<id> (или /send_<id>_<цена>, или вилкой /send_<id>_<от>_<до>), /drop_<id>. Новые подходящие заказы пришлю сама.";

@@ -240,9 +240,11 @@ npx tsx scripts/stem-cell.ts correct triage-lite              # the list; --forg
 **Let a model write that code.** `on step-smith` and `on step-switch`, and it goes by itself: after every 20 answers of
 the model the code is written anew and examined on every third kept one, until it gives them all or five tries in a row
 have brought nothing. By hand: `learn <name>/<step>` does it now, `learned` shows how it stands, `learned
-<name>/<step> on` lets it answer. How good and how often is the owner's word: `learned <name> --goal 95 --sample 50
---every 20 --tries 5`. A step whose answer holds free text says what counts as the same answer: `[steps.compare]` in
-`genome/task-intake/cell.toml` shows how.
+<name>/<step> on` lets it answer. `learn <name>/<step> --from old.jsonl` brings the answers that a model gave before,
+one line for each: `{"input": {…}, "state": {…}, "answer": …, "at": "…", "provider": "openai"}`. How good and how often is
+the owner's word: `learned <name> --goal 95 --sample 50 --every 20 --tries 5`. A step whose answer holds free text says
+what counts as the same answer: `[steps.compare]` in `genome/task-intake/cell.toml` shows how. Is one answer rare and dear,
+an order among advertisements, then name it there: `dear = ["keep"]`. Code that loses one of those does not answer.
 
 ## 5. Events from outside (webhooks), and answers to them
 

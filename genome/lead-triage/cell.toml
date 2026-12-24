@@ -102,6 +102,8 @@ Exactly one line per listing given, in the same order. No extra ids.
 format = "jsonl"
 key = "id"
 equal = ["fit"]
+# an order that the code throws away is gone, and an advertisement too many costs a look
+dear = ["keep"]
 
 [[steps]]
 name = "verify"

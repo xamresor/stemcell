@@ -10,6 +10,10 @@ import { MemoryDelivery, MemoryJournal, Ledger, fixedClock } from "@stem-cell/me
 import { Cell, StaticRegistry, parseManifest, type StepContext } from "@stem-cell/cell";
 import { commandOf, costOf, emptyStore, statusText } from "../steps/desk.js";
 import { desk } from "../steps/desk-step.js";
+// @ts-expect-error the inbox is written in plain JavaScript
+import { meant } from "../../human-inbox/steps/ask.mjs";
+// @ts-expect-error the same
+import { decisionFrom } from "../../human-inbox/steps/decisions.mjs";
 
 const CELL_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const OWNER = 1001;
@@ -86,6 +90,24 @@ test("a stranger's chat is ignored; a failed send is told and can be pressed aga
   const dropped = desk(ctxOf("task.comms.telegram_message", { chat_id: OWNER, text: "/drop_486562", update_id: 2 }), store, NOW);
   assert.match(String(dropped.emit[0]!.payload["text"]), /Пропустила/);
   assert.equal(store.pending["486562"], undefined);
+});
+
+const QUESTION = { id: "learned:lead-triage/judge:2", title: "Может ли код отвечать вместо модели?", detail: "49 из 50", options: ["on", "trying", "off"], labels: { on: "пусть отвечает", trying: "пусть ещё учится" }, askedBy: "step-switch" };
+
+test("a question that is no offer comes with a button for each answer, and the inbox knows what a press means", () => {
+  const { text, buttons } = desk(ctxOf("task.human.decision_requested", QUESTION), emptyStore(), NOW).emit[0]!.payload as { text: string; buttons: { text: string; code: string }[] };
+  assert.equal(text, "✋ Может ли код отвечать вместо модели?\n49 из 50");
+  assert.deepEqual(buttons.map((b) => b.text), ["пусть отвечает", "пусть ещё учится", "off"]);
+  const { decision } = decisionFrom(QUESTION, Date.parse(NOW));
+  assert.deepEqual(buttons.map((b) => meant([decision], b.code)?.chose), QUESTION.options);
+});
+
+test("a question that the inbox does not take is only shown", () => {
+  for (const q of [{ ...QUESTION, id: "" }, { ...QUESTION, options: ["on"] }, { ...QUESTION, options: undefined }]) {
+    const { text, buttons } = desk(ctxOf("task.human.decision_requested", q), emptyStore(), NOW).emit[0]!.payload;
+    assert.equal(buttons, undefined);
+    assert.match(String(text), /это решается в консоли/);
+  }
 });
 
 test("status counts today's jobs on Riga's clock and lists what waits", () => {

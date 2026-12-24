@@ -16,6 +16,8 @@ export interface Rehearsed {
   runId: string;
   /** "not compared": the answers hold nothing that `compare` could judge */
   said: "agreed" | "differed" | "not sure" | "failed" | "not compared";
+  /** the model's answer was one that must not get lost, and the code has given another one (compare.ts) */
+  lost?: true;
   note?: string;
 }
 
@@ -29,11 +31,11 @@ export interface RehearsalOptions {
 }
 
 /** What the code path gave for one case, against what the model had answered then. */
-export function verdictOn(step: StepDef, c: Case, r: StepResult, words?: CompareWords): Pick<Rehearsed, "said" | "note"> {
+export function verdictOn(step: StepDef, c: Case, r: StepResult, words?: CompareWords): Omit<Rehearsed, "at" | "runId"> {
   if (r.askModel !== undefined) return { said: "not sure", note: r.askModel };
   if (r.needsHuman) return { said: "differed", note: `the draft gives it to a person: ${r.needsHuman}` };
-  const { matched, note } = judge(step, c.output, r.output, words);
-  return { said: matched === undefined ? "not compared" : matched ? "agreed" : "differed", ...(note ? { note } : {}) };
+  const { matched, lost, note } = judge(step, c.output, r.output, words);
+  return { said: matched === undefined ? "not compared" : matched ? "agreed" : "differed", ...(lost ? { lost } : {}), ...(note ? { note } : {}) };
 }
 
 export async function rehearse(o: RehearsalOptions): Promise<Rehearsed[]> {
@@ -43,7 +45,7 @@ export async function rehearse(o: RehearsalOptions): Promise<Rehearsed[]> {
   const out: Rehearsed[] = [];
   try {
     for (const c of o.cases) {
-      const row = ({ said, note }: Pick<Rehearsed, "said" | "note">): void => void out.push({ at: c.at, runId: c.runId, said, ...(note ? { note: note.slice(0, 200) } : {}) });
+      const row = ({ note, ...did }: Omit<Rehearsed, "at" | "runId">): void => void out.push({ at: c.at, runId: c.runId, ...did, ...(note ? { note: note.slice(0, 200) } : {}) });
       const ctx: StepContext = {
         runId: `rehearsal:${c.runId}`,
         spent: 0,

@@ -47,7 +47,7 @@ const pure: PurePort = {
 };
 
 /** `writes`: what the writer answers, one after the other, and the last one from then on. */
-async function machine(writes: string | string[], letters: string[]) {
+async function machine(writes: string | string[], letters: string[], o: { nameless?: true } = {}) {
   const written = [writes].flat();
   const root = mkdtempSync(join(tmpdir(), "smith-"));
   mkdirSync(join(root, "genome", "thinker"), { recursive: true });
@@ -62,7 +62,7 @@ async function machine(writes: string | string[], letters: string[]) {
     call: async (c) => {
       asked.push(c);
       const letter = /^Keep or drop\? (.*)/.exec(c.prompt)?.[1];
-      return { text: letter === undefined ? (written.length > 1 ? written.shift()! : written[0]!) : JSON.stringify({ fit: letter.includes("yes") ? "keep" : "drop" }), costUsd: 0.01, model: "m-1" };
+      return { text: letter === undefined ? (written.length > 1 ? written.shift()! : written[0]!) : JSON.stringify({ fit: letter.includes("yes") ? "keep" : "drop" }), costUsd: 0.01, ...(o.nameless ? {} : { model: "m-1" }) };
     },
   };
   const medium = { delivery: new MemoryDelivery({ clock }), journal: new MemoryJournal(clock), budget: new Ledger(join(root, "out", "budget.sqlite"), { limitUsd: 10, clock }), clock, model, pure };
@@ -96,6 +96,13 @@ test("it reads what the model has answered, writes the code, and the code runs b
   await m.hears(m.thinker, "task.demo.asked", "next", { text: "yes again" });
   const e = m.medium.journal.read({ cell: "thinker", step: "sort" }).at(-1)!;
   assert.deepEqual([e.executor, e.shadowMatched, e.learned], ["shadow", true, 1]);
+  m.close();
+});
+
+test("a program that does not say which model wrote for it leaves its maker's name: nobody takes the code for a person's", async () => {
+  const m = await machine(CODE, LETTERS, { nameless: true });
+  await m.hears(m.smith, "task.ops.answers_gathered", "due", { cell: "thinker", step: "sort" });
+  assert.equal(learnedOf(m.root, "thinker", "sort")!.versions[0]!.by, "maker");
   m.close();
 });
 

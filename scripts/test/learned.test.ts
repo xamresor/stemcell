@@ -128,6 +128,31 @@ test("a model's answers become code, and the owner lets it answer", { skip: !can
   assert.ok(existsSync(join(dir, "state", "out", "learned", "sorter", "sort", "1.mjs")), "a no throws nothing away");
 });
 
+test("whoever comes with old answers need not wait for new ones", { skip: !canJail() && "bubblewrap is not usable here" }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "brought-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const put = (file: string, body: string): void => (mkdirSync(join(dir, file, ".."), { recursive: true }), writeFileSync(join(dir, file), body));
+  put("home/asked", "");
+  put("bin/claude", CLAUDE);
+  put("bin/package.json", '{"type":"module"}');
+  chmodSync(join(dir, "bin", "claude"), 0o755);
+  put("state/genome/sorter/cell.toml", SORTER);
+  put("state/genome/sorter/steps/say.mjs", "export default async (ctx) => ({ output: JSON.parse(ctx.state.sort.text) });\n");
+  put("state/out/config/cells/sorter.json", '{"enabled": true}');
+  put("state/out/config/organism.json", '{"enabled": false, "sandbox": {"mode": "bwrap"}}');
+  const old = Array.from({ length: 24 }, (_, i) => ({ at: `2026-03-${String(i + 1).padStart(2, "0")}T09:00:00Z`, input: { text: `${i % 2 ? "I would like to buy" : "How are"} ${i} apples` }, answer: { order: i % 2 === 1 }, provider: "anthropic" }));
+  put("log.jsonl", [...old.map((o) => JSON.stringify(o)), '{"input": {"text": "and?"}}', "{broken"].join("\n"));
+  const { NODE_TEST_CONTEXT: _c, ...rest } = process.env;
+  const cli = (...args: string[]) => started({ ...rest, HOME: join(dir, "home"), PATH: `${join(dir, "bin")}:${process.env.PATH}`, STEM_CELL_INSTANCE: join(dir, "state"), STEM_CELL_MODEL_CMD: "claude" }, args);
+
+  assert.match((await cli("learn", "sorter/sort", "--from", join(dir, "none.jsonl"))).out, /✗ there is no file .*none\.jsonl/);
+  const learnt = await cli("learn", "sorter/sort", "--from", join(dir, "log.jsonl"), "--allow", "territory.write", "--allow", "corpus.egress");
+  assert.equal(learnt.code, 0, learnt.out);
+  assert.match(learnt.out, /✅ sorter\/sort: 24 answer\(s\) from .*log\.jsonl are kept now\n {4}line 25 is no use: it has no answer\n {4}line 26 is no use: it is no JSON object\n/);
+  assert.match(learnt.out, /✅ sorter\/sort: version 1 gave (\d+) of \1 answers at its exam, and it runs beside the model/);
+  assert.match((await cli("learned", "sorter/sort")).out, /→ version 1 .*from 24 answers/);
+});
+
 test("one machine gives its code away, and another finds out on its own answers whether it is any good", { skip: !canJail() && "bubblewrap is not usable here" }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "skill-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

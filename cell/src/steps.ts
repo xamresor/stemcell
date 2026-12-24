@@ -212,6 +212,8 @@ export interface StepOutcome extends Spend {
   /** why a step was skipped, in the words of its own declaration */
   note?: string;
   shadowMatched?: boolean;
+  /** the model's answer is one that must not get lost (`compare.dear`), and the code has given another one */
+  lost?: true;
   replayed?: boolean;
   /** taken over from an earlier try of the same message; what it cost stands in that try's line */
   resumed?: boolean;
@@ -237,10 +239,10 @@ export interface RunOutcome extends TotalSpend {
  * Did the code path agree with the model? By the step's `compare` block when it has one — the decision,
  * field by field — and by hash otherwise. `matched: undefined` = nothing was compared: not a verdict.
  */
-export function judge(step: StepDef, aiOutput: unknown, codeOutput: unknown, words?: CompareWords): { matched: boolean | undefined; note?: string } {
+export function judge(step: StepDef, aiOutput: unknown, codeOutput: unknown, words?: CompareWords): { matched: boolean | undefined; lost?: true; note?: string } {
   if (!step.compare) return { matched: hashOutput(codeOutput) === hashOutput(aiOutput) };
   const r = compareOutputs(step.compare, aiOutput, codeOutput, words);
-  return { matched: r.matched, ...(r.matched === false ? { note: `differs: ${r.differing.join(", ")}`.slice(0, 200) } : {}) };
+  return { matched: r.matched, ...(r.lost ? { lost: r.lost } : {}), ...(r.matched === false ? { note: `differs: ${r.differing.join(", ")}`.slice(0, 200) } : {}) };
 }
 
 export const hashOutput = (v: unknown): string =>
@@ -390,12 +392,15 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
 
     let result: StepResult;
     let shadowMatched: boolean | undefined;
+    let lost: true | undefined;
     let shadowNote: string | undefined;
     /** why the code path was not sure, in its own words */
     let unsure: string | undefined;
     let referenceHash: string | undefined;
     /** a canary's model call: real money, though its answer is only compared */
     let reference: Spend = {};
+    /** what the code had said, where the model's answer was taken in its place */
+    let codeHash: string | undefined;
     let replayed = false;
     let canaryRun = false;
     let acceptance: boolean | undefined;
@@ -505,7 +510,9 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
             // a model that was not asked, because the run had used up its cap, said nothing to compare with
             if (aiRes.status === "fulfilled" && !aiRes.value.needsHuman) {
               referenceHash = hashOutput(aiRes.value.output);
-              ({ matched: shadowMatched, note: shadowNote } = compared(codeRes.value, aiRes.value));
+              ({ matched: shadowMatched, lost, note: shadowNote } = compared(codeRes.value, aiRes.value));
+              // The code was about to lose something, and the model has just said so: this time its answer counts.
+              if (lost) [result, reference, codeHash] = [aiRes.value, {}, hashOutput(result.output)];
             }
             break;
           }
@@ -551,7 +558,7 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
           if (codeRes.status === "fulfilled") {
             unsure = codeRes.value.askModel;
             const r = compared(codeRes.value, aiRes.value);
-            if (unsure === undefined) ({ matched: shadowMatched, note: shadowNote } = r);
+            if (unsure === undefined) ({ matched: shadowMatched, lost, note: shadowNote } = r);
           } else {
             shadowMatched = false;
             shadowNote = `code path threw: ${(codeRes.reason instanceof Error ? codeRes.reason.message : String(codeRes.reason)).slice(0, 160)}`;
@@ -645,6 +652,7 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
       status: "ok",
       ...spend,
       ...(shadowMatched !== undefined ? { shadowMatched } : {}),
+      ...(lost ? { lost } : {}),
       ...(replayed || kept ? { replayed: true } : {}),
       ...(kept ? { resumed: true } : {}),
       ...(unsure !== undefined ? { unsure: true } : {}),
@@ -681,7 +689,7 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
         cell: manifest.name,
         step: step.name,
         runId: ctx.runId,
-        freeze: { executor: step.executor, inputHash, ...(referenceHash !== undefined ? { aiHash: referenceHash } : {}), codeHash: outcome.outputHash },
+        freeze: { executor: step.executor, inputHash, ...(referenceHash !== undefined ? { aiHash: referenceHash } : {}), codeHash: codeHash ?? outcome.outputHash },
       });
       // Confirmed drift de-optimizes a crystallized step: the next run asks the model again. One
       // divergence never does this — the reference is non-deterministic and will flake.

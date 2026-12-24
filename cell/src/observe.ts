@@ -342,7 +342,9 @@ export function makeCodeKeeper(school: SchoolDeps): StepFn {
     const { cell, step: name } = about;
     if (step.action === "code.keep") {
       const answers = [about.answers].flat().filter((a): a is string => typeof a === "string" && a.trim() !== "");
-      const by = school.journal.read({ cell: ctx.cell }).filter((e) => e.runId === ctx.runId && e.model).at(-1)?.model;
+      // Codex does not say which model it asked; that it was no person is known all the same
+      const wrote = school.journal.read({ cell: ctx.cell }).filter((e) => e.runId === ctx.runId && (e.model || e.provider)).at(-1);
+      const by = wrote?.model || wrote?.provider;
       return { output: { cell, step: name, ...(await examine(school, cell, name, answers, { ...(by !== undefined ? { by } : {}), again: about.again === true })) } };
     }
     const state = String(about.state) as Learned["state"];
@@ -375,7 +377,7 @@ export function makeObserveExecutor(deps: Omit<ObserveDeps, "nowMs"> & { now: ()
         const standing = standingOf(school, cell, name);
         const source = codeOf(school.instanceRoot, cell, name, l?.use ?? 0);
         const version = l?.versions.find((v) => v.n === l.use);
-        return { output: { cell, step: name, ...(standing ? { standing } : {}), ...(source !== undefined ? { source } : {}), ...(version ? { version } : {}), ...besideTheModel({ ...d, ...school }, cell, name, standing), checks: checksIn(d.policy.codability.check) } satisfies LearnedView };
+        return { output: { cell, step: name, ...(standing ? { standing } : {}), ...(source !== undefined ? { source } : {}), ...(version ? { version } : {}), ...besideTheModel({ ...d, ...school }, cell, name, standing), checks: checksIn(d.policy.codability.check, standing?.dear) } satisfies LearnedView };
       }
       case "inbox":
         return { output: inboxProjection(d) };

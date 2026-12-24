@@ -1,4 +1,4 @@
-# What works, what does not, and what comes next — 2026-12-24 · 3.33.0
+# What works, what does not, and what comes next — 2026-12-24 · 3.34.0
 
 This file answers three questions and nothing else: what already works, what is still missing, and in what order it
 gets done. How to use it is in `docs/GUIDE.md`; the whole design is in `docs/PLAIN.md`; why it is that way is in
@@ -41,12 +41,18 @@ four real workers and a try after every 20 answers. With the shipped goal, 95 of
 After five in a row without gain the step was marked: its code was right in 31 of 32, but sure in one letter of six,
 and the model had answered them all. With 95 of 20 code gave 68 answers by itself, 9 of them wrong, and was taken
 back at letter 205. With code from earlier rounds, drawn four ways, 95 of 50 was reached each time, at letter 174 to
-207. A step that runs for real has not gone over to code yet. On a copy of that install Codex wrote the code as well,
+207. No step that runs for real has gone over to code yet. On a copy of that install Codex wrote the code as well,
 twice, in about seven minutes each: 6 of 26 exam answers right and none wrong, then 8 right and one wrong, the rest
 left to the model. Until 3.33.0 it could not: the call was cut off after three minutes, a "not sure" inside a list
 counted as a mistake, and a rough draft written by hand held the place. Code learned on one job board knew 8 of the
 32 answers on another one, none of them wrong; the goal was 26. Code from that board's own first 16 answers gave 6
 to 8 of the next 16.
+
+The journal of that install still held 160 past answers, and on 2026-12-24 they were brought back as examples. More
+examples alone changed nothing: the code settled 18 of 60 exam answers, 2 of them wrong. Told that "nothing here is
+wanted" is a rule too, it settled 48 and threw away four of the seven orders among them. With a wide net before that last
+rule two writers gave 32 and 34 of 60, one wrong each, and lost no order. The better one has run beside the model on that
+install since that day. It has not been let on yet: 34 of the 50 answers that the goal asks for are there.
 
 **What the owner says.** `stem-cell correct` gives a worker's model a standing instruction, `stem-cell rehearse` tries new
 code on the model's earlier answers, and `stem-cell measure` puts the same questions to every model on the list.

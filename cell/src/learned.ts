@@ -35,6 +35,8 @@ export interface Marks {
   differed: number;
   unsure: number;
   failed: number;
+  /** so many of the wrong ones were answers that must not get lost (compare.ts, `dear`) */
+  lost?: number;
 }
 
 export const markedOf = (m: Marks): number => m.agreed + m.differed + m.unsure + m.failed;
@@ -42,7 +44,7 @@ export const markedOf = (m: Marks): number => m.agreed + m.differed + m.unsure +
 /** "4 of 5, not sure 1" */
 export const inWords = (m: Marks): string => {
   const wrong = m.differed + m.failed;
-  const rest = [...(m.unsure ? [`not sure in ${m.unsure}`] : []), ...(wrong ? [`wrong in ${wrong}`] : [])].join(", ");
+  const rest = [...(m.unsure ? [`not sure in ${m.unsure}`] : []), ...(wrong ? [`wrong in ${wrong}`] : []), ...(m.lost ? [`${m.lost} of these must not get lost`] : [])].join(", ");
   return `${m.agreed} of ${markedOf(m)} answers${rest ? ` (${rest})` : ""}`;
 };
 
@@ -187,12 +189,16 @@ export function switchTo(instanceRoot: string, cell: string, step: string, to: {
  */
 const AT_FIRST = 1 / 3;
 
-const checkOf = (l: Pick<Learned, "settled">, check: number): number => (l.settled || !check ? check : Math.max(check, AT_FIRST));
+/**
+ * Where something must not get lost (`dear`), it stays at that: with one check in twenty, twenty orders are gone on the
+ * average before anybody sees the first one.
+ */
+const checkOf = (l: Pick<Learned, "settled">, check: number, dear = false): number => ((l.settled && !dear) || !check ? check : Math.max(check, AT_FIRST));
 
 /** One answer in so many is checked: of code that was just let on, and of code that has settled. 0 = none. */
-export function checksIn(check: number): { first: number; later: number } {
+export function checksIn(check: number, dear = false): { first: number; later: number } {
   const oneIn = (share: number): number => (share ? Math.round(1 / share) : 0);
-  return { first: oneIn(checkOf({}, check)), later: oneIn(check) };
+  return { first: oneIn(checkOf({}, check, dear)), later: oneIn(checkOf({ settled: true }, check, dear)) };
 }
 
 /** Its checks have borne it out. Somebody may have switched it in the meantime, and then this was about something else. */
@@ -225,11 +231,18 @@ const sha = (v: unknown): string => createHash("sha256").update(JSON.stringify(v
  */
 export function fingerprint(step: StepDef, config: Record<string, unknown>, corrections: string[]): string {
   const settings = placesIn(step.prompt ?? "").filter((p) => p.startsWith("config."));
-  return sha([step.prompt, step.compare ?? null, corrections, settings.map((p) => valueAt(p, { config }) ?? null)]);
+  return sha([step.prompt, decisionOf(step), corrections, settings.map((p) => valueAt(p, { config }) ?? null)]);
+}
+
+/** Which fields are the decision. What a wrong one costs (`dear`) is no other question. */
+function decisionOf({ compare }: StepDef): unknown {
+  if (!compare) return null;
+  const { dear: _, ...decision } = compare;
+  return decision;
 }
 
 /** Stands for what the model is asked in this step on any machine: without its settings and its owner's corrections. */
-export const purposeOf = (step: StepDef): string => sha([step.prompt, step.compare ?? null]);
+export const purposeOf = (step: StepDef): string => sha([step.prompt, decisionOf(step)]);
 
 /** What a function is given: the values that the question to the model is made of, under the same names, and nothing else. */
 export function given(step: StepDef, ctx: Pick<StepContext, "input" | "state" | "config">): Record<string, unknown> {
@@ -305,7 +318,9 @@ export function onProvedWays(rows: Tried[], source: string, wayAt: number): Trie
     ways.add(r.way, r.said === "agreed", -1);
     const why = ways.open(r.way, wayAt);
     ways.add(r.way, r.said === "agreed");
-    return why === undefined ? r : { ...r, said: "not sure", note: why };
+    if (why === undefined) return r;
+    const { lost: _, ...asked } = r; // the model gets it, so nothing is lost
+    return { ...asked, said: "not sure", note: why };
   });
 }
 
@@ -418,7 +433,7 @@ export function withLearned(manifest: CellManifest, o: Standing): { manifest: Ce
     const from = l.versions.find((v) => v.n === l.use)?.given;
     inUse.set(step.name, { version: l.use, ...(source !== undefined ? { code: { version: l.use, source, question, ...(from !== undefined ? { given: from } : {}) } } : {}) });
     const answers = l.state === "on" && !o.drifted(step.name) && l.question === question && !isMore(o.goal, l.goal);
-    return answers ? { ...step, executor: "code", canary: step.canary ?? checkOf(l, o.check) } : { ...step, executor: "shadow" };
+    return answers ? { ...step, executor: "code", canary: step.canary ?? checkOf(l, o.check, step.compare?.dear !== undefined) } : { ...step, executor: "shadow" };
   });
   return { manifest: inUse.size ? { ...manifest, steps } : manifest, inUse };
 }

@@ -17,9 +17,9 @@ const journal = () => {
   const j = new MemoryJournal(clock);
   return {
     j,
-    run: (cell: string, step: string, executor: string, o: { hash?: string; shadowMatched?: boolean; replayed?: boolean } = {}) => {
+    run: (cell: string, step: string, executor: string, o: { hash?: string; shadowMatched?: boolean; lost?: boolean; replayed?: boolean } = {}) => {
       clock.advance(1000);
-      j.append({ runId: `${cell}:${Date.now()}:${Math.random()}`, cell, step, executor, ms: 1, outputHash: o.hash ?? "same", status: "ok", ...(o.shadowMatched !== undefined ? { shadowMatched: o.shadowMatched } : {}), ...(o.replayed ? { replayed: true } : {}) });
+      j.append({ runId: `${cell}:${Date.now()}:${Math.random()}`, cell, step, executor, ms: 1, outputHash: o.hash ?? "same", status: "ok", ...(o.shadowMatched !== undefined ? { shadowMatched: o.shadowMatched } : {}), ...(o.lost ? { lost: true } : {}), ...(o.replayed ? { replayed: true } : {}) });
     },
   };
 };
@@ -57,6 +57,18 @@ test("one mismatch is not a clean window, and thin evidence is not evidence", ()
   const v = call(thin.j, "b", "s");
   assert.equal(v.call, "unknown");
   assert.match(v.why, /thin/);
+});
+
+test("nine of ten are enough at 90, and not when the tenth was an answer that must not get lost", () => {
+  const of = (lost: boolean) => {
+    const { j, run } = journal();
+    for (let i = 0; i < 9; i++) run("a", "s", "ai", { shadowMatched: true });
+    run("a", "s", "ai", { shadowMatched: false, lost });
+    return verdicts(j, { goal: 90, sample: 10 })[0]!;
+  };
+  assert.equal(of(false).call, "codable");
+  assert.equal(of(true).call, "not-codable");
+  assert.match(of(true).why, /9\/10 matched, and the goal is 90%, but 1 of the others must not get lost/);
 });
 
 test("an unstable step is refused outright, and a replay is not evidence of anything", () => {

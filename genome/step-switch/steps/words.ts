@@ -4,7 +4,7 @@ export interface Words {
   trying: string;
   off: string;
   title(at: string): string;
-  window(matched: number, judged: number, goal: number, fromExam: number, unsure: number): string;
+  window(matched: number, judged: number, goal: number, lost: number, fromExam: number, unsure: number): string;
   exam(agreed: number, of: number): string;
   price(usd: string): string;
   nothing: string;
@@ -23,7 +23,7 @@ const EN: Words = {
   trying: "go on learning",
   off: "never",
   title: (at) => `May code answer instead of the model? ${at}`,
-  window: (matched, judged, goal, fromExam, unsure) => `The code has given the model's answer ${matched} time(s) out of ${judged}, and the goal is ${goal}%.${fromExam ? ` ${fromExam} of these answers are from its exam.` : ""}${unsure ? ` ${unsure} time(s) it was not sure, and there the model would still be asked.` : ""}`,
+  window: (matched, judged, goal, lost, fromExam, unsure) => `The code has given the model's answer ${matched} time(s) out of ${judged}, and the goal is ${goal}%.${lost ? ` ${lost} of the others must not get lost.` : ""}${fromExam ? ` ${fromExam} of these answers are from its exam.` : ""}${unsure ? ` ${unsure} time(s) it was not sure, and there the model would still be asked.` : ""}`,
   exam: (agreed, of) => `At its exam, on answers that its writer had not seen: ${agreed} of ${of}.`,
   price: (usd) => `One answer of the model costs $${usd} here.`,
   nothing: "The model costs nothing here.",
@@ -43,7 +43,7 @@ const RU: Words = {
   trying: "пусть ещё учится",
   off: "никогда",
   title: (at) => `Может ли код отвечать вместо модели? ${at}`,
-  window: (matched, judged, goal, fromExam, unsure) => `Код дал тот же ответ, что и модель: ${matched} из ${judged}, цель ${goal}%.${fromExam ? ` Ответов с экзамена среди них: ${fromExam}.` : ""}${unsure ? ` Не был уверен: ${unsure}, там по-прежнему спросили бы модель.` : ""}`,
+  window: (matched, judged, goal, lost, fromExam, unsure) => `Код дал тот же ответ, что и модель: ${matched} из ${judged}, цель ${goal}%.${lost ? ` Потеряно из того, что терять нельзя: ${lost}.` : ""}${fromExam ? ` Ответов с экзамена среди них: ${fromExam}.` : ""}${unsure ? ` Не был уверен: ${unsure}, там по-прежнему спросили бы модель.` : ""}`,
   exam: (agreed, of) => `На экзамене, по ответам, которых его автор не видел: ${agreed} из ${of}.`,
   price: (usd) => `Один ответ модели стоит здесь $${usd}.`,
   nothing: "Модель здесь ничего не стоит.",

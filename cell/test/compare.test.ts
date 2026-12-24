@@ -63,3 +63,14 @@ test("a line that is not JSON is the model's noise: it is skipped, and what pars
 test("the code path may wrap its records: an object with the same list under `records` or `text` is read", () => {
   assert.equal(compareOutputs(spec, ai, { records: [{ id: "a", fit: "keep" }, { id: "b", fit: "drop" }] }).matched, true);
 });
+
+test("an answer that must not get lost is missed when the code says something else or nothing, and not the other way round", () => {
+  const dear: CompareSpec = { ...spec, dear: ["Keep"] };
+  assert.equal(compareOutputs(dear, ai, [{ id: "a", fit: "drop" }, { id: "b", fit: "drop" }]).lost, true);
+  assert.equal(compareOutputs(dear, ai, [{ id: "b", fit: "drop" }]).lost, true, "it is not there at all");
+  assert.equal(compareOutputs(dear, ai, [{ id: "a", fit: "keep" }, { id: "b", fit: "keep" }]).lost, undefined, "one advertisement too many is a mistake like any other");
+  assert.equal(compareOutputs(spec, ai, [{ id: "a", fit: "drop" }, { id: "b", fit: "drop" }]).lost, undefined, "nobody has said that it is dear");
+  const byPlace: CompareSpec = { format: "json", equal: ["ok"], dear: [false] };
+  assert.equal(compareOutputs(byPlace, [{ ok: true }, { ok: false }], [{ ok: true }]).lost, true);
+  assert.equal(compareOutputs(byPlace, [{ ok: false }, { ok: true }], [{ ok: false }]).lost, undefined);
+});

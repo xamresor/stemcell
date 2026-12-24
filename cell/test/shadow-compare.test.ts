@@ -81,6 +81,9 @@ test("an answer in the middle of prose is still an answer: another model wraps i
 test("the manifest refuses a compare block that cannot decide anything, or sits on a step with nothing to compare", () => {
   assert.throws(() => parseManifest(SHADOW.replace('equal = ["fit"]', "equal = []")), /compare\.equal/);
   assert.throws(() => parseManifest(SHADOW.replace('format = "jsonl"', 'format = "xml"')), /compare\.format/);
+  assert.throws(() => parseManifest(SHADOW.replace('equal = ["fit"]', 'equal = ["fit"]\ndear = "keep"')), /compare\.dear must be a list of answers/);
+  assert.throws(() => parseManifest(SHADOW.replace('equal = ["fit"]', 'equal = ["fit"]\ndear = [["keep"]]')), /compare\.dear must be a list of answers/);
+  assert.doesNotThrow(() => parseManifest(SHADOW.replace('equal = ["fit"]', 'equal = ["fit"]\ndear = ["keep", true, 1]')));
   const on = (how: string): string => `${HEAD}
 [[steps]]
 name = "judge"

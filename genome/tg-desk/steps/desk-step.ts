@@ -1,14 +1,15 @@
 // step "desk" — the owner's desk in Telegram: what is waiting goes out, what the owner presses comes back.
 //
 // Four inlets, one job. Which one this run is about is the envelope's type (given by layer 2, never guessed):
-//   task.human.decision_requested  → a GetaPro letter becomes an offer with /send and /drop; anything else is shown
+//   task.human.decision_requested  → a GetaPro letter becomes an offer with /send and /drop; anything else is shown with
+//                                    its answers as buttons, and a press goes to the inbox, which holds the question
 //   task.comms.telegram_message    → the owner's command; any other chat is ignored on the record
 //   task.leads.collected           → counted, so «статус» can say when new jobs last appeared
 //   task.leads.bid_sent            → the outcome of a send, told to the owner
 // The store is this cell's own file; nothing here reads another cell's out/.
 import { join } from "node:path";
 import type { StepContext, StepResult } from "@stem-cell/cell";
-import { HELP, commandOf, costOf, dayOf, emptyStore, offerText, priceText, statusText, type Store } from "./desk.js";
+import { HELP, buttonsFor, commandOf, costOf, dayOf, emptyStore, offerText, priceText, statusText, type Button, type Store } from "./desk.js";
 import { readJson, writeJsonAtomic } from "./json-file.js";
 
 /** `timezone` is the organism's (config/organism.json); `timeZone` is this cell's own older key and wins. */
@@ -25,7 +26,7 @@ export function desk(ctx: StepContext, store: Store, nowIso: string): { emit: Em
   const owner = Number(cfg.ownerChatId);
   const tz = cfg.timeZone ?? cfg.timezone ?? "Europe/Riga";
   const input = ctx.input;
-  const say = (text: string, key: string): Emit => ({ type: "task.comms.telegram_reply_requested", payload: { chat_id: owner, text }, idempotency_key: `desk:${key}` });
+  const say = (text: string, key: string, buttons: Button[] = []): Emit => ({ type: "task.comms.telegram_reply_requested", payload: { chat_id: owner, text, ...(buttons.length ? { buttons } : {}) }, idempotency_key: `desk:${key}` });
 
   switch (ctx.type) {
     case "task.leads.collected": {
@@ -43,8 +44,11 @@ export function desk(ctx: StepContext, store: Store, nowIso: string): { emit: Em
       const url = String(subject.url ?? "");
       const isGetapro = input["askedBy"] === "lead-letter" && (input["source"] === "getapro" || url.includes("getapro.lv"));
       if (!isGetapro || typeof input["letter"] !== "string" || !subject.listing) {
-        const text = `✋ ${String(input["title"] ?? "нужно решение")}\n${String(input["detail"] ?? "").slice(0, 3000)}\n\n(это решается в консоли, не здесь)`;
-        return { emit: [say(text, `ask:${String(input["id"] ?? nowIso)}`)], note: "shown, not actionable here" };
+        const text = `✋ ${String(input["title"] ?? "нужно решение")}\n${String(input["detail"] ?? "").slice(0, 3000)}`;
+        const buttons = buttonsFor(input);
+        const key = `ask:${String(input["id"] ?? nowIso)}`;
+        if (buttons.length) return { emit: [say(text, key, buttons)], note: "shown, and the inbox takes the answer" };
+        return { emit: [say(`${text}\n\n(это решается в консоли, не здесь)`, key)], note: "shown, not actionable here" };
       }
       const id = String(subject.listing);
       const detail = String(input["detail"] ?? "");

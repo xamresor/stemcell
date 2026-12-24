@@ -12,6 +12,12 @@
 //   format = "jsonl"     # how to read a text answer: "jsonl" (one object per line) or "json"
 //   key = "id"           # match records by this field; without it, by position
 //   equal = ["fit"]      # the decision: these fields must agree
+//   dear = ["keep"]      # answers that must not get lost
+//
+// WHY `dear` (2026-12-24). Code was learned from 160 answers of a live bot that looks for orders. Its last rule, "whatever
+// I have no rule for is no order", was right 47 times and threw five orders away. On the answers that its writer had not seen
+// the code gave seven of eight like the model, and lost four of the seven orders among them. A percentage of all the answers
+// hardly shows that, because orders are rare.
 //
 // THREE answers, not two. `matched: undefined` means nothing was compared — both sides had no records.
 // That is "not judged", and it must not count toward a clean window: insufficient evidence is not a
@@ -27,6 +33,8 @@ export interface CompareSpec {
   key?: string;
   /** the fields that are the decision — dotted paths ("price.from") */
   equal: string[];
+  /** values of these fields that must not get lost: an order that is thrown away is gone, and one too many costs a look */
+  dear?: (string | number | boolean)[];
 }
 
 export interface CompareResult {
@@ -36,6 +44,8 @@ export interface CompareResult {
   compared: number;
   /** what differed, for the person (or the smith) who has to fix the code path — capped */
   differing: string[];
+  /** the first one holds an answer that must not get lost, and the second one has lost it */
+  lost?: true;
 }
 
 /** How `differing` is worded, for whoever reads it. */
@@ -115,14 +125,20 @@ export function compareOutputs(spec: CompareSpec, aiOutput: unknown, codeOutput:
   const ai = recordsOf(aiOutput, spec.format);
   const code = recordsOf(codeOutput, spec.format);
   const differing: string[] = [];
+  const dear = new Set((spec.dear ?? []).map(norm));
+  const isDear = (a: Rec, f: string): boolean => dear.has(norm(at(a, f)));
+  let lost = false;
   let compared = 0;
   const pair = (label: string, a: Rec, c: Rec) => {
     for (const f of spec.equal) {
       compared++;
       const [x, y] = [at(a, f), at(c, f)];
-      if (norm(x) !== norm(y)) differing.push(`${label}${f}${values ? ` ${short(y)} (${names[0]} ${short(x)})` : ""}`);
+      if (norm(x) === norm(y)) continue;
+      differing.push(`${label}${f}${values ? ` ${short(y)} (${names[0]} ${short(x)})` : ""}`);
+      lost ||= isDear(a, f);
     }
   };
+  const missing = (a: Rec): void => void (lost ||= spec.equal.some((f) => isDear(a, f)));
   if (spec.key) {
     const k = spec.key;
     const byKey = new Map(code.map((r) => [norm(r[k]), r]));
@@ -131,14 +147,17 @@ export function compareOutputs(spec: CompareSpec, aiOutput: unknown, codeOutput:
       const id = norm(a[k]);
       seen.add(id);
       const c = byKey.get(id);
-      if (!c) differing.push(`${String(a[k])} (missing in ${names[1]})`);
-      else pair(`${String(a[k])}.`, a, c);
+      if (c) pair(`${String(a[k])}.`, a, c);
+      else {
+        differing.push(`${String(a[k])} (missing in ${names[1]})`);
+        missing(a);
+      }
     }
     for (const c of code) if (!seen.has(norm(c[k]))) differing.push(`${String(c[k])} (missing in ${names[0]})`);
   } else {
     if (ai.length !== code.length) differing.push(`count: ${names[0]} ${ai.length}, ${names[1]} ${code.length}`);
-    for (let i = 0; i < Math.min(ai.length, code.length); i++) pair(`#${i + 1}.`, ai[i]!, code[i]!);
+    ai.forEach((a, i) => (code[i] ? pair(`#${i + 1}.`, a, code[i]) : missing(a)));
   }
   if (compared === 0 && differing.length === 0) return { matched: undefined, compared: 0, differing: [] };
-  return { matched: differing.length === 0, compared, differing: differing.slice(0, MAX_DIFF) };
+  return { matched: differing.length === 0, compared, differing: differing.slice(0, MAX_DIFF), ...(lost ? { lost } : {}) };
 }

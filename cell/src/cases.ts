@@ -56,19 +56,22 @@ export function questionOf(ctx: StepContext): string | undefined {
   return body.length <= MAX_CHARS ? body : undefined;
 }
 
-const folderOf = (cellOut: string, step: string): string => join(cellOut, "cases", step);
+export const casesFolder = (cellOut: string, step: string): string => join(cellOut, "cases", step);
+
+/** Its name begins with the time since when it is here. */
+export const caseName = (sinceMs: number, runId: string): string => `${String(sinceMs).padStart(14, "0")}-${runId.replace(/[^\w.-]+/g, "_").slice(-80)}.json`;
 
 /** The names begin with the time, so sorted by name is sorted by age. */
 const files = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".json")).sort() : []);
 
 /** The kept cases of one step, oldest first. */
 export function casesOf(cellOut: string, step: string): Case[] {
-  const dir = folderOf(cellOut, step);
+  const dir = casesFolder(cellOut, step);
   return files(dir).map((f) => loadJson<Case>(join(dir, f), {} as Case));
 }
 
 /** How many there are, without reading them. */
-export const countCases = (cellOut: string, step: string): number => files(folderOf(cellOut, step)).length;
+export const countCases = (cellOut: string, step: string): number => files(casesFolder(cellOut, step)).length;
 
 export class CaseStore {
   constructor(
@@ -85,9 +88,8 @@ export class CaseStore {
 
   keep(step: StepDef, question: string, c: Pick<Case, "runId" | "type" | "output" | "model" | "provider" | "costUsd">): void {
     const now = this.clock.now();
-    const dir = folderOf(this.cellOut, step.name);
-    const name = `${String(now).padStart(14, "0")}-${c.runId.replace(/[^\w.-]+/g, "_").slice(-80)}.json`;
-    saveJson(join(dir, name), { at: new Date(now).toISOString(), ...(JSON.parse(question) as object), ...c });
+    const dir = casesFolder(this.cellOut, step.name);
+    saveJson(join(dir, caseName(now, c.runId)), { at: new Date(now).toISOString(), ...(JSON.parse(question) as object), ...c });
     this.trim(dir, casesKept(step));
   }
 

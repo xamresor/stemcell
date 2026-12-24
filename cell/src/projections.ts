@@ -49,6 +49,8 @@ export interface ShadowEvidence {
   judged: number;
   /** how many of them agreed */
   matched: number;
+  /** how many of the others were answers that must not get lost (`compare.dear`) */
+  lost?: number;
   /** runs in which the code path said it was not sure: neither for it nor against it, and the model still answers them */
   unsure?: number;
 }
@@ -61,7 +63,8 @@ export function shadowEvidence(events: StepEvent[], window: number, version = ev
   const real = events.filter((e) => !e.replayed && (e.learned ?? 0) === version);
   const judged = real.filter((e) => e.shadowMatched !== undefined).slice(-window);
   const unsure = real.filter((e) => e.unsure === true).length;
-  return { judged: judged.length, matched: judged.filter((e) => e.shadowMatched).length, ...(unsure ? { unsure } : {}) };
+  const lost = judged.filter((e) => e.lost).length;
+  return { judged: judged.length, matched: judged.filter((e) => e.shadowMatched).length, ...(lost ? { lost } : {}), ...(unsure ? { unsure } : {}) };
 }
 
 /** Display convenience: unknown reads as 0. Never use this to decide a promotion. */

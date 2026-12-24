@@ -14,7 +14,7 @@ interface Learned {
   source?: string;
   version?: { n: number; exam: { agreed: number; differed: number; unsure: number; failed: number }; single?: string[]; given?: string };
   /** `exam`: so many of these answers are from the exam of the code, which its writer had not seen */
-  shadow: { judged: number; matched: number; unsure?: number; since?: string; exam?: number };
+  shadow: { judged: number; matched: number; lost?: number; unsure?: number; since?: string; exam?: number };
   /** `own`: the owner of this machine has said it, and it is not the number that came with the engine */
   goal: { goal: number; sample: number; own?: boolean };
   /** the model would check one answer in so many, at first and later; 0 = none */
@@ -47,10 +47,11 @@ export default function tell(ctx: StepContext): StepResult {
   const mistake = cfg.mistake?.[at];
   const given = l.version?.given;
   const { goal, shadow } = l;
-  const cheap = mistake !== undefined && chance * mistake < perAnswer;
+  // what must not get lost has no price, and no number speaks for the code that has lost it
+  const cheap = mistake !== undefined && chance * mistake < perAnswer && !shadow.lost;
   const because = cheap
     ? `the price of a mistake: a mistake costs $${mistake} here and comes at most once in ${Math.floor(1 / chance)} answers, and the model takes $${perAnswer.toFixed(4)} for each`
-    : mistake === undefined && goal.own && isReached(l)
+    : mistake === undefined && goal.own && isReached(l) && !shadow.lost
       ? `the goal: ${goal.goal}% of the last ${goal.sample} answers, and the code gave ${shadow.matched} of ${shadow.judged}${shadow.exam ? `, ${shadow.exam} of them at its exam` : ""}`
       : undefined;
   // What was written on another machine may hold a trap, and a trap does well in every ordinary run: no number speaks for it.
@@ -65,7 +66,7 @@ export default function tell(ctx: StepContext): StepResult {
   const exam = l.version?.exam;
   const detail = [
     ...(given !== undefined ? [w.given(given.match(/.{1,4}/g)!.join("-")), ""] : []),
-    w.window(shadow.matched, shadow.judged, goal.goal, shadow.exam ?? 0, shadow.unsure ?? 0),
+    w.window(shadow.matched, shadow.judged, goal.goal, shadow.lost ?? 0, shadow.exam ?? 0, shadow.unsure ?? 0),
     ...(exam ? [w.exam(exam.agreed, exam.agreed + exam.differed + exam.unsure + exam.failed)] : [w.draft]),
     w.chance(percent(chance)),
     `${perAnswer > 0 ? w.price(perAnswer.toFixed(4)) : w.nothing} ${w.checks(l.checks.first, goal.sample, l.checks.later)}`,

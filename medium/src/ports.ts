@@ -112,6 +112,8 @@ export interface StepEvent {
   provider?: string;
   note?: string;
   shadowMatched?: boolean;
+  /** the model's answer is one that must not get lost, and the code has given another one */
+  lost?: boolean;
   replayed?: boolean;
   [k: string]: unknown;
 }

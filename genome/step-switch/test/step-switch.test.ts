@@ -83,6 +83,13 @@ test("an owner who has set the goal is not asked again when it is reached: that 
   assert.equal(asked({}, { mistake: { "lead-triage/judge": 5 } }), "task.human.decision_requested", "a price that was named goes before the goal");
 });
 
+test("code that has lost what must not get lost does not begin by itself, and its owner hears of it", () => {
+  const look = { ...LOOK, shadow: { judged: 100, matched: 99, lost: 1 }, goal: { goal: 95, sample: 100, own: true } };
+  for (const config of [{}, { mistake: { "lead-triage/judge": 0.0001 } }]) assert.equal(say(look, config)[0]!.type, "task.human.decision_requested");
+  assert.match(String(say(look)[0]!.payload.detail), /the goal is 95%\. 1 of the others must not get lost\.\n/);
+  assert.match(String(say(look, { language: "ru" })[0]!.payload.detail), /цель 95%\. Потеряно из того, что терять нельзя: 1\.\n/);
+});
+
 test("answers of its exam that count for the goal are named, and nothing is counted twice", () => {
   const look = { ...LOOK, shadow: { judged: 10, matched: 9, exam: 4 }, goal: { goal: 90, sample: 10 } };
   const detail = String(say(look)[0]!.payload.detail);

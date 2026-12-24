@@ -559,6 +559,8 @@ function stepProblems(s: StepDef, m: Partial<CellManifest>): string[] {
     if (!Array.isArray(c.equal) || c.equal.length === 0 || c.equal.some((f) => typeof f !== "string" || !f))
       errs.push(`steps.${s.name}: compare.equal must name at least one field — a comparison of nothing agrees with everything`);
     if (c.key !== undefined && (typeof c.key !== "string" || !c.key)) errs.push(`steps.${s.name}: compare.key must be a field name`);
+    if (c.dear !== undefined && !(Array.isArray(c.dear) && c.dear.length > 0 && c.dear.every((v) => ["string", "number", "boolean"].includes(typeof v))))
+      errs.push(`steps.${s.name}: compare.dear must be a list of answers that must not get lost, for example ["keep"]`);
   }
   if (s.cases !== undefined) {
     if (!asksModel(s)) errs.push(`steps.${s.name}: cases are the model's answers — this step asks no model`);

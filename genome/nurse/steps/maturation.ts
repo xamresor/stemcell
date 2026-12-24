@@ -25,6 +25,8 @@ export interface ShadowEvidence {
   judged: number;
   /** how many of them agreed */
   matched: number;
+  /** how many of the others were answers that must not get lost: one is enough, and the code is not ready */
+  lost?: number;
   /** runs in which the code path said it was not sure: neither for it nor against it */
   unsure?: number;
 }
@@ -47,7 +49,8 @@ export function promotionReady(shadow: ShadowEvidence | undefined, { goal, sampl
   const judged = shadow?.judged ?? 0;
   const matched = shadow?.matched ?? 0;
   if (judged < sample) return { ready: false, judged, matched, reason: `insufficient evidence: ${judged}/${sample} shadow runs` };
-  return { ready: (100 * matched) / judged >= goal - 1e-9, judged, matched, reason: `${matched}/${judged} matched, and the goal is ${goal}%` };
+  const lost = shadow?.lost ?? 0;
+  return { ready: !lost && (100 * matched) / judged >= goal - 1e-9, judged, matched, reason: `${matched}/${judged} matched, and the goal is ${goal}%${lost ? `, but ${lost} of the others must not get lost` : ""}` };
 }
 
 /** Where a step stands on its way to code, as layer 2 measured it. Codability = the share of the model's answers that its code gives. */

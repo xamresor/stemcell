@@ -36,6 +36,12 @@ test("the goal is the owner's: at 95 of the last 50 two mistakes are forgiven an
   assert.deepEqual([ready(48, 95), ready(47, 95), ready(49, 100), ready(50, 100)], [true, false, false, true]);
 });
 
+test("code that has lost an answer which must not get lost is not ready, however often it was right", () => {
+  const v = promotionReady({ judged: 50, matched: 49, lost: 1 }, { goal: 95, sample: 50 });
+  assert.equal(v.ready, false);
+  assert.match(v.reason, /49\/50 matched, and the goal is 95%, but 1 of the others must not get lost/);
+});
+
 test("who wants more evidence just asks for a larger sample", () => {
   assert.equal(promotionReady({ judged: 10, matched: 10 }, { goal: 95, sample: 20 }).ready, false);
   assert.equal(promotionReady({ judged: 3, matched: 3 }, { goal: 95, sample: 3 }).ready, true);

@@ -109,7 +109,9 @@ Agents: skills/stem-cell/SKILL.md
   rehearse <cell>/<step>    try a step's code draft on the answers the model has given (free); --use N tries the
                             version N that was learned
   learn <cell>/<step>       let a model write code for this step from the answers it was given; the code is examined on
-                            answers that were not shown, and runs beside the model for nothing
+                            answers that were not shown, and runs beside the model for nothing. --from answers.jsonl
+                            brings the answers that a model gave before; one line for each:
+                            {"input": {"text": …}, "answer": …, "at": "2026-03-01T09:00:00Z", "provider": "openai"}
   learned                   which steps have code of their own by now and how good it is; learned <cell>/<step> shows
                             it, with on it answers instead of the model, with off never, with try it goes on learning
   learned [<cell>] --goal 95 --sample 50   how good is good enough: so many percent of its last so many answers. Code
@@ -194,7 +196,7 @@ const COMMANDS: Record<string, Command> = {
   cost: { run: cost, options: { json: yes } },
   time: { run: time, options: { json: yes, since: text, cell: text } },
   rehearse: { run: rehearseCmd, names: 1, options: { json: yes, use: text } },
-  learn: { run: learn, names: 1, options: { allow: several } },
+  learn: { run: learn, names: 1, options: { allow: several, from: text } },
   learned: { run: learned, names: 3, options: { use: text, goal: text, sample: text, every: text, tries: text, yes } },
   report: { run: report, names: 0, options: { days: text, json: yes } },
   measure: { run: measureCmd, names: 1, options: { models: text, cases: text, "max-usd": text, reference: text, answers: yes, json: yes } },

@@ -11,6 +11,7 @@
   "minChars": 350,
   "maxChars": 2000,
   "undercut": 0.1,
+  "undercutBySource": {},
   "marketRateText": "40–60 EUR/hour",
-  "_comment_price": "undercut: the offer is the market estimate minus this share (the owner, 2026-11-03: 10% under the market). marketRateText: the market hourly rate the model reasons with — a deployment fact, overridable per machine."
+  "_comment_price": "undercut: the offer is the market estimate minus this share (the owner, 2026-11-03: 10% under the market). undercutBySource: another share for one board, by the listing's `source`. marketRateText: the market hourly rate the model reasons with — a deployment fact, overridable per machine."
 }

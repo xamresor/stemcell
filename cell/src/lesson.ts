@@ -283,12 +283,16 @@ export function wordsOfLetters(d: SchoolDeps, cell: string, step: string, source
  */
 const WORTH_IT = 0.05;
 
+/** How often it was right, of a hundred answers that it gave. */
+const rightOf = (m: Marks): number => (m.agreed ? (100 * m.agreed) / (m.agreed + m.differed) : 0);
+const reaches = (m: Marks, { goal }: Goal): boolean => rightOf(m) >= goal - 1e-9;
+
 /** Code that is right as often as the owner asks for comes first, then the code that settles more: `by` so much of the exam. */
-const betterThan = (a: Marks, b: Marks | undefined, { goal }: Goal, by = 0): boolean => {
+const betterThan = (a: Marks, b: Marks | undefined, goal: Goal, by = 0): boolean => {
   if (!b) return true;
-  const right = (m: Marks): number => (m.agreed && (100 * m.agreed) / (m.agreed + m.differed) >= goal - 1e-9 ? 1 : 0);
+  const right = Number(reaches(a, goal)) - Number(reaches(b, goal));
   const more = a.agreed - a.differed - (b.agreed - b.differed);
-  return right(a) - right(b) > 0 || (right(a) === right(b) && more > 0 && more >= by * markedOf(a) - 1e-9);
+  return right > 0 || (right === 0 && more > 0 && more >= by * markedOf(a) - 1e-9);
 };
 
 /** How the step does without the new code, in the answers that count. Undefined: a model gives all of them. */
@@ -339,7 +343,11 @@ export async function examine(d: SchoolDeps, cell: string, step: string, answers
     const broken = marks.failed === rows.length ? (rows[0]?.note ?? "it breaks").slice(0, 500) : undefined;
     if (!best || betterThan(marks, best.marks, goal)) best = { source: source!, marks, ...(broken !== undefined ? { broken } : {}) };
   }
-  if (!best?.marks.agreed || !betterThan(best.marks, before, goal, WORTH_IT)) {
+  // Nobody writes on the draft that came with the worker, so one that misses the goal will never reach it. It keeps its
+  // place only until code comes that is right more often, however much of the work that code leaves to the model.
+  const hopeless = before && !codeInUse(d, p) && !reaches(before, goal);
+  const better = best && (hopeless ? rightOf(best.marks) > rightOf(before) : betterThan(best.marks, before, goal, WORTH_IT));
+  if (!best?.marks.agreed || !better) {
     const did = best?.broken !== undefined ? `does not run (${best.broken})` : best && `gave ${inWords(best.marks)} at the exam`;
     const said = best ? `the new code ${did}, ${before ? `and the one there gives ${inWords(before)}, so it stays` : "so nothing was kept"}` : `nothing was kept: ${why}`;
     const broken = best ? best.broken : why;

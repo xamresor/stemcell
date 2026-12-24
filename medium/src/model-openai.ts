@@ -13,7 +13,7 @@ import type { IncomingHttpHeaders } from "node:http";
 import { HttpFailure, isNear, postJson, type HttpAnswer } from "./model-http.js";
 import { answerOnly } from "./model-ollama.js";
 import { CLOSED_MS, priceOf, unavailableFor, type ModelPrice } from "./model-price.js";
-import { ModelFailure, notClaude, type ModelCall, type ModelPort, type ModelResult, type ModelTokens } from "./ports.js";
+import { ModelFailure, notClaude, timeFor, type ModelCall, type ModelPort, type ModelResult, type ModelTokens } from "./ports.js";
 
 export interface OpenAiModelOptions {
   /** where the API lives, without "/chat/completions": https://openrouter.ai/api/v1 */
@@ -194,7 +194,7 @@ export class OpenAiModel implements ModelPort {
 
   /** The question, with the longest answer said in the words this service takes. A refused word costs nothing. */
   private async ask(model: string, c: ModelCall, limit: number | undefined, key: string | undefined): Promise<HttpAnswer> {
-    const timeoutMs = c.timeoutMs ?? this.o.timeoutMs ?? TIMEOUT_MS;
+    const timeoutMs = timeFor(c, this.o.timeoutMs ?? TIMEOUT_MS);
     const signal = AbortSignal.timeout(timeoutMs);
     const body = { ...this.o.extra, model, messages: [{ role: "user", content: c.prompt }], stream: false };
     const other = this.limitName === "max_tokens" ? "max_completion_tokens" : "max_tokens";

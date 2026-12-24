@@ -49,6 +49,8 @@ args = { cell = "{{input.cell}}", step = "{{input.step}}" }
 [[steps]]
 name = "write"
 executor = "ai"
+# measured 2026-12-24: a careful model writes for more than five minutes, and every other call has three
+max_minutes = 15
 when = "state.lesson.shown > 0"
 # the letters of other workers are in the prompt, and they are kept where they belong
 cases = 0
@@ -88,6 +90,7 @@ HOW TO WRITE IT
 - What comes in may hold more lines than the examples do, or fewer. Take what you know and leave the rest.
 - Do not guess. Where no rule of the question decides, or where two of them pull in different directions, return
   { askModel: "the reason in a few words" }, and the model is asked about this one. The last `return` is no guess either.
+  Where the answer is a list, one such record is enough: the model is then asked about the whole list.
 - Find the rule and not the letters. The name, the address or the number of one person is no rule; a list of the examples
   is no rule.
 - Plain code, short names, and a comment where a rule is not obvious: the owner reads it before it may answer. Write every
@@ -110,6 +113,7 @@ args = { cell = "{{input.cell}}", step = "{{input.step}}", answers = ["{{state.w
 [[steps]]
 name = "repair"
 executor = "ai"
+max_minutes = 10
 when = "state.keep.broken > 0"
 cases = 0
 prompt = """

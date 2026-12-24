@@ -89,6 +89,8 @@ export interface DeliveryPort {
 export interface StepEvent {
   ts: string;
   runId: string;
+  /** a later attempt: the key of the message, which was the name of the first one */
+  key?: string;
   cell: string;
   step: string;
   executor: string;
@@ -211,6 +213,7 @@ export interface ModelCall {
   capUsd: number;
   model?: string;
   cwd?: string;
+  /** at least so much time, when the call needs more than the machine gives every call; see `timeFor` */
   timeoutMs?: number;
   /**
    * Tools the model may use during this call, from MODEL_TOOLS. Absent or empty = NONE: the model answers
@@ -232,6 +235,9 @@ export interface ModelCall {
   /** whoever asked is gone: the adapter ends the call, because nobody will read the answer */
   signal?: AbortSignal;
 }
+
+/** How long an adapter waits: what the machine gives every call, or more, when this one has asked for more. */
+export const timeFor = (c: ModelCall, machineMs: number): number => Math.max(c.timeoutMs ?? 0, machineMs);
 
 /**
  * The shipped workers name Claude's models ("haiku", "sonnet"), and no other maker's tool knows those. There such a

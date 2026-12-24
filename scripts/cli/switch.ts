@@ -9,26 +9,13 @@ import { join } from "node:path";
 import { loadJson, saveJson, type Medium } from "@stem-cell/medium";
 import { LOCAL_CELL_CONFIG, LOCAL_ORGANISM_CONFIG, deepMerge, loadLayeredConfig } from "../../cell/src/config.js";
 import { checkCell, type Probe } from "../../cell/src/health.js";
-import { EFFECT_CLASSES, loadManifest, type EffectClass } from "../../cell/src/manifest.js";
+import { EFFECT_CLASSES, EFFECT_MEANS, loadManifest, type EffectClass } from "../../cell/src/manifest.js";
 import { Cell } from "../../cell/src/runtime.js";
 import type { Args } from "./args.js";
 import { person, type Person } from "./ask.js";
 import { ENV_FILE, INSTANCE, ROOT, cellNames, connections, grantsNow, isOn, rootOf } from "./context.js";
 import { envLine, putIntoEnv } from "./env-file.js";
 import { askMailbox, type Login } from "./mailbox.js";
-
-/** What a permission means to somebody who has not read the engine. */
-const MEANS: Record<EffectClass, string> = {
-  "jira.write": "write into Jira",
-  "external.send": "send letters and messages to other people",
-  "external.publish": "publish something where others see it",
-  "vcs.push": "push code to a repository",
-  "territory.write": "write files in a folder of yours",
-  "territory.delete": "delete files in a folder of yours",
-  "corpus.egress": "hand the texts it reads to the model you chose; with a model on another company's servers they leave this machine",
-  payment: "pay",
-  "provision.install": "install programs",
-};
 
 type Json = Record<string, unknown>;
 /** What the owner has set for one worker on this machine. */
@@ -148,7 +135,7 @@ async function askFor(name: string, who: Person, given: Given): Promise<Given | 
   const missing = lacks(name);
   const out: Given = { allow: [...(given.allow ?? [])], set: { ...given.set }, secrets: { ...given.secrets } };
   for (const e of missing.effects.filter((e) => !out.allow!.includes(e))) {
-    if (!(await who.yes(`May ${name} ${missing.ask[e] ?? MEANS[e]}?`, false))) return undefined;
+    if (!(await who.yes(`May ${name} ${missing.ask[e] ?? EFFECT_MEANS[e]}?`, false))) return undefined;
     out.allow!.push(e);
   }
   // a mailbox: from its address the rest is found out, and the login is tried before anything is written
@@ -182,7 +169,7 @@ function howToGive(name: string, given: Given): string[] {
   const allow = missing.effects.filter((e) => !given.allow?.includes(e));
   const settings = missing.settings.filter((k) => !(k in (given.set ?? {})));
   return [
-    ...allow.map((e) => `--allow ${e}      it may ${missing.ask[e] ?? MEANS[e]}`),
+    ...allow.map((e) => `--allow ${e}      it may ${missing.ask[e] ?? EFFECT_MEANS[e]}`),
     ...settings.map((k) => `--set ${k}=…      ${missing.ask[k] ?? "its setting"}`),
     ...missing.secrets.filter((k) => !(k in (given.secrets ?? {}))).map((k) => `stem-cell secret ${k}      ${missing.ask[k] ?? "typed without being shown"}`),
   ];

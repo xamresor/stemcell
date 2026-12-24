@@ -146,7 +146,7 @@ function gone(pid: number): boolean {
   }
 }
 
-test("a closed server is gone, with everything it had started", async () => {
+test("a closed server is gone, with everything it had started", { timeout: 30_000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "mcp-"));
   const pids = join(dir, "pids");
   // like npx: a program that starts the server, and the server does not end by itself
@@ -154,6 +154,8 @@ test("a closed server is gone, with everything it had started", async () => {
   const pid = Number(readFileSync(pids, "utf8"));
   assert.equal(gone(pid), false);
   await c.close();
+  // It is killed, and on a busy machine it still takes some milliseconds to die (2026-12-24: 9 of 1396 did, 5 ms at most).
+  for (let i = 0; i < 40 && !gone(pid); i++) await new Promise((r) => setTimeout(r, 50));
   assert.ok(gone(pid), "nothing of it is left");
   rmSync(dir, { recursive: true, force: true });
 });

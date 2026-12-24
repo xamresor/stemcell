@@ -107,6 +107,14 @@ export interface StepDef {
    * Two hundred unless this says another number, and 0 switches it off. None is kept longer than 30 days.
    */
   cases?: number;
+  /**
+   * steps that ask the model: how many minutes one answer may take. Without it the step has what every call has: three to
+   * ten minutes, by the way to the model, or STEM_CELL_MODEL_TIMEOUT_MS. A machine that gives more keeps its own number.
+   *
+   * MEASURED 2026-12-24: a model that writes the code of a step thinks for more than five minutes, and with three it had
+   * never once come to the end.
+   */
+  max_minutes?: number;
   /** executor "maintain" only: which piece of the medium's housekeeping this step schedules */
   action?: MaintenanceAction;
   /** executor "observe" only: which projection of the organism this step asks for (see observe.ts) */
@@ -301,6 +309,9 @@ export interface ServeDecl {
   watch_seconds?: number;
 }
 
+/** A step cannot ask for more: after half an hour a message counts as stuck, and another copy takes it (liveness.ts). */
+const MOST_MINUTES = 25;
+
 /** Paths layer 2 answers itself. A cell may not redeclare them — the collision would be silent. */
 export const RESERVED_SERVE_PATHS = ["/events", "/_health"] as const;
 
@@ -411,6 +422,19 @@ export const EFFECT_CLASSES = [
   "provision.install",
 ] as const;
 export type EffectClass = (typeof EFFECT_CLASSES)[number];
+
+/** What a permission means to somebody who has not read the engine. */
+export const EFFECT_MEANS: Record<EffectClass, string> = {
+  "jira.write": "write into Jira",
+  "external.send": "send letters and messages to other people",
+  "external.publish": "publish something where others see it",
+  "vcs.push": "push code to a repository",
+  "territory.write": "write files in a folder of yours",
+  "territory.delete": "delete files in a folder of yours",
+  "corpus.egress": "hand the texts it reads to the model you chose; with a model on another company's servers they leave this machine",
+  payment: "pay",
+  "provision.install": "install programs",
+};
 
 /** `input.fresh > 0` → the parts, or undefined when the grammar is not met. */
 export function parseWhen(expr: string): { path: string; op: string; value: number } | undefined {
@@ -539,6 +563,10 @@ function stepProblems(s: StepDef, m: Partial<CellManifest>): string[] {
   if (s.cases !== undefined) {
     if (!asksModel(s)) errs.push(`steps.${s.name}: cases are the model's answers — this step asks no model`);
     if (!Number.isInteger(s.cases) || s.cases < 0) errs.push(`steps.${s.name}: cases must be a whole number, 0 for none`);
+  }
+  if (s.max_minutes !== undefined) {
+    if (!asksModel(s)) errs.push(`steps.${s.name}: max_minutes is the time for a model's answer — this step asks no model`);
+    if (!Number.isInteger(s.max_minutes) || s.max_minutes < 1 || s.max_minutes > MOST_MINUTES) errs.push(`steps.${s.name}: max_minutes must be a whole number from 1 to ${MOST_MINUTES}`);
   }
   if (s.once !== undefined) {
     if (s.executor !== "code" && s.executor !== "tool") errs.push(`steps.${s.name}: once is for a code step or a tool step that acts outside — this one is "${s.executor}"`);

@@ -20,6 +20,7 @@ interface Says {
   code?: number | null;
   never?: boolean;
   missing?: boolean;
+  afterMs?: number;
 }
 
 function program(s: Says): typeof spawn {
@@ -32,8 +33,10 @@ function program(s: Says): typeof spawn {
       if (s.missing) return child.emit("error", new Error("spawn claude ENOENT"));
       if (s.never) return;
       child.stdout.on("end", () => child.emit("close", s.code === undefined ? 0 : s.code));
-      child.stderr.end(s.stderr ?? "");
-      child.stdout.end(s.stdout ?? "");
+      setTimeout(() => {
+        child.stderr.end(s.stderr ?? "");
+        child.stdout.end(s.stdout ?? "");
+      }, s.afterMs ?? 0);
     });
     return child;
   }) as unknown as typeof spawn;
@@ -85,6 +88,14 @@ test("claude: cut after it started = unknown; ended by itself with nothing to sa
   assert.ok(missing.retryAfterMs! > 0, "a missing program is this machine's trouble, not the message's");
   assert.equal((await failureOf(claude({}), { capUsd: 0 })).costUsd, 0);
   assert.equal((await failureOf(claude({}), { tools: ["Bash"] })).costUsd, 0);
+});
+
+test("a call that needs more time than the machine gives gets it, and one that needs less takes none away", async () => {
+  const slow = { stdout: JSON.stringify({ result: "ok", total_cost_usd: 0 }), afterMs: 150 };
+  const at = (timeoutMs: number): CliModel => new CliModel({ spawnFn: program(slow), timeoutMs });
+  assert.equal((await at(20).call({ prompt: "p", capUsd: 1, timeoutMs: 5000 })).text, "ok");
+  assert.equal((await at(5000).call({ prompt: "p", capUsd: 1, timeoutMs: 20 })).text, "ok");
+  assert.match((await failureOf(at(20), { timeoutMs: 40 })).message, /timed out after 40 ms/);
 });
 
 const DONE = '{"type":"turn.started"}\n{"type":"item.completed","item":{"type":"agent_message","text":"hi"}}\n{"type":"turn.completed","usage":{"input_tokens":1000000,"cached_input_tokens":400000,"output_tokens":100000}}\n';

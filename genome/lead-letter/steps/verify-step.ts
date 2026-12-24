@@ -40,7 +40,7 @@ function parseDrafts(answer: string, allowed: Set<string>): { drafts: Draft[]; p
 export default async function verifyStep(ctx: StepContext): Promise<StepResult> {
   const picked = ctx.state["pick"] as PickOut | undefined;
   if (!picked) return { output: null, needsHuman: "the pick step produced nothing — nothing to verify" };
-  const cfg = ctx.config as { undercut?: number; minChars?: number; maxChars?: number; floorEurPerHour?: number; dueHours?: number; applicant?: string; maxYears?: number };
+  const cfg = ctx.config as { undercut?: number; undercutBySource?: Record<string, number>; minChars?: number; maxChars?: number; floorEurPerHour?: number; dueHours?: number; applicant?: string; maxYears?: number };
 
   if (picked.sent.length === 0) {
     // Nothing was kept by triage. Not a failure, and nobody is asked anything.
@@ -78,7 +78,7 @@ export default async function verifyStep(ctx: StepContext): Promise<StepResult> 
     if (found.length) { rejected.push({ id: d.id, problems: found }); continue; }
     // A missing or broken estimate does not kill the letter: the desk then asks the owner for a price.
     const { market } = parseMarket(d.price);
-    const offer = market ? offerOf(market, cfg.undercut ?? 0.1) : null;
+    const offer = market ? offerOf(market, cfg.undercutBySource?.[l.source] ?? cfg.undercut ?? 0.1) : null;
     const priceLine = offer
       ? `цена: ${offer.kind === "range" ? `${offer.cost}–${offer.costTo}` : offer.cost} € (рынок ${offer.marketFrom}–${offer.marketTo} € минус ${Math.round(offer.undercut * 100)}%: ${offer.basis})`
       : "цена: оценки нет — назови сам";

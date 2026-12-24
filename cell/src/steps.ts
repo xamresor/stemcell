@@ -363,6 +363,7 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
   // the input-class signature: the grouping key for a trouble code's pending→confirmed state
   const inputHash = hashOutput(ctx.input);
   const now = () => opts.clock.now();
+  const run = { runId: ctx.runId, ...(ctx.messageKey !== undefined && ctx.messageKey !== ctx.runId ? { key: ctx.messageKey } : {}) };
   const trouble = (step: StepDef, code: string, note: string): void =>
     emitDtc(opts.journal, { code, cell: manifest.name, step: step.name, runId: ctx.runId, freeze: { executor: step.executor, inputHash, costUsd: own.costUsd, note } });
   const stopped = (e: RunStopped): RunStopped => {
@@ -383,7 +384,7 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
     if (!gate.run) {
       const skipped: StepOutcome = { name: step.name, executor: step.executor, ms: now() - t0, outputHash: "", status: "skipped", note: gate.why };
       steps.push(skipped);
-      opts.journal.append({ runId: ctx.runId, cell: ctx.cell, step: step.name, executor: step.executor, ms: skipped.ms, outputHash: "", status: "skipped", note: gate.why });
+      opts.journal.append({ ...run, cell: ctx.cell, step: step.name, executor: step.executor, ms: skipped.ms, outputHash: "", status: "skipped", note: gate.why });
       continue;
     }
 
@@ -428,7 +429,7 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
         ...spendFields(gave.spend ?? {}),
       };
       steps.push(outcome);
-      opts.journal.append({ runId: ctx.runId, cell: manifest.name, step: step.name, ...outcome, note });
+      opts.journal.append({ ...run, cell: manifest.name, step: step.name, ...outcome, note });
       trouble(step, code, note);
       return { status: "needs_human", steps, evidence, ...own, error };
     };
@@ -584,7 +585,7 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
       const note = error.slice(0, 200);
       const outcome: StepOutcome = { name: step.name, executor: step.executor, ms: now() - t0, outputHash: "", status: "failed", ...spend };
       steps.push(outcome);
-      opts.journal.append({ runId: ctx.runId, cell: manifest.name, step: step.name, ...outcome, note });
+      opts.journal.append({ ...run, cell: manifest.name, step: step.name, ...outcome, note });
       const undeclared = e instanceof CellFault && manifest.codes.length > 0 && !manifest.codes.some((c) => c.code === e.code);
       trouble(step, codeForError(e), undeclared ? `${note} (undeclared domain code)`.slice(0, 200) : note);
       return { status: "failed", steps, evidence, ...own, error };
@@ -659,7 +660,7 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
       // R7 is checkable from the journal, not just from a comment: a shape_only step records what the
       // filter removed, so "no content reached the model" can be audited after the fact.
       ...(result.shapeOnly ? { shapeOnly: true, valuesDropped: result.shapeOnly.dropped, valuesKept: result.shapeOnly.kept } : {}),
-      runId: ctx.runId,
+      ...run,
       cell: manifest.name,
       step: step.name,
       ...outcome,

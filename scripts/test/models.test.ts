@@ -88,6 +88,20 @@ test("find lists what the machine has, and lets nothing be spent until the owner
   assert.deepEqual([m.read<List>(LIST).default, m.read<List>(LIST).models.opus!.timeout_ms], ["haiku", 5000], "what the owner wrote stays");
 });
 
+test("what Ollama says about a model today does not hide it", async (t) => {
+  // the rows of Ollama 0.30.11: every model has an embedding_length, and what it can do stands beside it
+  const details = { format: "gguf", family: "qwen35", families: ["qwen35"], parameter_size: "4.2B", context_length: 262144, embedding_length: 2560 };
+  const models = [
+    { name: "qwen3.5:4b", details, capabilities: ["completion", "tools", "thinking", "vision"] },
+    { name: "house-search:latest", details: { ...details, family: "gemma3" }, capabilities: ["embedding"] },
+    { name: "older:7b", details },
+  ];
+  const m = machine(t);
+  const r = await m.cli(["models", "find"], { OLLAMA_HOST: await service(t, { "/api/tags": () => ({ models }) }) });
+  assert.equal(r.code, 0, r.out);
+  assert.deepEqual(Object.keys(m.read<List>(LIST).models), ["qwen3.5:4b", "older:7b"]);
+});
+
 test("a bare machine is told where a model can come from", async (t) => {
   const r = await machine(t).cli(["models", "find"]);
   assert.equal(r.code, 1);

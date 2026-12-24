@@ -3,9 +3,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { MemoryJournal, fixedClock } from "@stem-cell/medium";
 import { dueNow, validateSchedule } from "../src/schedule.js";
-import { makeTick } from "../src/pulse.js";
+import { PERIODS, makeTick, occasionOf } from "../src/pulse.js";
 import { idemOf } from "../src/envelope.js";
+import { humanInbox } from "../src/projections.js";
 
 // Local hours on purpose: `atHour` means "03:00 where this machine lives", because that is what somebody
 // picking a quiet hour means. Building the instant from a UTC string would test the machine's timezone.
@@ -99,4 +101,41 @@ test("a window is checked like everything else", () => {
   assert.match(validateSchedule({ entries: [{ emit: "t", every: "five", fromHour: 8, toHour: 25 }] }).problems[0]!, /0–24/);
   assert.match(validateSchedule({ entries: [{ emit: "t", every: "day", fromHour: 8, toHour: 18 }] }).problems[0]!, /only meaningful/);
   assert.match(validateSchedule({ entries: [{ emit: "t", every: "five", tz: "Mars/Olympus" }] }).problems[0]!, /time zone/);
+});
+
+// Counted 2026-12-24 on a live bot: a feed had stood for a month, and its 775 hours lay before the owner as 775 tasks, a
+// week after the feed had been repaired. No hour comes a second time, so none of them could ever close.
+test("what the clock asks for again and again is one open task, and the next time that goes well closes it", () => {
+  const clock = fixedClock();
+  const journal = new MemoryJournal(clock);
+  const run = (runId: string, note?: string, key?: string): void => {
+    clock.advance(60_000);
+    journal.append({ runId, ...(key ? { key } : {}), cell: "reader", step: "fetch", executor: "code", ms: 1, outputHash: "h", ...(note ? { status: "needs_human" as const, note } : {}) });
+  };
+  const open = (): (string | undefined)[] => humanInbox(journal).map((i) => i.note);
+  const hour = (h: number, attempt = ""): string => `${idemOf(makeTick({ type: "task.demo.scan_due", period: "hour", nowMs: at(h) }))}${attempt}`;
+  run("letter:1", "whose is it?");
+  run("letter:2", "whose is it?");
+  run(`${hour(8)}→task.demo.found`, "one of them has no price");
+  for (let h = 9; h < 15; h++) run(hour(h, h % 2 ? ":3" : ""), `the feed is broken, ${h}`, h % 2 ? hour(h) : undefined);
+  assert.deepEqual(open(), ["the feed is broken, 14", "one of them has no price", "whose is it?", "whose is it?"]);
+  assert.equal(humanInbox(journal)[0]!.taskKey, "task.demo.scan_due");
+  run(hour(15));
+  assert.deepEqual(open(), ["one of them has no price", "whose is it?", "whose is it?"], "not by the clock");
+  run("letter:3");
+  assert.equal(open().length, 3, "nor by another letter");
+  run("letter:2:1", undefined, "letter:2");
+  assert.deepEqual(humanInbox(journal).map((i) => i.runId).slice(1), ["letter:1"], "but by its own next attempt");
+  run("order-77", "no price");
+  run("order-77:1");
+  assert.deepEqual(humanInbox(journal).map((i) => i.runId).slice(1), ["letter:1"], "also in a journal from before 3.33.0, which does not say whose attempt it is");
+});
+
+test("the key of an occasion is known by every length of its turn, and a letter's key is not taken for one", () => {
+  for (const period of PERIODS) {
+    const key = idemOf(makeTick({ type: "task.demo.scan_due", period, nowMs: at(9) }));
+    assert.equal(occasionOf(key), "task.demo.scan_due", key);
+    assert.equal(occasionOf(`${key}:4`), "task.demo.scan_due", `${key}, the fourth attempt`);
+  }
+  for (const key of ["letter:1", "cli:reader:1798066202112", "task.demo.scan_due:2026-12-24T09→task.demo.found", "order-2026-12-24", "board:2026-12-24"]) assert.equal(occasionOf(key), undefined, key);
 });

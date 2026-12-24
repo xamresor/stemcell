@@ -84,8 +84,9 @@ day you are reminded once. When the time is over, nothing was done.
 
 Letters and messages to other people all go through one worker, the courier. It has an address book. The other
 workers only say a name and know neither the address nor the password. A letter made from a stranger's text is shown
-to you before it goes. A letter nobody was asked about lies for five minutes with a "stop" under it. What has left
-gets a receipt: the words, to whom, who allowed it, and how it came to that.
+to you before it goes. A letter nobody was asked about lies for five minutes with a "stop" under it. The button is in
+your Telegram: without one, such a letter leaves at once. What has left gets a receipt: the words, to whom, who allowed
+it, and how it came to that.
 
 You can say what a wrong letter to one place costs. Then a writer that has made no mistakes is asked about less, and one
 that has is asked about more. For a place where a mistake costs hundreds you see every letter.

@@ -42,7 +42,7 @@ test("what stood for days and goes well again is told once, and what lasted some
 
 test("single tasks that wait for a person are counted by their words, until somebody has done them", () => {
   const ask = (n: number, ago: number) => ({ ago, runId: `letter:${n}:1`, step: "verify", status: "needs_human" as const, note: `order ${n} has no price` });
-  const { handed, trouble } = told([ask(1, 5 * DAY), { ago: 4 * DAY, step: "verify" }, ask(2, 3 * DAY), { ago: 2 * DAY, step: "verify" }, ask(3, DAY), { ago: DAY - HOUR, runId: "letter:3:2", step: "verify" }]);
+  const { handed, trouble } = told([ask(1, 5 * DAY), { ago: 4 * DAY, step: "verify" }, ask(2, 3 * DAY), { ago: 2 * DAY, step: "verify" }, ask(3, DAY), { ago: DAY - HOUR, runId: "letter:3:2", key: "letter:3:1", step: "verify" }]);
   assert.deepEqual(trouble, []);
   assert.deepEqual(handed, [{ cell: "reader", step: "verify", note: "order 2 has no price", times: 2, since: new Date(NOW - 5 * DAY).toISOString() }]);
 });

@@ -21,7 +21,7 @@
 // price, and exits 1; this adapter used to look at the exit code first and lost both.
 import { spawn } from "node:child_process";
 import { notAnswered, unavailableFor, wasCut } from "./model-price.js";
-import { MODEL_TOOLS, ModelFailure, type ModelCall, type ModelPort, type ModelResult, type ModelTokens } from "./ports.js";
+import { MODEL_TOOLS, ModelFailure, timeFor, type ModelCall, type ModelPort, type ModelResult, type ModelTokens } from "./ports.js";
 import { collect } from "./process.js";
 
 export interface CliModelOptions {
@@ -118,7 +118,7 @@ export class CliModel implements ModelPort {
     const mcp = (c.mcpTools ?? []).filter((t) => /^mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_-]+$/.test(t));
     if (mcp.length && c.mcpConfig) args.push("--mcp-config", c.mcpConfig, "--allowedTools", mcp.join(","));
 
-    const timeoutMs = c.timeoutMs ?? this.o.timeoutMs ?? 180_000;
+    const timeoutMs = timeFor(c, this.o.timeoutMs ?? 180_000);
     const spawnFn = this.o.spawnFn ?? spawn;
 
     const label = `model call to ${cmd}`;

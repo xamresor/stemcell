@@ -179,6 +179,7 @@ function callFor(step: StepDef, ctx: StepContext, prompt: string, capUsd: number
     capUsd,
     cwd: o.cwd,
     ...(o.modelName !== undefined ? { model: o.modelName } : {}),
+    ...(step.max_minutes !== undefined ? { timeoutMs: step.max_minutes * 60_000 } : {}),
     ...(step.tools?.length ? { tools: step.tools } : {}),
     ...(step.mcp_tools?.length && o.mcpConfig ? { mcpTools: step.mcp_tools, mcpConfig: o.mcpConfig } : {}),
     // an unset template ("{{config.territory}}" with no territory) is not a folder — it is dropped
@@ -216,7 +217,7 @@ export function makeAiExecutor(o: AiExecutorOptions): StepFn {
     const key = ctx.messageKey ?? ctx.runId;
     const owner = `${o.cellName}:${step.name}:${key}`;
     countLostCalls(o, owner);
-    const hold = o.budget.authorize(owner, capUsd);
+    const hold = o.budget.authorize(owner, capUsd, Math.max(15, (step.max_minutes ?? 0) + 1) * 60_000);
     if (!hold) throw new BudgetRefused(owner, capUsd, o.budget.whyNot?.(capUsd));
 
     let settled: Settled | undefined;

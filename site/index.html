@@ -156,6 +156,13 @@ h2{font-weight:500;font-size:clamp(30px,3.6vw,46px);line-height:1.08;letter-spac
 .rule p{margin:0;color:var(--on-dark-muted);max-width:30em}
 @media (max-width:760px){.rules{grid-template-columns:1fr}}
 
+/* what it can do */
+.can{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 56px;margin-top:44px}
+.can > div{padding:22px 0;border-top:1px solid var(--rule)}
+.can h3{font-weight:500;font-size:21px;letter-spacing:-.01em;margin:0 0 8px}
+.can p{margin:0;color:#3D3A35;max-width:32em}
+@media (max-width:760px){.can{grid-template-columns:1fr}}
+
 /* ide */
 .ide{background:var(--graphite);color:var(--on-dark);border-radius:10px;overflow:hidden;font:13.5px/1.65 var(--mono);box-shadow:0 30px 60px -30px rgba(28,27,25,.5)}
 .ide-bar{display:flex;gap:16px;padding:10px 14px;border-bottom:1px solid #3A3631;color:var(--on-dark-muted);font-size:12.5px}
@@ -191,13 +198,14 @@ h2{font-weight:500;font-size:clamp(30px,3.6vw,46px);line-height:1.08;letter-spac
 .big .n{font-family:var(--pixel);font-size:clamp(110px,17vw,220px);line-height:.82;letter-spacing:-.02em}
 .big .unit{font-family:var(--pixel);font-size:clamp(40px,5vw,64px);margin-left:6px}
 .install .after-cmd{margin-top:18px}
+.install .cmd{max-width:960px;padding-right:118px;white-space:pre-wrap;overflow-wrap:anywhere}
 .big .vs{max-width:19em;padding-bottom:10px;color:#3D3A35}
 .big .vs b{font-weight:600;color:var(--ink)}
 .cmd{margin-top:48px;background:var(--ink);color:#E9E5DC;border-radius:10px;padding:20px 90px 20px 22px;white-space:pre;overflow-x:auto;font:14.5px/1.9 var(--mono);position:relative;max-width:640px}
 .cmd .p{color:#A19B90;user-select:none}
 .copy{position:absolute;top:12px;right:12px;background:transparent;color:#CFC9BE;border:1px solid #4A463F;border-radius:7px;font:12.5px var(--mono);padding:6px 10px;cursor:pointer}
 .copy:hover{color:#fff;border-color:#8C867B}
-@media (max-width:560px){.cmd{font-size:12px;padding:52px 16px 16px}}
+@media (max-width:560px){.cmd,.install .cmd{font-size:12px;padding:52px 16px 16px}}
 .term{margin-top:56px;background:#1C1B19;border-radius:10px;overflow:hidden;font:13.5px/1.7 var(--mono);max-width:860px}
 .term-bar{display:flex;flex-wrap:wrap;gap:4px 16px;padding:10px 16px;border-bottom:1px solid #3A3631;color:var(--on-dark-muted);font-size:12.5px}
 .term-bar b{color:var(--on-dark);font-weight:500}
@@ -213,7 +221,8 @@ h2{font-weight:500;font-size:clamp(30px,3.6vw,46px);line-height:1.08;letter-spac
 .pair h3{font-weight:500;font-size:clamp(24px,2.6vw,32px);letter-spacing:-.02em;margin:0;line-height:1.15}
 .pair p{margin:0 0 14px;color:#3D3A35;max-width:32em}
 @media (max-width:760px){.pair{grid-template-columns:1fr}}
-.soon{font:13px/1.5 var(--mono);color:var(--muted);margin:14px 0 0}
+.soon{font:13px/1.5 var(--mono);color:var(--muted);margin:14px 0 0;max-width:46em}
+.hero .soon{max-width:36em}
 
 /* works with + footer */
 .with{display:flex;flex-wrap:wrap;gap:24px 60px;align-items:baseline;justify-content:space-between}
@@ -240,8 +249,8 @@ footer a{color:var(--ink)}
     </div>
   </div>
   <div class="nav-facts" aria-label="Project facts">
-    <span><b>35</b> workers</span>
-    <span class="opt"><b>557</b> tests</span>
+    <span><b>42</b> workers</span>
+    <span class="opt"><b>1100+</b> tests</span>
     <span>AGPL-3.0</span>
     <span class="langs" role="group" aria-label="Language"><a href="/" aria-current="page" hreflang="en" lang="en" aria-label="English">EN</a><a href="/lv/" hreflang="lv" lang="lv" aria-label="Latviešu">LV</a><a href="/ru/" hreflang="ru" lang="ru" aria-label="Русский">RU</a><a href="/de/" hreflang="de" lang="de" aria-label="Deutsch">DE</a></span>
   </div>
@@ -256,7 +265,7 @@ footer a{color:var(--ink)}
       <a class="btn btn-dark" href="https://github.com/xamresor/stemcell" data-umami-event="source" data-umami-event-from="hero">Get the source</a>
       <a class="btn btn-line" href="#run" data-umami-event="see-run">See one run</a>
     </div>
-    <p class="soon">Open source under AGPL-3.0. Runs with Claude or Codex.</p>
+    <p class="soon">Open source, AGPL-3.0. With Claude or Codex, the text a worker reads goes to their servers. With a model on your own machine it stays with you.</p>
   </div>
   <div class="legend" aria-label="What the ball colours mean">
     <div class="wrap">
@@ -273,9 +282,9 @@ footer a{color:var(--ink)}
 <section class="why" id="why">
   <div class="wrap">
     <p class="why-q">Why Stem Cell?</p>
-    <p class="why-a">Because it is built for <b>task crystallization</b>: a step the model keeps doing the same way hardens into plain code.</p>
-    <p class="why-a">And it stands on <b>the idea Kubernetes</b> was built on: you declare what a worker takes and gives, and the platform does the rest.</p>
-    <p class="why-more">A crystallized step costs nothing per run and never leaves your machine. The code runs in the model's shadow first; if its answers drift, the step goes back to the model.</p>
+    <p class="why-a">Because a job that repeats should not cost as much every time as it did the first time. A model does it at first, and plain code learns it from the model's answers. That is called <b>crystallization</b> here.</p>
+    <p class="why-a">You write down what each worker takes and what it gives. The program passes the work along, starts a worker again after a crash and keeps the log. Programmers know this idea from <b>Kubernetes</b>.</p>
+    <p class="why-more">A step that has become code costs nothing per run, and its text stays on your machine. How far this has come, with the numbers, stands <a href="#measured">further down</a>.</p>
   </div>
 </section>
 
@@ -299,6 +308,25 @@ footer a{color:var(--ink)}
   </div>
 </section>
 
+<section id="today">
+  <div class="wrap">
+    <h2>What it can do today.</h2>
+    <p class="sub">All of this is in the release and has its tests. What nobody has tried for real yet stands <a href="#untried">below</a>.</p>
+    <div class="can">
+      <div><h3>It asks before it writes to others</h3><p>Every letter leaves through one worker. If a stranger's text went into it, you see the whole letter first. Any other lies for five minutes with a stop button in your Telegram, and without Telegram it leaves at once. One setting shows you each of them. What has left has a receipt: the words, the address, and who said yes.</p></div>
+      <div><h3>It asks where you already are</h3><p>Two buttons in Telegram, or a letter. If you do not answer, it reminds you after a day.</p></div>
+      <div><h3>It goes on after a crash</h3><p>Work continues at the step where it stopped. An answer that was saved is not bought again, and a letter is not sent twice. Tested with thirty real kills of the program.</p></div>
+      <div><h3>It waits for the model</h3><p>When your plan is used up or the service is down, the work stays in the queue and goes on later.</p></div>
+      <div><h3>It works with any model</h3><p>Claude, Codex, a model on your own machine through Ollama, or any service that answers the way OpenAI's does. One command puts your past questions to all of them and shows which cheaper one gives the same answers.</p></div>
+      <div><h3>It connects to a service once</h3><p>GitHub, a mailbox, Google, Notion, Jira, Slack, Home Assistant, n8n and Zapier are known by name. Another service can be added if it speaks MCP, the common language of AI tools. You allow each tool by hand.</p></div>
+      <div><h3>It takes your word</h3><p>Write "never take work in another city", and the model reads that line before every answer. An update does not take it away.</p></div>
+      <div><h3>It reports</h3><p>Once a week or once a day: what was done, what it cost, and what waits for you.</p></div>
+      <div><h3>It moves house</h3><p>The whole install goes into one file under a password and comes up again on another machine.</p></div>
+      <div><h3>It learns a habit</h3><p>The apprentice sees that you put one shop's letters into the folder "Invoices" and the newsletters into the trash. It proves on last year's letters that it would have done the same, and then asks whether it may do that for you.</p></div>
+    </div>
+  </div>
+</section>
+
 <section class="dark" id="checks">
   <div class="wrap">
     <h2>The model's word is not proof.</h2>
@@ -308,21 +336,16 @@ footer a{color:var(--ink)}
       <div class="rule"><h3>A person decides what is unclear</h3><p>An unclear task becomes a question with a name and a deadline. A missed deadline approves nothing.</p></div>
       <div class="rule"><h3>The machine grants access</h3><p>Sending mail, writing outside its folder or giving text to a model must be declared up front. If it is not allowed here, the worker does not start.</p></div>
       <div class="rule"><h3>Money is set aside first</h3><p>Before every model call the cost is reserved, after it the real amount is charged. With nothing left, the worker sleeps.</p></div>
+      <div class="rule"><h3>Two things leave the machine</h3><p>What you told it to send, and the text a cloud model has to read. With a model on your own machine the second stays too.</p></div>
+      <div class="rule"><h3>The system holds each worker</h3><p>A worker sees the system read-only, writes into its own folders and cannot read your passwords. The installer switches this on where the machine allows it, and one command tells you when it is off.</p></div>
     </div>
-    <div class="term" aria-label="Real output of the health command">
-      <div class="term-bar"><b>$ npx tsx scripts/stem-cell.ts health</b><span>real output on a fresh copy, shortened</span></div>
-<pre>· registry matches 35 manifest(s)
-✅ crm-gather
-    · step gather: module
-    · backlog 0/20
-<span class="bad">❌ contact-intake
-    ✗ boot gate — contact-intake: this deployment does not grant corpus.egress, territory.write — the cell declares the effects it needs and the deployment allowlist decides (invariant 10)</span>
-✅ crm-view
-    · step keep: module
-    · step draw: module
-    · backlog 0/20</pre>
+    <div class="term" aria-label="Real output of switching a worker on">
+      <div class="term-bar"><b>$ stem-cell on contact-intake</b><span>real output, version 3.32.0</span></div>
+<pre>contact-intake: Writes into your contact book what you say in a sentence
+<span class="bad">May contact-intake hand the texts it reads to the model you chose; with a model on another company's servers they leave this machine? [y/N] n</span>
+· contact-intake stays off, and nothing was written</pre>
     </div>
-    <p class="term-note">The red line is the system working. Nobody allowed this worker to write files or send text to a model on this machine, so it did not start.</p>
+    <p class="term-note">Each worker asks for what it needs when you switch it on. Without your yes it does not start.</p>
   </div>
 </section>
 
@@ -332,9 +355,9 @@ footer a{color:var(--ink)}
       <h2>A worker is one folder.</h2>
       <p class="sub">What it takes, what it gives, its settings, its steps and its tests. No shared code inside. Everything else is written once for all workers.</p>
       <div class="layers">
-        <div class="layer"><b>The medium</b><span>Queue, journal, wallet, clock and the model. Swap any of them; the workers do not change.</span></div>
-        <div class="layer"><b>The cell</b><span>Takes a message, checks permissions, reserves money, runs the steps, checks the result, logs it, announces it.</span></div>
-        <div class="layer"><b>The genome</b><span>The worker's own steps. The only part that differs from one worker to the next.</span></div>
+        <div class="layer"><b>The base</b><span>Queue, journal, wallet, clock and the model. Swap any of them; the workers do not change.</span></div>
+        <div class="layer"><b>The body</b><span>Takes a message, checks permissions, reserves money, runs the steps, checks the result, logs it, announces it.</span></div>
+        <div class="layer"><b>The job</b><span>The worker's own steps. The only part that differs from one worker to the next. In the code the three are called medium, cell and genome.</span></div>
       </div>
     </div>
     <div class="ide" aria-label="The real folder of the triage worker">
@@ -367,13 +390,28 @@ footer a{color:var(--ink)}
   </div>
 </section>
 
+<section class="yours" id="measured">
+  <div class="wrap two">
+    <div>
+      <h2>From a model to code, measured.</h2>
+      <p class="sub">At first a model answers. Then a model writes code from those answers, and the code is examined on answers it has not seen. It may answer alone once 95% of its last 50 answers were right. Both numbers are yours to set. A new try comes after every 20 answers of the model, and after five tries without gain the program says that this step will not become code. Where the code is not sure, the model answers.</p>
+    </div>
+    <div class="layers">
+      <div class="layer"><b>209 letters</b><span>of a live install went through the whole round once more. Nine tries for $2.80 did not reach the goal: the code was right in 31 of 32, but sure in only one letter of six. So the model answered them all.</span></div>
+      <div class="layer"><b>3 cents</b><span>is what one model call of this job costs. At eighty calls a month code would save about a dollar. It pays where one step runs thousands of times, or where the text should not leave the house.</span></div>
+      <div class="layer"><b>0</b><span>steps of a live install have gone over to code so far. The day it happens, this line will say so.</span></div>
+      <p class="sub after-cmd"><a href="https://github.com/xamresor/stemcell/blob/main/docs/STATUS.md" data-umami-event="status">All trials with their numbers</a></p>
+    </div>
+  </div>
+</section>
+
 <section class="yours" id="yours">
   <div class="wrap two">
     <div>
       <h2>Why not just ask an agent?</h2>
       <p class="sub">For a one-off question, do that. It is simpler. A worker pays off when the job repeats and has to run without you.</p>
       <div class="layers">
-        <div class="layer"><b>Starts itself</b><span>A schedule, a message or a webhook wakes it. The same webhook twice does not run it twice.</span></div>
+        <div class="layer"><b>Starts itself</b><span>A schedule, a message or a call from another program (a webhook) wakes it. The same call twice does not run it twice.</span></div>
         <div class="layer"><b>In bounds</b><span>The model gets no tools by default. A folder it may read or a service it may call has to be named up front.</span></div>
         <div class="layer"><b>Proves it</b><span>Code looks at the files on disk. "Done" from the model settles nothing.</span></div>
         <div class="layer"><b>Leaves a log</b><span>Steps, time, tokens and the outcome of every run.</span></div>
@@ -388,36 +426,52 @@ Suggest which event starts it, what it reads and where it puts the result.
 Tell me honestly what this gives me over a plain script.
 Do not write code yet.</span></div>
       <h3>Your workers stay yours</h3>
-      <div class="tree">stemcell/            <span>our code, you only update it</span>
+      <div class="tree">stemcell/            <span>the program itself</span>
 stem-cell-data/      <span>your machine's folder</span>
   <b>genome/</b>            <b>your workers, own git</b>
   out/  runs/        <span>queue, results, log</span></div>
-      <p class="note fair">Updating Stem Cell does not touch your workers, and they never end up in our repository.</p>
+      <p class="note fair">Updating Stem Cell does not touch your workers, and they never end up in the public code.</p>
+    </div>
+  </div>
+</section>
+
+<section class="yours" id="untried">
+  <div class="wrap two">
+    <div>
+      <h2>What nobody has tried yet.</h2>
+      <p class="sub">You should read this here, before you install, and from the author.</p>
+    </div>
+    <div class="layers">
+      <div class="layer"><b>Your hands</b><span>Somebody outside has put it on a server of their own, from the source, and <a href="https://github.com/xamresor/stemcell/issues/1" data-umami-event="issue-1">reported a bug</a> that is fixed now. The one command has so far been typed by the author alone.</span></div>
+      <div class="layer"><b>Your firm</b><span>One install has worked every day since autumn 2026, and it is the author's own.</span></div>
+      <div class="layer"><b>Your accounts</b><span>Six of the services were started with made-up keys and showed their tools. In the tests a program pressed the buttons in Telegram.</span></div>
+      <div class="layer"><b>Your team</b><span>One install has one owner. Others may look, and cannot press anything.</span></div>
+      <div class="layer"><b>Your processor</b><span>Tried on x86-64, which means ordinary servers and laptops. Not on ARM, as in a Raspberry Pi.</span></div>
+      <div class="layer"><b>Your own model</b><span>On an ordinary laptop without a graphics card a small model answered one question the way the cloud model had. It thought for 20 minutes, while the laptop was busy with other work too. Which graphics card is enough for every day has not been measured.</span></div>
     </div>
   </div>
 </section>
 
 <section class="install" id="install">
   <div class="wrap">
-    <h2>Install it next to the old version. Switch only when it is ready.</h2>
-    <p class="sub">A signed release is unpacked beside the running one. Every file and the signature are checked, then each worker is asked if it is ready. A red check switches nothing.</p>
-    <div class="big" aria-label="First install: 4 seconds of machine time, 2 hours 35 minutes of human time">
-      <div><span class="n" id="secs">4</span><span class="unit">s</span></div>
-      <p class="vs">of machine time on the first install. The same install took <b>2 h 35 min</b> of a person's time. On a familiar machine that was <b>34 min</b>, and that is the number we work to cut.</p>
+    <h2>One command, then three questions.</h2>
+    <p class="sub">For Linux, without administrator rights. The installer asks which model the workers may ask, where they may write to you, and who shall begin. Until you switch a worker on, nothing runs that you did not ask for.</p>
+    <div class="big" aria-label="Install on a bare Ubuntu 24.04: 26 seconds">
+      <div><span class="n" id="secs">26</span><span class="unit">s</span></div>
+      <p class="vs">on a bare Ubuntu 24.04. Your mail, your rules and the first real job take longer: the very first install of all took the author <b>2 h 35 min</b>, and the next, on a familiar machine, <b>34 min</b>.</p>
     </div>
-    <div class="cmd" id="cmds"><button class="copy" type="button" id="copy" data-umami-event="copy-commands">Copy</button><span class="p">$ </span>git clone https://github.com/xamresor/stemcell.git
-<span class="p">$ </span>cd stemcell
-<span class="p">$ </span>npm install
-<span class="p">$ </span>npm run try
-<span class="p">$ </span>npx tsx scripts/stem-cell.ts console</div>
-    <p class="sub after-cmd">Node 22 or newer, Linux. <code>npm run try</code> passes a message between two workers in about a second, with no model and no keys. Using an AI agent? Point it to <a href="/llms.txt" data-umami-event="llms-txt" data-umami-event-from="install">/llms.txt</a> instead of this page.</p>
+    <div class="cmd" id="cmds"><button class="copy" type="button" id="copy" data-umami-event="copy-commands">Copy</button><span class="p">$ </span>curl -fsSL https://github.com/xamresor/stemcell/releases/latest/download/install.sh | sh
+<span class="p">$ </span>stem-cell workers
+<span class="p">$ </span>stem-cell on lead-triage</div>
+    <p class="sub after-cmd">The same command brings the next version. It is unpacked beside the running one, the signature and every file are checked, each worker is asked if it is ready, and one red check switches nothing.</p>
+    <p class="sub after-cmd">You would rather look first? The <a href="https://github.com/xamresor/stemcell/releases/latest/download/install.sh" data-umami-event="install-sh">script</a> is plain text. Or clone the <a href="https://github.com/xamresor/stemcell" data-umami-event="source" data-umami-event-from="install">source</a> and run <code>npm install</code> and <code>npm run try</code>: two workers pass a message in about a second, without a model and without keys. A clone is for looking: the protection that keeps the workers away from your passwords and other folders is off there. If an AI agent does it for you, give it <a href="/llms.txt" data-umami-event="llms-txt" data-umami-event-from="install">/llms.txt</a> instead of this page.</p>
   </div>
 </section>
 
 <section class="ask" id="ask">
   <div class="wrap">
     <h2>Want it running on your server?</h2>
-    <p>I install Stem Cell on your machine and build the first worker for one routine job of yours: sorting leads, answering clients, a morning brief. You see every run and approve what goes out.</p>
+    <p>I install Stem Cell on your machine and build the first worker for one routine job of yours: sorting leads, answering clients, a morning brief. You see every run. I set it up so that every letter waits for your yes, until you say otherwise. The program is free. You pay for the setup and for my help afterwards.</p>
     <a class="btn" href="https://www.linkedin.com/in/romans-sereda/" data-umami-event="write-to-me">Write to me on LinkedIn</a>
   </div>
 </section>
@@ -427,7 +481,7 @@ stem-cell-data/      <span>your machine's folder</span>
     <h3>Works with Knowledge Index</h3>
     <div>
       <p>Knowledge Index maps a codebase: what calls what, and what breaks if a line changes. A worker that writes a spec or touches code asks it first.</p>
-      <p>It is our second open-source project, also under AGPL-3.0.</p>
+      <p>It is my second open-source project, also under AGPL-3.0.</p>
       <a href="https://knowledge-index.sereda.lv/?ref=stemcell" data-umami-event="ki">knowledge-index.sereda.lv</a>
     </div>
   </div>

@@ -75,8 +75,13 @@ async function namesAt(url: string, pick: (answer: Record<string, unknown>) => u
 const inOllama = (base: string): ReturnType<typeof namesAt> => namesAt(`${base}/api/tags`, (a) => a.models);
 const inServer = (base: string): ReturnType<typeof namesAt> => namesAt(`${base}/models`, (a) => a.data);
 
-/** They turn a text into numbers for a search and answer nothing. */
-const chats = (row: Record<string, unknown>): boolean => !/embed|bert|bge-|minilm/i.test(`${String(row.name ?? row.id)} ${JSON.stringify(row.details ?? "")}`);
+/** Some only turn a text into numbers for a search. The server says so itself, an older one only by the name. */
+const chats = (row: Record<string, unknown>): boolean => {
+  const can = row.capabilities;
+  if (Array.isArray(can) && can.length) return !can.every((c) => /embed/i.test(String(c)));
+  const { family } = (row.details ?? {}) as { family?: string };
+  return !/embed|bert|bge-|minilm/i.test(`${String(row.name ?? row.id)} ${family ?? ""}`);
+};
 
 /** Could it be asked now? Looked up without asking it anything. */
 async function stateOf(e: ModelEntry): Promise<string> {

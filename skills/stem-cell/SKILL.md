@@ -219,6 +219,9 @@ npx tsx scripts/stem-cell.ts run triage-lite \
   `STEM_CELL_MODEL_PRICE="input=1.25 cached=0.125 output=10"`, US dollars per million tokens.
 - **The model cannot be asked** (the plan's limit, no login, the service is down): the work waits and uses up no
   attempt. One call asks again after 2 to 15 minutes. `stem-cell inbox` says why; do not send the message again.
+- **How long an answer may take:** three minutes with Claude Code and Codex, five with an OpenAI-shaped service, ten with
+  Ollama. `STEM_CELL_MODEL_TIMEOUT_MS=600000` gives every call on the machine ten, and `max_minutes = 15` under a step in
+  its `cell.toml` gives that one step more. `step-smith` and `cell-smith` have it.
 - The model step gets no tools and no services of the owner's account. Read access is asked per step
   (`tools = ["Read","Glob","Grep"]`, `read_dirs = [...]`).
 

@@ -53,6 +53,12 @@ export function bucketKey(period: Period, nowMs: number): string {
   }
 }
 
+/** The key of a tick, `<type>:<bucket>`, and perhaps the number of the attempt after it. */
+const TICK_KEY = /^(task\.[\w.-]+):(?:\d{4}-(?:W\d\d|\d\d-\d\d(?:T\d\d(?::(?:\d\d|[QFH]\d{1,2}))?)?)|\d{13})(?::\d+)?$/;
+
+/** What the clock has asked for in this run, without the hour. Undefined: the run was not the clock's. */
+export const occasionOf = (runId: string): string | undefined => TICK_KEY.exec(runId)?.[1];
+
 const MINUTE_MS = 60_000;
 const LENGTH_MS: Partial<Record<string, number>> = {
   minute: MINUTE_MS, five: 5 * MINUTE_MS, quarter: 15 * MINUTE_MS, half: 30 * MINUTE_MS,

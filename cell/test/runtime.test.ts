@@ -197,7 +197,8 @@ module = "steps/go.mjs"
 `,
     { "steps/go.mjs": `export default async () => ({ output: {} });\n` },
   );
-  await assert.rejects(() => Cell.open({ cellRoot: f.cellDir("sender"), medium: f.medium }), /does not grant external\.send/);
+  const refused = "Error: sender waits for your yes: it wants to send letters and messages to other people (external.send). Say yes with: stem-cell on sender";
+  await assert.rejects(() => Cell.open({ cellRoot: f.cellDir("sender"), medium: f.medium }), (e) => String(e) === refused);
   const ok = await Cell.open({ cellRoot: f.cellDir("sender"), medium: f.medium, grants: ["external.send"] });
   assert.equal(ok.manifest.effects[0], "external.send");
   f.cleanup();
@@ -650,6 +651,8 @@ test("every try of one message carries the same key, whatever the run is called"
     f.medium.clock.advance(3_600_000);
   }
   assert.deepEqual((globalThis as { seenKeys?: string[][] }).seenKeys, [["a", "a"], ["a:1", "a"], ["a:2", "a"]]);
+  const said = f.medium.journal.read({ cell: "greeter", step: "greet" }).map((e) => [e.runId, e.key]);
+  assert.deepEqual(said, [["a", undefined], ["a:1", "a"], ["a:2", "a"]], "and the journal says it as well, for a number at the end of a name may be the message's own");
   f.cleanup();
 });
 

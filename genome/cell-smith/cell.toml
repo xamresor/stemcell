@@ -59,6 +59,7 @@ module = "steps/survey.ts"
 [[steps]]
 name = "draft"
 executor = "ai"
+max_minutes = 20
 # The model returns the cell as files in its answer; layer 2 writes them into the new cell's folder — the one
 # place this cell's declared territory.write reaches (2026-12-17).
 files_to = "{{paths.instanceRoot}}/genome/{{input.name}}"

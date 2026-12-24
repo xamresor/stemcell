@@ -111,7 +111,7 @@ What happens before a letter leaves, for each place:
 |---|---|
 | `--ask unverified` (the usual) | you see it first when nobody vouches for its content: it was made from a stranger's text |
 | `--ask always`, `--ask never` | each one, or none. A text that looks like an attempt to give orders is shown even then |
-| `--hold 5` | a letter nobody was asked about lies five minutes with a "stop" under it. `0` = it leaves at once |
+| `--hold 5` | a letter nobody was asked about lies five minutes with a "stop" under it. The button is in your Telegram: without one the letter leaves at once. `0` = it always leaves at once |
 | `--mistake 5` | what one wrong letter there costs, in dollars. A writer that made no mistakes is asked about less and less, and one letter in twenty is shown to you anyway |
 
 When you correct a text you see it once more before it goes. The receipt keeps the words, the place, who said yes and the

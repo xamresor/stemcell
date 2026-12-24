@@ -252,7 +252,9 @@ export function asAnswer(step: StepDef, a: PureAnswer): StepResult {
   const { said } = a;
   if (said !== null && typeof said === "object") {
     const o = said as Record<string, unknown>;
-    if (typeof o.askModel === "string") return { askModel: o.askModel.slice(0, 200) || "without a reason" };
+    // The model is asked about the whole list, so one record that the code is not sure of sends the whole list there.
+    const unsure = (Array.isArray(said) ? said : [said]).find((r): r is { askModel: string } => typeof (r as { askModel?: unknown } | null)?.askModel === "string");
+    if (unsure) return { askModel: unsure.askModel.slice(0, 200) || "without a reason" };
     if (typeof o.text === "string" && Object.keys(o).length === 1) return { output: { text: o.text } };
     if (Array.isArray(said) && step.compare?.format === "jsonl") return { output: { text: said.map((r) => JSON.stringify(r)).join("\n") } };
     return { output: { text: JSON.stringify(said) } };

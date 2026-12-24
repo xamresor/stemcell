@@ -10,7 +10,7 @@
 // a cut, and an old server that knows no such request is caught by its own count of the tokens.
 import { postJson, type AskOptions } from "./model-http.js";
 import { CLOSED_MS, unavailableFor } from "./model-price.js";
-import { ModelFailure, notClaude, type ModelCall, type ModelPort, type ModelResult } from "./ports.js";
+import { ModelFailure, notClaude, timeFor, type ModelCall, type ModelPort, type ModelResult } from "./ports.js";
 
 export interface OllamaModelOptions {
   /** the tag as `ollama list` shows it, "qwen3:4b" */
@@ -92,7 +92,7 @@ export class OllamaModel implements ModelPort {
       throw fail(`model call refused: ${(e as Error).message}`, CLOSED_MS);
     }
 
-    const timeoutMs = c.timeoutMs ?? this.o.timeoutMs ?? TIMEOUT_MS;
+    const timeoutMs = timeFor(c, this.o.timeoutMs ?? TIMEOUT_MS);
     const time = AbortSignal.timeout(timeoutMs);
     const ask = async (path: string, body: unknown): Promise<{ status: number; answer: Answer }> => {
       try {

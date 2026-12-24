@@ -189,6 +189,17 @@ test("whatever follows reads a learned answer as it reads the model's", () => {
   assert.deepEqual(read([{ id: 1 }, { id: 2 }], stepOf(SORT.replace('"json"', '"jsonl"\nkey = "id"'))), { output: { text: '{"id":1}\n{"id":2}' } });
 });
 
+// Found 2026-12-24 on the code that Codex wrote for a live bot: sure of 155 listings and right about 152 of them. It said
+// "not sure" where its writer thought it belongs, beside the listing, and each of these counted as a mistake: nought of 26.
+test("code that is not sure of one record in a list is not sure of the question, and that is no mistake", async () => {
+  const jsonl = parseManifest(thinker(ai("sort") + '[steps.compare]\nformat = "jsonl"\nkey = "id"\nequal = ["fit"]\n')).steps[0]!;
+  const read = (said: unknown, s = jsonl) => asAnswer(s, { said, ran: [] });
+  assert.deepEqual(read([{ id: 1, fit: "keep" }, { id: 2, askModel: "no rule names it" }, { id: 3, askModel: "two rules" }]), { askModel: "no rule names it" });
+  assert.deepEqual(read([{ id: 1, askModel: "" }]), { askModel: "without a reason" });
+  assert.deepEqual(read([{ id: 1, fit: "keep" }]), { output: { text: '{"id":1,"fit":"keep"}' } });
+  assert.deepEqual(read({ rows: [{ askModel: "x" }] }), { output: { text: '{"rows":[{"askModel":"x"}]}' } }, "what lies deeper is the code's own");
+});
+
 test("another question is another answer: a new prompt, a changed setting or a correction puts the code beside the model again", async () => {
   const s = school();
   keep(s, FITS);
@@ -396,6 +407,23 @@ test("a draft that came with the worker is version 0: better code has to beat it
   letAnswer(s.deps, "thinker", "sort", { state: "on" });
   await s.runs("yes 99");
   assert.deepEqual([s.last().executor, s.last().costUsd, s.last().learned], ["code", undefined, undefined]);
+  s.cleanup();
+});
+
+// Found 2026-12-24 on the answers of a live bot. Its draft is never unsure and was right in 21 of 26, so it can never reach
+// 95%. It kept out code that was right in 8 of 9 and left the others to the model; and a draft is not written on.
+test("a draft that misses the goal keeps its place only until code comes that is right more often", async () => {
+  const s = school(SORT.replace('"ai"', '"shadow"\nmodule = "steps/sort.mjs"'));
+  writeFileSync(join(s.root, "genome", "thinker", "steps", "sort.mjs"), 'export default (ctx) => ({ output: { fit: ctx.input.text.includes("no") ? "drop" : "keep" } });');
+  const exam = ["yes hmm", "hmm", "hmm", "hmm", "yes", "yes", "yes"];
+  await s.runs(...many(40, (i) => `letter ${i} ${isForExam({ runId: `m${i + 1}` }) ? (exam.shift() ?? "no") : ["yes", "no", "hmm", "no"][i % 4]}`));
+  const wild = await examine(s.deps, "thinker", "sort", ["export default () => ({ fit: 'keep' });"]);
+  assert.equal(wild.kept, false, "this one is wrong more often than the draft");
+  const careful = 'export default ({ input }) => input.text.includes("hmm") ? { fit: "drop" } : input.text.includes("yes") ? { fit: "keep" } : { askModel: "?" };';
+  const k = await examine(s.deps, "thinker", "sort", [careful]);
+  assert.deepEqual([k.exam!.agreed, k.exam!.differed, k.before!.differed, k.before!.unsure], [6, 1, 3, 0]);
+  assert.ok(k.before!.agreed - k.before!.differed > k.exam!.agreed - k.exam!.differed, "the draft settles more");
+  assert.equal(k.kept, true);
   s.cleanup();
 });
 

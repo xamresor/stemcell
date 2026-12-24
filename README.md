@@ -157,7 +157,7 @@ nothing, and the previous version keeps running. `scripts/systemd/` has the unit
 
 ## What is in the box
 
-42 workers in `genome/`, 1160 tests. `stem-cell workers` says of each what it is for. Some of them:
+42 workers in `genome/`, 1201 tests. `stem-cell workers` says of each what it is for. Some of them:
 
 - **mail and messages:** `mail-gateway`, `telegram-gateway`, `courier` (the address book, and what happens before a letter
   leaves), `human-inbox` (the questions that wait for you), `partner-gateway` (orders from the machines of other firms);

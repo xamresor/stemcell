@@ -78,10 +78,10 @@ test("length, stubs and an under-floor rate are refused", () => {
   assert.deepEqual(checkLetter({ id: "a", subject: "Laravel API", letter: REAL_LETTER }, listing, rules), []);
 });
 
-async function run(root: string, model: ModelPort, payload: unknown) {
+async function run(root: string, model: ModelPort, payload: unknown, config: Record<string, unknown> = {}) {
   mkdirSync(join(root, "out", "config", "cells"), { recursive: true });
   writeFileSync(join(root, "out", "config", "organism.json"), JSON.stringify({ effects_allow: ["corpus.egress"], budget_usd_per_day: 5 }));
-  writeFileSync(join(root, "out", "config", "cells", "lead-letter.json"), JSON.stringify({ ...DEPLOYMENT, floorEurPerHour: 50, maxYears: 13 }));
+  writeFileSync(join(root, "out", "config", "cells", "lead-letter.json"), JSON.stringify({ ...DEPLOYMENT, floorEurPerHour: 50, maxYears: 13, ...config }));
   const clock = fixedClock(NOW);
   const medium = {
     delivery: new MemoryDelivery({ clock }),
@@ -125,6 +125,17 @@ test("a clean draft becomes a file on disk and one decision with an owner and a 
   assert.ok(p.detail.includes("ss.lv"));
   medium.budget.close();
   rmSync(root, { recursive: true, force: true });
+});
+
+test("one board can have its own discount, the others keep the common one", async (t) => {
+  const priced = (id: string) => JSON.stringify({ id, subject: "Laravel API", letter: REAL_LETTER.replace(/\n/g, "\\n"), price: { kind: "fixed", marketFrom: 1000, marketTo: 1000, basis: "20 h × 50 EUR" } });
+  const root = mkdtempSync(join(tmpdir(), "sc3-letter-discount-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const model = new ScriptedModel(["aaa", "bbb"].map(priced).join("\n"));
+  const { medium } = await run(root, model, { keep: [kept("aaa"), { ...kept("bbb"), source: "far-board" }] }, { undercutBySource: { "far-board": 0.2 } });
+  const offers = [1, 2].map(() => JSON.parse(medium.delivery.claimNext("human-inbox")!.body).metadata["stemcell.payload"].offer.cost);
+  medium.budget.close();
+  assert.deepEqual(offers.sort(), [800, 900]);
 });
 
 test("an inventing draft is refused, nobody is asked to send it, and the run says why", async () => {

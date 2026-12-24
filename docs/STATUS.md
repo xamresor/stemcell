@@ -1,4 +1,4 @@
-# What works, what does not, and what comes next — 2026-12-24 · 3.32.0
+# What works, what does not, and what comes next — 2026-12-24 · 3.33.0
 
 This file answers three questions and nothing else: what already works, what is still missing, and in what order it
 gets done. How to use it is in `docs/GUIDE.md`; the whole design is in `docs/PLAIN.md`; why it is that way is in
@@ -10,7 +10,7 @@ gets done. How to use it is in `docs/GUIDE.md`; the whole design is in `docs/PLA
 | | |
 |---|---|
 | workers | 42 |
-| tests | 1193, green |
+| tests | 1201, green |
 | check suites | five: broken parcels, a clean machine, four other businesses, load, first install |
 | type check | all three levels plus the tools |
 | real work | since autumn 2026 one install reads job-board listings, judges them and drafts replies for the owner |
@@ -41,8 +41,11 @@ four real workers and a try after every 20 answers. With the shipped goal, 95 of
 After five in a row without gain the step was marked: its code was right in 31 of 32, but sure in one letter of six,
 and the model had answered them all. With 95 of 20 code gave 68 answers by itself, 9 of them wrong, and was taken
 back at letter 205. With code from earlier rounds, drawn four ways, 95 of 50 was reached each time, at letter 174 to
-207. A step that runs for real has not gone over to code yet. Code learned on one job board knew the answer to 8 of
-32 letters of another one, none of them wrong; the goal was 26. Code from that board's own first 16 answers gave 6
+207. A step that runs for real has not gone over to code yet. On a copy of that install Codex wrote the code as well,
+twice, in about seven minutes each: 6 of 26 exam answers right and none wrong, then 8 right and one wrong, the rest
+left to the model. Until 3.33.0 it could not: the call was cut off after three minutes, a "not sure" inside a list
+counted as a mistake, and a rough draft written by hand held the place. Code learned on one job board knew 8 of the
+32 answers on another one, none of them wrong; the goal was 26. Code from that board's own first 16 answers gave 6
 to 8 of the next 16.
 
 **What the owner says.** `stem-cell correct` gives a worker's model a standing instruction, `stem-cell rehearse` tries new
@@ -106,6 +109,11 @@ mail or through a door. Tried between two installs on one machine. Two firms hav
 
 **Not tried yet:** an ARM processor, a webhook sent by GitHub itself, a comment under a
 real issue, Grafana and Langfuse as the place where the runs go.
+
+**A model on your own machine works, and what it needs for daily work is not known.** One past question of the live
+install went to `qwen3.5:4b` (3.3 GB) on a laptop with 12 threads and no graphics card. It gave the answer that the cloud
+model had given, after 20 minutes and 4254 tokens of thinking, while the test suites ran beside it. At the speed that it
+had alone, 6.3 tokens a second, that is about 12 minutes.
 
 ## What comes next, in order
 

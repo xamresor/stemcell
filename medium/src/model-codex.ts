@@ -37,7 +37,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { CLOSED_MS, notAnswered, priceOf, unavailableFor, wasCut, type ModelPrice } from "./model-price.js";
-import { ModelFailure, notClaude, type ModelCall, type ModelPort, type ModelResult } from "./ports.js";
+import { ModelFailure, notClaude, timeFor, type ModelCall, type ModelPort, type ModelResult } from "./ports.js";
 import { collect } from "./process.js";
 
 export interface CodexJail {
@@ -179,7 +179,7 @@ export class CodexCliModel implements ModelPort {
       runArgs = [...codexJailArgs({ exe, home: homedir(), scratch, cwd: c.cwd ?? scratch, readDirs: (c.tools?.length ? c.readDirs ?? [] : []).filter((d) => d.startsWith("/")) }), "--", exe, ...args];
     }
 
-    const timeoutMs = c.timeoutMs ?? this.o.timeoutMs ?? 180_000;
+    const timeoutMs = timeFor(c, this.o.timeoutMs ?? 180_000);
     const spawnFn = this.o.spawnFn ?? spawn;
 
     const onPlan = this.onPlan;

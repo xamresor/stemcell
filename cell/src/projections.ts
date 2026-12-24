@@ -4,6 +4,7 @@
 // stores; interpretation belongs here. Nothing below keeps state: every answer is computed from the
 // one append-only log, so there is no second store to fall out of sync.
 import type { JournalPort, StepEvent } from "@stem-cell/medium";
+import { occasionOf } from "./pulse.js";
 
 /**
  * Measured stability of a step over its last `window` runs. 1.0 means the same output hash every
@@ -71,18 +72,34 @@ export function stability(journal: JournalPort, cell: string, step: string, wind
 export interface InboxItem {
   cell: string;
   runId: string;
-  /** runId without a trailing :attempt — a later attempt of the same task resolves earlier ones */
+  /**
+   * What the later run has to share with this one to close it: the message, without the number of the attempt. For what
+   * the clock asks it is the occasion without its hour, because no hour comes twice.
+   */
   taskKey: string;
   step: string;
   ts: string;
   note?: string;
 }
 
-const taskKeyOf = (runId: string): string => runId.replace(/:\d+$/, "");
+/**
+ * FOUND 2026-12-24: every number at the end of a run's name was taken for the number of an attempt and cut off. The key of
+ * a Telegram message is `tg:<number>`, so a question about one message was closed by the next one that went well. A later
+ * attempt says itself which message it is about (`key`). In the journals from before that day it does not, and there it is
+ * one when the run without the number is there too (`isRun`). Cut is also the moment in the names that the engine and the
+ * command line give: any later one of these speaks for the earlier ones.
+ */
+function taskKeyOf(runId: string, key: string | undefined, isRun: (runId: string) => boolean): string {
+  const first = runId.replace(/:\d{1,2}$/, "");
+  return occasionOf(runId) ?? key ?? (first !== runId && isRun(first) ? first : runId.replace(/:\d{13}$/, ""));
+}
 
 /**
- * The human inbox: every needs_human run that no LATER run of the same (cell, task) has since
+ * The human inbox: every task whose last word was needs_human, and that no LATER run of the same (cell, task) has since
  * closed with ok.
+ *
+ * COUNTED 2026-12-24 on a live bot: a feed had stood for a month, and each of its hours was a task of its own. The page
+ * said that 786 tasks wait for a person, and 775 of them were that feed, which had been repaired a week before.
  *
  * Failures are the nurse's business, not a person's — only needs_human is an explicit hand-off,
  * which is the whole point of it being a distinct outcome rather than a kind of error.
@@ -92,12 +109,13 @@ export function humanInbox(journal: JournalPort, since?: string): InboxItem[] {
   // gets to bound it. The projection itself stays complete — a window is a display decision, and putting
   // one in here would quietly redefine what "open" means.
   const events = journal.read(since !== undefined ? { since } : undefined);
-  type Agg = { status: "ok" | "failed" | "needs_human" | "skipped"; ts: string; step: string; note?: string };
+  type Agg = { status: "ok" | "failed" | "needs_human" | "skipped"; ts: string; step: string; key?: string; note?: string };
   const runs = new Map<string, Agg>();
   for (const e of events) {
     const k = `${e.cell} ${e.runId}`;
     const agg = runs.get(k) ?? { status: "ok" as const, ts: e.ts, step: e.step };
     agg.ts = e.ts;
+    if (e.key !== undefined) agg.key = e.key;
     const st = e.status ?? "ok";
     if (st === "failed") agg.status = "failed";
     else if (st === "needs_human" && agg.status !== "failed") agg.status = "needs_human";
@@ -107,22 +125,26 @@ export function humanInbox(journal: JournalPort, since?: string): InboxItem[] {
     }
     runs.set(k, agg);
   }
+  const taskOf = (cell: string, runId: string, agg: Agg): string => taskKeyOf(runId, agg.key, (id) => runs.has(`${cell} ${id}`));
   const lastOkByTask = new Map<string, string>();
   for (const [k, agg] of runs) {
     if (agg.status !== "ok") continue;
     const [cell, runId] = k.split(" ") as [string, string];
-    const tk = `${cell} ${taskKeyOf(runId)}`;
+    const tk = `${cell} ${taskOf(cell, runId, agg)}`;
     if ((lastOkByTask.get(tk) ?? "") < agg.ts) lastOkByTask.set(tk, agg.ts);
   }
-  const items: InboxItem[] = [];
+  const items = new Map<string, InboxItem>();
   for (const [k, agg] of runs) {
     if (agg.status !== "needs_human") continue;
     const [cell, runId] = k.split(" ") as [string, string];
-    const okTs = lastOkByTask.get(`${cell} ${taskKeyOf(runId)}`);
+    const taskKey = taskOf(cell, runId, agg);
+    const task = `${cell} ${taskKey}`;
+    const okTs = lastOkByTask.get(task);
     if (okTs && okTs > agg.ts) continue; // a later ok run of the same task closed it
-    items.push({ cell, runId, taskKey: taskKeyOf(runId), step: agg.step, ts: agg.ts, ...(agg.note ? { note: agg.note } : {}) });
+    if ((items.get(task)?.ts ?? "") > agg.ts) continue; // it has asked again since, and that is the one to read
+    items.set(task, { cell, runId, taskKey, step: agg.step, ts: agg.ts, ...(agg.note ? { note: agg.note } : {}) });
   }
-  return items.sort((a, b) => (a.ts < b.ts ? 1 : -1));
+  return [...items.values()].sort((a, b) => (a.ts < b.ts ? 1 : -1));
 }
 
 /**

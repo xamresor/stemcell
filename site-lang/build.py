@@ -4,7 +4,7 @@ Run after every change of the English page. It names each visible text without a
 `@text` is replaced where it stands alone between tags, quotes or line ends; `=code` is replaced as it is."""
 import os, re, sys
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-KEEP = {'EN', 'LV', 'RU', 'DE', 'Stem Cell', 'AGPL-3.0', 'knowledge-index.sereda.lv', '/llms.txt', 'npm run try', '&nbsp;&nbsp;&nbsp;', 'genome/lead-triage', '$ npx tsx scripts/stem-cell.ts health', 'English', 'Latviešu', 'Русский', 'Deutsch'}
+KEEP = {'EN', 'LV', 'RU', 'DE', 'Stem Cell', 'AGPL-3.0', 'knowledge-index.sereda.lv', '/llms.txt', 'npm run try', '&nbsp;&nbsp;&nbsp;', 'genome/lead-triage', '$ stem-cell on contact-intake', 'English', 'Latviešu', 'Русский', 'Deutsch'}
 T, key = {}, None
 def quoted(m, k, v):
     """The translation made safe for the place it goes to: a script string or an attribute."""
@@ -32,6 +32,7 @@ for code in ('lv', 'ru', 'de'):
     h = h.replace('<html lang="en">', f'<html lang="{code}">').replace('url(fonts/', 'url(../fonts/').replace('href="favicon.svg"', 'href="../favicon.svg"')
     h = h.replace('<link rel="canonical" href="https://stemcell.sereda.lv/">', f'<link rel="canonical" href="https://stemcell.sereda.lv/{code}/">').replace('og:url" content="https://stemcell.sereda.lv/"', f'og:url" content="https://stemcell.sereda.lv/{code}/"')
     h = h.replace('<a href="/" aria-current="page"', '<a href="/"').replace(f'<a href="/{code}/"', f'<a href="/{code}/" aria-current="page"')
+    note += [f'{code}: the link #{x} leads nowhere' for x in sorted(set(re.findall(r'href="#([^"]+)"', h))) if f'id="{x}"' not in h]
     os.makedirs(f'site/{code}', exist_ok=True); open(f'site/{code}/index.html', 'w', encoding='utf-8').write(h)
 note += [f'unused: {k[:90]}' for k in T if k not in used]
 print('\n'.join(note) or 'ok'); sys.exit(bool(note))

@@ -161,7 +161,7 @@ test("without a grant this cartridge does not start at all", async () => {
   process.env.TELEGRAM_BOT_TOKEN = "test-token";
   await assert.rejects(
     () => Cell.open({ cellRoot: CELL_ROOT, orgRoot: ORG_ROOT, instanceRoot: f.root, medium: f.medium, registry: REGISTRY, grants: [] }),
-    /does not grant external\.send/,
+    /waits for your yes: .*\(external\.send\)/,
   );
   f.cleanup();
 });

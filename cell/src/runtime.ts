@@ -15,7 +15,7 @@ import { cellRootOf } from "./genomes.js";
 import { existsSync, mkdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import type { EffectClass } from "./manifest.js";
-import { actsOnce, loadManifest, type CellManifest, type MediumPort } from "./manifest.js";
+import { EFFECT_MEANS, actsOnce, loadManifest, type CellManifest, type MediumPort } from "./manifest.js";
 import type { Claimed, Medium, ModelPort, StepEvent } from "@stem-cell/medium";
 import { ownersModel, goalOf, loadLayeredConfig, loadDeploymentGrants, loadPolicy, loadTrustCarry, configLayers, type ConfigLayers, type Goal, type Policy } from "./config.js";
 import { makeAiExecutor, makeCodeExecutor, makeMaintainExecutor, makeToolExecutor, BudgetRefused, NotForAPage, type ModuleLoader } from "./executors.js";
@@ -213,10 +213,9 @@ export class Cell {
       const granted = new Set<EffectClass>((o.grants ?? loadDeploymentGrants(orgRoot, instanceRoot)) as EffectClass[]);
       const missing = manifest.effects.filter((e) => !granted.has(e));
       if (missing.length) {
-        throw new Error(
-          `${manifest.name}: this deployment does not grant ${missing.join(", ")} — ` +
-            `the cell declares the effects it needs and the deployment allowlist decides (invariant 10)`,
-        );
+        // the first thing a new owner reads of a worker that did not start, so it says what is wanted and what to do
+        const wants = missing.map((e) => `${manifest.health?.ask?.[e] ?? EFFECT_MEANS[e]} (${e})`);
+        throw new Error(`${manifest.name} waits for your yes: it wants to ${wants.join(", and to ")}. Say yes with: stem-cell on ${manifest.name}`);
       }
 
       // a cell may only reach for what it declared, and only for what this medium actually has

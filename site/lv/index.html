@@ -156,6 +156,13 @@ h2{font-weight:500;font-size:clamp(30px,3.6vw,46px);line-height:1.08;letter-spac
 .rule p{margin:0;color:var(--on-dark-muted);max-width:30em}
 @media (max-width:760px){.rules{grid-template-columns:1fr}}
 
+/* what it can do */
+.can{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 56px;margin-top:44px}
+.can > div{padding:22px 0;border-top:1px solid var(--rule)}
+.can h3{font-weight:500;font-size:21px;letter-spacing:-.01em;margin:0 0 8px}
+.can p{margin:0;color:#3D3A35;max-width:32em}
+@media (max-width:760px){.can{grid-template-columns:1fr}}
+
 /* ide */
 .ide{background:var(--graphite);color:var(--on-dark);border-radius:10px;overflow:hidden;font:13.5px/1.65 var(--mono);box-shadow:0 30px 60px -30px rgba(28,27,25,.5)}
 .ide-bar{display:flex;gap:16px;padding:10px 14px;border-bottom:1px solid #3A3631;color:var(--on-dark-muted);font-size:12.5px}
@@ -191,13 +198,14 @@ h2{font-weight:500;font-size:clamp(30px,3.6vw,46px);line-height:1.08;letter-spac
 .big .n{font-family:var(--pixel);font-size:clamp(110px,17vw,220px);line-height:.82;letter-spacing:-.02em}
 .big .unit{font-family:var(--pixel);font-size:clamp(40px,5vw,64px);margin-left:6px}
 .install .after-cmd{margin-top:18px}
+.install .cmd{max-width:960px;padding-right:118px;white-space:pre-wrap;overflow-wrap:anywhere}
 .big .vs{max-width:19em;padding-bottom:10px;color:#3D3A35}
 .big .vs b{font-weight:600;color:var(--ink)}
 .cmd{margin-top:48px;background:var(--ink);color:#E9E5DC;border-radius:10px;padding:20px 90px 20px 22px;white-space:pre;overflow-x:auto;font:14.5px/1.9 var(--mono);position:relative;max-width:640px}
 .cmd .p{color:#A19B90;user-select:none}
 .copy{position:absolute;top:12px;right:12px;background:transparent;color:#CFC9BE;border:1px solid #4A463F;border-radius:7px;font:12.5px var(--mono);padding:6px 10px;cursor:pointer}
 .copy:hover{color:#fff;border-color:#8C867B}
-@media (max-width:560px){.cmd{font-size:12px;padding:52px 16px 16px}}
+@media (max-width:560px){.cmd,.install .cmd{font-size:12px;padding:52px 16px 16px}}
 .term{margin-top:56px;background:#1C1B19;border-radius:10px;overflow:hidden;font:13.5px/1.7 var(--mono);max-width:860px}
 .term-bar{display:flex;flex-wrap:wrap;gap:4px 16px;padding:10px 16px;border-bottom:1px solid #3A3631;color:var(--on-dark-muted);font-size:12.5px}
 .term-bar b{color:var(--on-dark);font-weight:500}
@@ -213,7 +221,8 @@ h2{font-weight:500;font-size:clamp(30px,3.6vw,46px);line-height:1.08;letter-spac
 .pair h3{font-weight:500;font-size:clamp(24px,2.6vw,32px);letter-spacing:-.02em;margin:0;line-height:1.15}
 .pair p{margin:0 0 14px;color:#3D3A35;max-width:32em}
 @media (max-width:760px){.pair{grid-template-columns:1fr}}
-.soon{font:13px/1.5 var(--mono);color:var(--muted);margin:14px 0 0}
+.soon{font:13px/1.5 var(--mono);color:var(--muted);margin:14px 0 0;max-width:46em}
+.hero .soon{max-width:36em}
 
 /* works with + footer */
 .with{display:flex;flex-wrap:wrap;gap:24px 60px;align-items:baseline;justify-content:space-between}
@@ -240,8 +249,8 @@ footer a{color:var(--ink)}
     </div>
   </div>
   <div class="nav-facts" aria-label="Projekta fakti">
-    <span><b>35</b> darbinieki</span>
-    <span class="opt"><b>557</b> testi</span>
+    <span><b>42</b> darbinieki</span>
+    <span class="opt"><b>1100+</b> testi</span>
     <span>AGPL-3.0</span>
     <span class="langs" role="group" aria-label="Valoda"><a href="/" hreflang="en" lang="en" aria-label="English">EN</a><a href="/lv/" aria-current="page" hreflang="lv" lang="lv" aria-label="Latviešu">LV</a><a href="/ru/" hreflang="ru" lang="ru" aria-label="Русский">RU</a><a href="/de/" hreflang="de" lang="de" aria-label="Deutsch">DE</a></span>
   </div>
@@ -256,7 +265,7 @@ footer a{color:var(--ink)}
       <a class="btn btn-dark" href="https://github.com/xamresor/stemcell" data-umami-event="source" data-umami-event-from="hero">Skatīt kodu</a>
       <a class="btn btn-line" href="#run" data-umami-event="see-run">Skatīt piemēru</a>
     </div>
-    <p class="soon">Atvērtais kods ar AGPL-3.0 licenci. Strādā ar Claude vai Codex.</p>
+    <p class="soon">Atvērtais kods, AGPL-3.0. Ar Claude vai Codex teksts, ko darbinieks lasa, aiziet uz viņu serveriem. Ar modeli tavā datorā tas paliek pie tevis.</p>
   </div>
   <div class="legend" aria-label="Ko nozīmē bumbu krāsas">
     <div class="wrap">
@@ -273,9 +282,9 @@ footer a{color:var(--ink)}
 <section class="why" id="why">
   <div class="wrap">
     <p class="why-q">Kāpēc Stem Cell?</p>
-    <p class="why-a">Tāpēc, ka tas radīts <b>uzdevumu kristalizācijai</b>: solis, ko modelis vienmēr dara vienādi, sacietē par parastu kodu.</p>
-    <p class="why-a">Un tā pamatā ir <b>tā pati ideja, kas Kubernetes</b>: tu pasaki, ko darbinieks saņem un nodod, pārējo izdara platforma.</p>
-    <p class="why-more">Kristalizēts solis neko nemaksā un nekad neatstāj tavu datoru. Vispirms kods strādā modeļa ēnā; ja tā atbildes sāk atšķirties, solis atgriežas pie modeļa.</p>
+    <p class="why-a">Tāpēc, ka darbam, kas atkārtojas, nav katru reizi jāmaksā tikpat, cik pirmajā. Sākumā to dara modelis, un parasts kods to iemācās no modeļa atbildēm. To šeit sauc par <b>kristalizāciju</b>.</p>
+    <p class="why-a">Tu pieraksti, ko katrs darbinieks saņem un ko nodod. Programma padod darbu tālāk, pēc avārijas palaiž darbinieku no jauna un raksta žurnālu. Programmētāji šo ideju pazīst no <b>Kubernetes</b>.</p>
+    <p class="why-more">Solis, kas kļuvis par kodu, neko nemaksā, un tā teksts paliek tavā datorā. Cik tālu tas ir ticis, ar skaitļiem, lasi <a href="#measured">zemāk</a>.</p>
   </div>
 </section>
 
@@ -284,7 +293,7 @@ footer a{color:var(--ink)}
     <div>
       <h2>Katrs darbs atstāj čeku.</h2>
       <p class="sub">Viens pieteikums no darbu portāla, no sākuma līdz beigām. Katra rinda ir darbinieks, kas dara savu daļu. Redzams, kurš to izdarīja: parasts kods, modelis vai tu.</p>
-      <p class="note"><b>Izmērīts atlases darbiniekā:</b> viens modeļa izsaukums maksā ap 0,034 $, tātad divdesmit sludinājumi pa vienam maksātu ap 0,70 $. Stem Cell tos saliek vienā izsaukumā, un koda solis sadala atbildi un pārbauda katru spriedumu.</p>
+      <p class="note"><b>Izmērīts atlases darbiniekā:</b> viens modeļa izsaukums maksā ap 0,034&nbsp;$, tātad divdesmit sludinājumi pa vienam maksātu ap 0,70&nbsp;$. Stem Cell tos saliek vienā izsaukumā, un koda solis sadala atbildi un pārbauda katru spriedumu.</p>
     </div>
     <div class="receipt" role="table" aria-label="Viena pieteikuma soļi">
       <div class="r-head"><span><span class="ball" aria-hidden="true"></span>pieteikums #482</span><span>piemērs</span></div>
@@ -299,6 +308,25 @@ footer a{color:var(--ink)}
   </div>
 </section>
 
+<section id="today">
+  <div class="wrap">
+    <h2>Ko tas prot jau tagad.</h2>
+    <p class="sub">Tas viss ir laidienā, un katrai lietai ir savi testi. Ko pa īstam vēl neviens nav mēģinājis, lasi <a href="#untried">zemāk</a>.</p>
+    <div class="can">
+      <div><h3>Pajautā, pirms raksta citiem</h3><p>Katra vēstule iziet caur vienu darbinieku. Ja tajā ir sveša cilvēka teksts, tu vispirms redzi visu vēstuli. Jebkura cita piecas minūtes gaida ar pogu „Stop” tavā Telegram, bet bez Telegram aiziet uzreiz. Ar vienu iestatījumu tev rāda katru. Par nosūtīto paliek čeks: vārdi, adrese un kurš teica jā.</p></div>
+      <div><h3>Jautā tur, kur tu jau esi</h3><p>Divas pogas Telegram vai vēstule. Ja neatbildi, pēc diennakts tas atgādina.</p></div>
+      <div><h3>Pēc avārijas turpina</h3><p>Darbs turpinās no soļa, kurā tas apstājās. Saglabātu atbildi otrreiz nepērk, un vēstuli divreiz nesūta. Pārbaudīts, trīsdesmit reizes pa īstam nogalinot programmu.</p></div>
+      <div><h3>Pagaida modeli</h3><p>Kad abonementa limits iztērēts vai serviss nestrādā, darbs paliek rindā un turpinās vēlāk.</p></div>
+      <div><h3>Strādā ar jebkuru modeli</h3><p>Claude, Codex, modelis tavā datorā caur Ollama vai jebkurš serviss, kas atbild tāpat kā OpenAI. Viena komanda uzdod tavus agrākos jautājumus visiem un parāda, kurš lētākais atbild tāpat.</p></div>
+      <div><h3>Servisu pieslēdz vienreiz</h3><p>GitHub, pastkasti, Google, Notion, Jira, Slack, Home Assistant, n8n un Zapier tas pazīst pēc nosaukuma. Var pievienot arī citu pakalpojumu, ja tas prot MCP, MI rīku kopīgo valodu. Katru rīku tu atļauj pats.</p></div>
+      <div><h3>Ņem vērā tavu vārdu</h3><p>Uzraksti „neņem darbu citā pilsētā”, un modelis šo rindu izlasa pirms katras atbildes. Atjaunināšana to nenodzēš.</p></div>
+      <div><h3>Atskaitās</h3><p>Reizi nedēļā vai reizi dienā: kas izdarīts, cik tas maksāja un kas gaida tevi.</p></div>
+      <div><h3>Pārvācas</h3><p>Visa instalācija ar paroli ielien vienā failā un atkal ceļas citā datorā.</p></div>
+      <div><h3>Iemācās ieradumu</h3><p>Māceklis redz, ka viena veikala vēstules tu liec mapē „Rēķini”, bet jaunumu vēstules miskastē. Ar pagājušā gada vēstulēm tas pierāda, ka būtu darījis tāpat, un tad jautā, vai drīkst to darīt tavā vietā.</p></div>
+    </div>
+  </div>
+</section>
+
 <section class="dark" id="checks">
   <div class="wrap">
     <h2>Modeļa vārds nav pierādījums.</h2>
@@ -308,21 +336,16 @@ footer a{color:var(--ink)}
       <div class="rule"><h3>Neskaidro izlemj cilvēks</h3><p>Neskaidrs uzdevums kļūst par jautājumu ar vārdu un termiņu. Nokavēts termiņš neko neatļauj.</p></div>
       <div class="rule"><h3>Piekļuvi dod dators</h3><p>Pasta sūtīšana, rakstīšana ārpus savas mapes vai teksta došana modelim jāpiesaka iepriekš. Ja šeit tas nav atļauts, darbinieks nesāk strādāt.</p></div>
       <div class="rule"><h3>Nauda tiek atlikta iepriekš</h3><p>Pirms katra modeļa izsaukuma summa tiek rezervēta, pēc tā norakstīta īstā. Ja nekas nav palicis, darbinieks guļ.</p></div>
+      <div class="rule"><h3>Datoru atstāj divas lietas</h3><p>Tas, ko tu liki nosūtīt, un teksts, kas jāizlasa mākoņa modelim. Ar modeli tavā datorā arī otrais paliek uz vietas.</p></div>
+      <div class="rule"><h3>Katru darbinieku tur sistēma</h3><p>Darbinieks sistēmu redz tikai lasāmu, raksta savās mapēs un nevar izlasīt tavas paroles. Uzstādītājs to ieslēdz tur, kur dators to atļauj, un viena komanda pasaka, ja tas ir izslēgts.</p></div>
     </div>
-    <div class="term" aria-label="Īsta komandas health izvade">
-      <div class="term-bar"><b>$ npx tsx scripts/stem-cell.ts health</b><span>īsta izvade svaigā kopijā, saīsināta</span></div>
-<pre>· registry matches 35 manifest(s)
-✅ crm-gather
-    · step gather: module
-    · backlog 0/20
-<span class="bad">❌ contact-intake
-    ✗ boot gate — contact-intake: this deployment does not grant corpus.egress, territory.write — the cell declares the effects it needs and the deployment allowlist decides (invariant 10)</span>
-✅ crm-view
-    · step keep: module
-    · step draw: module
-    · backlog 0/20</pre>
+    <div class="term" aria-label="Īsta izvade, ieslēdzot darbinieku">
+      <div class="term-bar"><b>$ stem-cell on contact-intake</b><span>īsta izvade, versija 3.32.0</span></div>
+<pre>contact-intake: Writes into your contact book what you say in a sentence
+<span class="bad">May contact-intake hand the texts it reads to the model you chose; with a model on another company's servers they leave this machine? [y/N] n</span>
+· contact-intake stays off, and nothing was written</pre>
     </div>
-    <p class="term-note">Sarkanā rinda nozīmē, ka sistēma strādā. Neviens šajā datorā nav atļāvis šim darbiniekam rakstīt failus vai sūtīt tekstu modelim, tāpēc tas nesāka.</p>
+    <p class="term-note">Ieslēdzot katrs darbinieks prasa to, kas tam vajadzīgs. Bez tava „jā” tas nesāk strādāt.</p>
   </div>
 </section>
 
@@ -332,9 +355,9 @@ footer a{color:var(--ink)}
       <h2>Darbinieks ir viena mape.</h2>
       <p class="sub">Ko tas saņem, ko nodod, tā iestatījumi, soļi un testi. Kopīga koda iekšā nav. Viss pārējais uzrakstīts vienreiz visiem darbiniekiem.</p>
       <div class="layers">
-        <div class="layer"><b>Vide</b><span>Rinda, žurnāls, maks, pulkstenis un modelis. Nomaini jebkuru, darbinieki nemainās.</span></div>
-        <div class="layer"><b>Šūna</b><span>Saņem ziņu, pārbauda atļaujas, rezervē naudu, izpilda soļus, pārbauda rezultātu, pieraksta un paziņo.</span></div>
-        <div class="layer"><b>Genoms</b><span>Paša darbinieka soļi. Vienīgā daļa, kas darbiniekiem atšķiras.</span></div>
+        <div class="layer"><b>Pamats</b><span>Rinda, žurnāls, maks, pulkstenis un modelis. Nomaini jebkuru, darbinieki nemainās.</span></div>
+        <div class="layer"><b>Ķermenis</b><span>Saņem ziņu, pārbauda atļaujas, rezervē naudu, izpilda soļus, pārbauda rezultātu, pieraksta un paziņo.</span></div>
+        <div class="layer"><b>Darbs</b><span>Paša darbinieka soļi. Vienīgā daļa, kas darbiniekiem atšķiras. Kodā šos trīs sauc medium, cell un genome.</span></div>
       </div>
     </div>
     <div class="ide" aria-label="Īsta atlases darbinieka mape">
@@ -367,13 +390,28 @@ footer a{color:var(--ink)}
   </div>
 </section>
 
+<section class="yours" id="measured">
+  <div class="wrap two">
+    <div>
+      <h2>No modeļa uz kodu: ko parādīja mērījumi.</h2>
+      <p class="sub">Sākumā atbild modelis. Tad modelis no šīm atbildēm uzraksta kodu, un kodu eksaminē ar atbildēm, ko tas nav redzējis. Vienam pašam tas drīkst atbildēt, kad pareizas bijušas 95&nbsp;% no pēdējām 50 atbildēm. Abus skaitļus nosaki tu. Jauns mēģinājums ir pēc katrām 20 modeļa atbildēm, un pēc pieciem mēģinājumiem bez uzlabojuma programma pasaka, ka šis solis par kodu nekļūs. Kur kods nav drošs, atbild modelis.</p>
+    </div>
+    <div class="layers">
+      <div class="layer"><b>209 vēstules</b><span>no dzīvas instalācijas vēlreiz izgāja visu apli. Deviņos mēģinājumos par 2,80&nbsp;$ mērķis netika sasniegts: kodam bija taisnība 31 reizē no 32, bet drošs tas bija tikai katrā sestajā vēstulē. Tāpēc uz visām atbildēja modelis.</span></div>
+      <div class="layer"><b>3 centi</b><span>maksā viens modeļa izsaukums šajā darbā. Ja izsaukumu ir astoņdesmit mēnesī, kods ietaupītu apmēram dolāru. Tas atmaksājas tur, kur solis atkārtojas tūkstošiem reižu vai kur teksts nedrīkst atstāt māju.</span></div>
+      <div class="layer"><b>0</b><span>soļi dzīvā instalācijā līdz šim pārgājuši uz kodu. Kad tas notiks, tas būs rakstīts šajā rindā.</span></div>
+      <p class="sub after-cmd"><a href="https://github.com/xamresor/stemcell/blob/main/docs/STATUS.md" data-umami-event="status">Visi mēģinājumi ar skaitļiem</a></p>
+    </div>
+  </div>
+</section>
+
 <section class="yours" id="yours">
   <div class="wrap two">
     <div>
       <h2>Kāpēc vienkārši nepajautāt aģentam?</h2>
       <p class="sub">Vienreizējam jautājumam tā arī dari. Tā ir vienkāršāk. Darbinieks atmaksājas, kad darbs atkārtojas un jādara bez tevis.</p>
       <div class="layers">
-        <div class="layer"><b>Sāk pats</b><span>To pamodina grafiks, ziņa vai webhook. Tas pats webhook divreiz to divreiz nepalaidīs.</span></div>
+        <div class="layer"><b>Sāk pats</b><span>To pamodina grafiks, ziņa vai citas programmas signāls (webhook). Viens un tas pats signāls to divreiz nepalaidīs.</span></div>
         <div class="layer"><b>Savās robežās</b><span>Pēc noklusējuma modelim nav rīku. Mape, ko tas drīkst lasīt, vai serviss, ko drīkst izsaukt, jānosauc iepriekš.</span></div>
         <div class="layer"><b>Pierāda</b><span>Kods skatās failus diskā. Modeļa „gatavs” neko neizšķir.</span></div>
         <div class="layer"><b>Atstāj žurnālu</b><span>Katra darba soļi, laiks, tokeni un rezultāts.</span></div>
@@ -388,36 +426,52 @@ Iesaki, kurš notikums to palaiž, ko tas lasa un kur liek rezultātu.
 Pasaki godīgi, ko tas man dod salīdzinājumā ar parastu skriptu.
 Kodu pagaidām neraksti.</span></div>
       <h3>Tavi darbinieki paliek tavi</h3>
-      <div class="tree">stemcell/            <span>mūsu kods, tu to tikai atjaunini</span>
+      <div class="tree">stemcell/            <span>pati programma</span>
 stem-cell-data/      <span>tava datora mape</span>
   <b>genome/</b>            <b>tavi darbinieki, savs git</b>
   out/  runs/        <span>rinda, rezultāti, žurnāls</span></div>
-      <p class="note fair">Stem Cell atjaunināšana neskar tavus darbiniekus, un mūsu repozitorijā tie nekad nenonāk.</p>
+      <p class="note fair">Stem Cell atjaunināšana neskar tavus darbiniekus, un publiskajā kodā tie nekad nenonāk.</p>
+    </div>
+  </div>
+</section>
+
+<section class="yours" id="untried">
+  <div class="wrap two">
+    <div>
+      <h2>Ko vēl neviens nav mēģinājis.</h2>
+      <p class="sub">Labāk izlasi to šeit, pirms uzstādi, un no paša autora.</p>
+    </div>
+    <div class="layers">
+      <div class="layer"><b>Tavas rokas</b><span>Kāds no malas to ir uzlicis savā serverī no pirmkoda un <a href="https://github.com/xamresor/stemcell/issues/1" data-umami-event="issue-1">ziņoja par kļūdu</a>, kas tagad ir izlabota. To vienu komandu līdz šim ir rakstījis tikai autors.</span></div>
+      <div class="layer"><b>Tavs uzņēmums</b><span>Kopš 2026. gada rudens katru dienu strādā viena instalācija, un tā ir paša autora.</span></div>
+      <div class="layer"><b>Tavi konti</b><span>Seši no servisiem palaisti ar izdomātām atslēgām un parādīja savus rīkus. Pogas Telegram testos spieda programma.</span></div>
+      <div class="layer"><b>Tava komanda</b><span>Vienai instalācijai ir viens saimnieks. Citi drīkst skatīties, bet neko nevar nospiest.</span></div>
+      <div class="layer"><b>Tavs procesors</b><span>Mēģināts uz x86-64, tie ir parastie serveri un klēpjdatori. Uz ARM, kā Raspberry Pi, vēl ne.</span></div>
+      <div class="layer"><b>Tavs modelis</b><span>Parastā klēpjdatorā bez videokartes mazs modelis uz vienu jautājumu atbildēja tāpat kā mākoņa modelis. Domāja 20 minūtes, kamēr dators darīja arī citu. Ar kādu videokarti pietiek ikdienai, vēl nav izmērīts.</span></div>
     </div>
   </div>
 </section>
 
 <section class="install" id="install">
   <div class="wrap">
-    <h2>Uzstādi blakus vecajai versijai. Pārslēdzies tikai tad, kad jaunā ir gatava.</h2>
-    <p class="sub">Parakstīts laidiens tiek izpakots blakus strādājošajam. Tiek pārbaudīts katrs fails un paraksts, tad katram darbiniekam pajautā, vai tas ir gatavs. Ja kāda pārbaude ir sarkana, nekas netiek pārslēgts.</p>
-    <div class="big" aria-label="Pirmā uzstādīšana: 4 sekundes datora laika, 2 stundas 35 minūtes cilvēka laika">
-      <div><span class="n" id="secs">4</span><span class="unit">s</span></div>
-      <p class="vs">datora laika pirmajā uzstādīšanā. Tā pati uzstādīšana cilvēkam prasīja <b>2 h 35 min</b>. Pazīstamā datorā tās bija <b>34 min</b>, un šo skaitli mēs cenšamies samazināt.</p>
+    <h2>Viena komanda, tad trīs jautājumi.</h2>
+    <p class="sub">Linux, bez administratora tiesībām. Uzstādītājs pajautā, kuram modelim darbinieki drīkst jautāt, kur viņi drīkst tev rakstīt un kurš lai sāk. Kamēr darbinieku neieslēdz, nekas nestrādā bez tavas ziņas.</p>
+    <div class="big" aria-label="Uzstādīšana tukšā Ubuntu 24.04: 26 sekundes">
+      <div><span class="n" id="secs">26</span><span class="unit">s</span></div>
+      <p class="vs">tukšā Ubuntu 24.04. Tavs pasts, tavi noteikumi un pirmais īstais darbs prasa ilgāk: pati pirmā uzstādīšana autoram prasīja <b>2&nbsp;h 35&nbsp;min</b>, bet nākamā, pazīstamā datorā, <b>34&nbsp;min</b>.</p>
     </div>
-    <div class="cmd" id="cmds"><button class="copy" type="button" id="copy" data-umami-event="copy-commands">Kopēt</button><span class="p">$ </span>git clone https://github.com/xamresor/stemcell.git
-<span class="p">$ </span>cd stemcell
-<span class="p">$ </span>npm install
-<span class="p">$ </span>npm run try
-<span class="p">$ </span>npx tsx scripts/stem-cell.ts console</div>
-    <p class="sub after-cmd">Node 22 vai jaunāks, Linux. <code>npm run try</code> apmēram sekundē nodod ziņu starp diviem darbiniekiem, bez modeļa un bez atslēgām. Izmanto MI aģentu? Šīs lapas vietā iedod tam <a href="/llms.txt" data-umami-event="llms-txt" data-umami-event-from="install">/llms.txt</a>.</p>
+    <div class="cmd" id="cmds"><button class="copy" type="button" id="copy" data-umami-event="copy-commands">Kopēt</button><span class="p">$ </span>curl -fsSL https://github.com/xamresor/stemcell/releases/latest/download/install.sh | sh
+<span class="p">$ </span>stem-cell workers
+<span class="p">$ </span>stem-cell on lead-triage</div>
+    <p class="sub after-cmd">Tā pati komanda atnes nākamo versiju. To izpako blakus strādājošajai, pārbauda parakstu un katru failu, katram darbiniekam pajautā, vai tas ir gatavs, un ja kaut viena pārbaude ir sarkana, nekas netiek pārslēgts.</p>
+    <p class="sub after-cmd">Gribi vispirms apskatīties? <a href="https://github.com/xamresor/stemcell/releases/latest/download/install.sh" data-umami-event="install-sh">Skripts</a> ir parasts teksts. Vai arī noklonē <a href="https://github.com/xamresor/stemcell" data-umami-event="source" data-umami-event-from="install">kodu</a> un palaid <code>npm install</code> un <code>npm run try</code>: apmēram sekundē divi darbinieki nodod viens otram ziņu, bez modeļa un bez atslēgām. Klons ir apskatei: aizsardzība, kas darbiniekus nelaiž pie tavām parolēm un svešām mapēm, tur ir izslēgta. Ja to tavā vietā dara MI aģents, šīs lapas vietā iedod tam <a href="/llms.txt" data-umami-event="llms-txt" data-umami-event-from="install">/llms.txt</a>.</p>
   </div>
 </section>
 
 <section class="ask" id="ask">
   <div class="wrap">
     <h2>Gribi, lai tas strādā tavā serverī?</h2>
-    <p>Es uzstādu Stem Cell tavā datorā un izveidoju pirmo darbinieku vienam tavam ikdienas darbam: pieteikumu šķirošanai, atbildēm klientiem vai rīta kopsavilkumam. Tu redzi katru darbu un apstiprini to, kas iziet ārā.</p>
+    <p>Es uzstādu Stem Cell tavā datorā un izveidoju pirmo darbinieku vienam tavam ikdienas darbam: pieteikumu šķirošanai, atbildēm klientiem vai rīta kopsavilkumam. Tu redzi katru darbu. Es visu iestatu tā, ka katra vēstule gaida tavu „jā”, kamēr nesaki citādi. Programma ir bez maksas. Tu maksā par uzstādīšanu un par manu palīdzību pēc tam.</p>
     <a class="btn" href="https://www.linkedin.com/in/romans-sereda/" data-umami-event="write-to-me">Raksti man LinkedIn</a>
   </div>
 </section>
@@ -427,7 +481,7 @@ stem-cell-data/      <span>tava datora mape</span>
     <h3>Strādā kopā ar Knowledge Index</h3>
     <div>
       <p>Knowledge Index veido koda karti: kas ko izsauc un kas salūzīs, ja mainīs rindu. Darbinieks, kas raksta specifikāciju vai maina kodu, vispirms pajautā tam.</p>
-      <p>Tas ir mūsu otrs atvērtā koda projekts, arī ar AGPL-3.0 licenci.</p>
+      <p>Tas ir mans otrs atvērtā koda projekts, arī ar AGPL-3.0 licenci.</p>
       <a href="https://knowledge-index.sereda.lv/?ref=stemcell" data-umami-event="ki">knowledge-index.sereda.lv</a>
     </div>
   </div>

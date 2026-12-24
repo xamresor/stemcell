@@ -93,6 +93,21 @@ test("without a prompt there is nothing to ask with, and the step says so", asyn
   o.cleanup();
 });
 
+// Found 2026-12-24 at the first try on a live bot: its model writes the code of a step for more than five minutes, and
+// every call on that machine had three.
+test("a step that needs more time than the others says so, and only a step that asks a model may", async () => {
+  const o = organism();
+  o.write("thinker", thinker(`${ai("long")}max_minutes = 15\n${ai("short")}${code("use")}`));
+  const m = model(() => ({ text: "x", costUsd: 0 }));
+  const cell = await o.open("thinker", { model: m }, loading({ use: () => ({ output: {} }) }));
+  o.ask(cell, "a");
+  assert.equal((await cell.pump())[0]!.status, "ok");
+  assert.deepEqual(m.calls.map((c) => c.timeoutMs), [15 * 60_000, undefined]);
+  for (const bad of ["0", "-5", "1.5", '"long"', "61"]) assert.throws(() => parseManifest(thinker(`${ai("long")}max_minutes = ${bad}\n${code("use")}`)), /steps\.long: max_minutes/, bad);
+  assert.throws(() => parseManifest(thinker(`${ai("think")}${code("use")}max_minutes = 5\n`)), /steps\.use: max_minutes.*asks no model/);
+  o.cleanup();
+});
+
 test("a code step that keeps its prompt can reach the model, so it carries the throttles", () => {
   const without = (line: RegExp): string => thinker(RULES()).replace(line, "");
   assert.throws(() => parseManifest(without(/^max_runs_per_hour.*$/m)), /max_runs_per_hour/);

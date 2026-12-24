@@ -167,7 +167,7 @@ export async function health(m: Medium, args: Args): Promise<number> {
     try {
       cell = await open(name, m);
     } catch (e) {
-      console.log(`❌ ${name}\n    ✗ boot gate — ${e instanceof Error ? e.message : String(e)}`);
+      console.log(`❌ ${name}\n    ✗ ${e instanceof Error ? e.message : String(e)}`);
       worst = 1;
       continue;
     }

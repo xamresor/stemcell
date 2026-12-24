@@ -40,9 +40,12 @@ loginctl enable-linger "$USER"   # so the organism survives logout
 | `stem-cell-supervise.timer` | asks once a minute which copies stopped beating | what systemd cannot see is a process that is up and doing nothing |
 | `stem-cell.target` | one handle for all of it | so an operator has one thing to start and stop |
 
-`stem-cell-console.service` and `stem-cell-pump.service` are the small shape: one process draws every page, one looks
-at the queue, and a worker gets a process of its own only while it has something to do. It is what the installer
-sets up. Either shape works; do not run both.
+`stem-cell-console.service` and `stem-cell-pump.service` are the small shape: one process draws every page, one sleeps
+beside the queue, and a worker gets a process of its own only while it has something to do. It is what the installer
+sets up. A message wakes the sleeper at once; nobody comes to look every second.
+
+Starting a process takes most of a second. A worker that has to answer at once stays in memory beside the pump:
+`stem-cell-cell@<name>`, about 100 MB each. The pump leaves its messages to it, and takes over when it is gone or hangs.
 
 The timer is why there is no scheduler daemon. `stem-cell due` reads the instance's schedule, works out
 which occasions have come round, and exits. Every emission is keyed by its time bucket, so being called

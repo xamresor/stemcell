@@ -2,21 +2,24 @@
 //
 // WHY `--stay` (2026-12-23). The unit used to start the whole command again every five seconds, and every worker ran
 // inside it: a new node each time with nothing to do, no jail, and one slow model held up everybody else. Now one small
-// process looks at the queue and starts a worker in a process of its own when there is something for it.
+// process sleeps beside the queue and starts a worker in a process of its own when there is something for it.
+//
+// The start of a process takes most of a second. A worker that has to answer at once stays in memory instead, with
+// `stem-cell cell <name>`, and this one leaves its messages to it (2026-12-24).
 import type { ChildProcess } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { Medium } from "@stem-cell/medium";
-import { BUSY_LIMIT_MS, Liveness } from "../../cell/src/liveness.js";
+import { BUSY_LIMIT_MS, Liveness, copiesOf } from "../../cell/src/liveness.js";
 import { priceText, type Spend } from "../../cell/src/spend.js";
 import type { Args } from "./args.js";
 import { INSTANCE, ROOT, cellNames, isOn, open } from "./context.js";
 import { askToStop, ended, forgetForeign, goIntoJail, startWorkers, wantsJail, whenAskedToStop } from "./own-process.js";
+import { Sleeper } from "./sleeper.js";
 
 const AT_ONCE = 4;
 /** A worker that could not start or broke its process: soon enough to notice a repair, and not every second. */
 const REST_MS = 60_000;
-const LOOK_EVERY_MS = 1000;
 /** After this long a worker's process takes no new message, so one with a long queue ends and can be judged by the clock. */
 const SHIFT_MS = 5 * 60_000;
 
@@ -109,17 +112,25 @@ export function liveRelease(): string {
   return basename(releases) === "releases" && existsSync(current) ? realpathSync(current) : ROOT;
 }
 
+/** Sits a copy of this worker in memory already? One that hangs does not count: its messages must not wait for it. */
+const isAttended = (name: string): boolean => copiesOf(INSTANCE, Date.now()).some((c) => c.role === "cell" && c.id.startsWith(`${name}:`) && c.state === "alive");
+
 async function stay(m: Medium, max: number): Promise<number> {
   const alive = new Liveness(INSTANCE, "pump", "pump");
   const working = new Map<string, { child: ChildProcess; since: number }>();
   const rests = new Map<string, number>();
+  const sleeper = new Sleeper(m.delivery, m.clock);
   let running = true;
-  whenAskedToStop(() => (running = false));
+  whenAskedToStop(() => {
+    running = false;
+    sleeper.ring();
+  });
   console.log(`· the queue is watched${wantsJail() ? ", and every worker runs in the jail" : ""}`);
 
   const begin = (name: string): void => {
     const over = (trouble?: string): void => {
       working.delete(name);
+      sleeper.ring();
       if (!trouble) return;
       rests.set(name, m.clock.now() + REST_MS);
       console.error(`✗ ${name}: ${trouble}; next try in a minute`);
@@ -140,15 +151,16 @@ async function stay(m: Medium, max: number): Promise<number> {
     }
     for (const name of m.delivery.ready()) {
       if (working.size >= AT_ONCE) break;
-      if (working.has(name) || m.clock.now() < (rests.get(name) ?? 0) || !cellNames.includes(name)) continue;
+      if (working.has(name) || m.clock.now() < (rests.get(name) ?? 0) || !cellNames.includes(name) || isAttended(name)) continue;
       if (isOn(name)) begin(name);
       else await settle(name, m, max);
     }
     // no message may take longer than BUSY_LIMIT_MS, so whoever is still there after that hangs, and holds up a place
     for (const { child, since } of working.values()) if (m.clock.now() - since > SHIFT_MS + BUSY_LIMIT_MS) process.kill(-child.pid!, "SIGKILL");
     alive.beat();
-    await m.clock.sleep(LOOK_EVERY_MS);
+    await sleeper.sleep(Math.min(...[...rests.values()].filter((at) => at > m.clock.now())));
   }
+  sleeper.close();
   for (const { child } of working.values()) askToStop(child);
   while (working.size) await m.clock.sleep(100);
   alive.stop();

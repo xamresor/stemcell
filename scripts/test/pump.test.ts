@@ -87,6 +87,30 @@ test("workers run beside each other, each in its own process with its own secret
   assert.deepEqual(readHeartbeats(m.dir), []);
 });
 
+test("a worker that stays in memory answers at once, and nobody starts it a second time", async (t) => {
+  const stamp = `appendFileSync(ctx.paths.cellOut + "/log", ctx.input.key + " " + process.pid + " " + Date.now() + "\\n")`;
+  const m = machine(t, { quick: stamp });
+  const pump = m.start(["pump", "--stay"]);
+  const own = m.start(["cell", "quick"]);
+  await until("both alive", () => readHeartbeats(m.dir).length === 2);
+  const waits: number[] = [];
+  for (const key of ["q1", "q2", "q3", "q4", "q5"]) {
+    const put = Date.now();
+    m.put("quick", key);
+    await until(key, () => m.log("quick").some((l) => l.startsWith(`${key} `)));
+    const [, pid, at] = m.log("quick").at(-1)!.split(" ");
+    assert.equal(Number(pid), own.child.pid, "the one in memory took it");
+    waits.push(Number(at) - put);
+  }
+  assert.ok(waits.sort((a, b) => a - b)[2]! < 200, `half of them within 200 ms, and it was ${waits.join(", ")}`);
+  own.child.kill("SIGTERM");
+  assert.equal(await own.over, 0, own.said());
+  m.put("quick", "alone");
+  await until("the pump takes over when it is gone", () => m.log("quick").some((l) => l.startsWith("alone ")));
+  pump.child.kill("SIGTERM");
+  assert.equal(await pump.over, 0, pump.said());
+});
+
 test("one that breaks its process rests, one that is switched off keeps its message, and the rest go on", async (t) => {
   const m = machine(t, { quick: QUICK, bad: `say(ctx, "try"); process.kill(process.pid, "SIGKILL")`, off: QUICK });
   writeFileSync(join(m.dir, "out", "config", "cells", "off.json"), '{"enabled": false}');

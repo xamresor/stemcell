@@ -53,6 +53,8 @@ export interface CellSummary {
   /** pending + processing: what this cell still owes */
   backlog: number;
   dead: number;
+  /** a message lies there, the cell is at no other one, and it has not taken it for so long */
+  untaken?: { type: string; key: string; ms: number };
   /** runs started in the last hour, against the cell's own ceiling */
   runsLastHour: number;
   maxRunsPerHour?: number;
@@ -192,6 +194,7 @@ function summarize(d: ObserveDeps, entry: CellEntry, waiting: InboxItem[]): Cell
   const events = d.journal.read({ cell: entry.name, limit: 1 });
   const seen = lastEventTs(events);
   const last = events[events.length - 1];
+  const untaken = d.delivery.untaken(entry.name);
   return {
     name: entry.name,
     domain: entry.domain,
@@ -201,6 +204,7 @@ function summarize(d: ObserveDeps, entry: CellEntry, waiting: InboxItem[]): Cell
     produces: entry.produces,
     backlog: d.delivery.depth(entry.name),
     dead: d.delivery.deadCount(entry.name),
+    ...(untaken ? { untaken: { type: untaken.type, key: untaken.idemKey, ms: d.nowMs - untaken.sinceMs } } : {}),
     runsLastHour: runsInLastHour(d.journal, entry.name, d.nowMs),
     ...(entry.max_runs_per_hour !== undefined ? { maxRunsPerHour: entry.max_runs_per_hour } : {}),
     ...(seen !== undefined ? { lastEventTs: seen } : {}),

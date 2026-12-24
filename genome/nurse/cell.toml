@@ -7,10 +7,10 @@
 #
 # Zero LLM and no effects: reading projections and drawing conclusions costs nothing and changes nothing.
 #
-# Two rules came over from v2 unchanged because both cost real hours to learn — hysteresis (two sweeps to
-# enter a stall, two to leave it) and the episode latch (a verdict fires once per episode; an unknown
-# measurement leaves the latch alone; a cleared condition drops it). Both live in the genome, in
-# judge.ts and advise.ts, and both have their own tests.
+# Her first question is the plainest one: does a message lie there that the cell does not take? The queue knows it.
+#
+# One rule came over from v2 unchanged because it cost real hours to learn: the episode latch (a verdict fires once per
+# episode; an unknown measurement leaves the latch alone; a cleared condition drops it). It lives in advise.ts.
 
 name = "nurse"
 domain = "ops"

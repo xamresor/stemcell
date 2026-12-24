@@ -101,13 +101,13 @@ test("told to go by stability it does, and SAYS that is what it did", () => {
   assert.match(said.rows[0]!.advisories[0]!.detail, /STABILITY ALONE, never shadowed, so this is not proof/);
 });
 
-test("a silent cell with queued work alerts after hysteresis, and an exhausted pool pauses everyone", () => {
-  const silent = cell({ backlog: 5, lastEventTs: new Date(NOW - 11 * 60_000).toISOString() });
-  const one = sweepOnce(fresh, [silent], [], SETTINGS, NOW);
-  assert.deepEqual(kinds(one.rows), [], "one bad sweep is a blink, not news");
-  const two = sweepOnce(one.nextState, [silent], [], SETTINGS, NOW);
-  assert.deepEqual(kinds(two.rows), [VERDICT_TYPES.unhealthy]);
-  assert.equal(two.rows[0]!.transition!.to, "stalled");
+test("a cell that leaves a message lying alerts once and names the message, and an exhausted pool pauses everyone", () => {
+  const untaken = { type: "task.demo.thing", key: "k1", ms: 11 * 60_000 };
+  const one = sweepOnce(fresh, [cell({ backlog: 5, untaken })], [], SETTINGS, NOW);
+  assert.deepEqual(kinds(one.rows), [VERDICT_TYPES.unhealthy]);
+  const said = emissionsFor(one.rows)[0]!.payload;
+  assert.deepEqual([said.to, said.untaken], ["stalled", untaken]);
+  assert.deepEqual(kinds(sweepOnce(one.nextState, [cell({ backlog: 5, untaken })], [], SETTINGS, NOW).rows), [], "and once is enough");
 
   // the pool is organism-wide: when it is spent everybody sleeps, which is a fact about the organism
   const paused = sweepOnce(fresh, [cell()], [], SETTINGS, NOW, true);

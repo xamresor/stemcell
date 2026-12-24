@@ -2,9 +2,10 @@
 //
 // It is the whole of what the nurse is: signals in, a status and a transition out, and NOTHING done
 // about it. She diagnoses; the smith is the one thing that touches the genome (decided 2026-08-01).
-// v2 cells are CLI loops (no /health ports yet), so liveness is inferred from artifacts:
-// "stalled" = the queue holds work but nobody has produced an event for stallAfterMs.
-// Hysteresis and priorities keep v1 semantics: alerts fire on TRANSITIONS only.
+// "stalled" is one plain fact: a message lies there and the cell does not take it. Layer 2 shows how long already, and a
+// cell that is at another message, was put off or is switched off leaves none. Until 2026-12-24 it was guessed from the
+// silence of the journal, and two sweeps had to agree before anybody believed it.
+// Priorities keep v1 semantics: alerts fire on TRANSITIONS only.
 export type Status = "up" | "stalled" | "paused" | "dead_letters" | "backlog";
 
 export interface Observation {
@@ -12,21 +13,19 @@ export interface Observation {
   depth: number;
   /** dead-letter count on the shared spool */
   dead: number;
-  /** ms since the cell's last event-log entry; undefined = no events ever seen */
-  sinceLastEventMs?: number;
+  /** for so long the cell has not taken a message that it could take; undefined = there is none */
+  untakenMs?: number;
   /** from the cell's private ledger; undefined = no ledger (not an error) */
   budget?: { spent: number; limit: number };
 }
 
 export interface JudgeSettings {
-  /** depth>0 with silence longer than this = stall candidate */
+  /** a message that lies there longer than this = stalled */
   stallAfterMs: number;
 }
 
 export interface CellRecord {
   status: Status;
-  stallStreak: number;
-  okStreak: number;
   /** dead count at last sweep; null = never observed (first sweep is baseline, not an increase) */
   deadBaseline: number | null;
   /** last 3 depths — backlog = strictly growing across all 3 */
@@ -46,8 +45,6 @@ export interface Transition {
 
 export const initialRecord = (): CellRecord => ({
   status: "up",
-  stallStreak: 0,
-  okStreak: 0,
   deadBaseline: null,
   depthHistory: [],
   commands: {},
@@ -70,18 +67,13 @@ export function judge(
     transitionSweeps: [...prev.transitionSweeps],
   };
 
-  const stallCandidate = obs.depth > 0 && (obs.sinceLastEventMs === undefined || obs.sinceLastEventMs > cfg.stallAfterMs);
-  next.stallStreak = stallCandidate ? prev.stallStreak + 1 : 0;
-  next.okStreak = stallCandidate ? 0 : prev.okStreak + 1;
-
   const deadIncreased = prev.deadBaseline !== null && obs.dead > prev.deadBaseline;
   next.deadBaseline = obs.dead;
   const h = next.depthHistory;
   const backlogGrowing = h.length === 3 && h[0]! < h[1]! && h[1]! < h[2]!;
   const paused = obs.budget !== undefined && obs.budget.limit > 0 && obs.budget.spent >= obs.budget.limit;
 
-  // hysteresis: 2 candidate sweeps to ENTER stalled, 2 clean sweeps to LEAVE it
-  const stalled = prev.status === "stalled" ? next.okStreak < 2 : next.stallStreak >= 2;
+  const stalled = (obs.untakenMs ?? 0) > cfg.stallAfterMs;
 
   let target: Status;
   if (stalled) target = "stalled";

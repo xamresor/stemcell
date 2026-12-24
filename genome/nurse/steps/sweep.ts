@@ -5,12 +5,9 @@
 // produces is a FACT — `complexity_exceeded`, not `differentiation_requested`. A cell that names an
 // action it does not perform will one day be believed, and then somebody will build on the promise.
 //
-// Two things came over from v2 unchanged because both encode a bug that cost real hours:
-//   · the judge's hysteresis — two candidate sweeps to enter a stall, two clean ones to leave it, so a
-//     cell that blinks does not page anybody.
-//   · the episode LAW in advise.ts — a verdict fires ONCE per episode, an unknown measurement leaves the
-//     latch alone, and a cleared condition drops it so a recurrence can speak again. v1 had two
-//     hand-copied versions of that loop whose asymmetry hid two bugs.
+// One thing came over from v2 unchanged because it encodes a bug that cost real hours: the episode LAW in advise.ts — a
+// verdict fires ONCE per episode, an unknown measurement leaves the latch alone, and a cleared condition drops it so a
+// recurrence can speak again. v1 had two hand-copied versions of that loop whose asymmetry hid two bugs.
 //
 // What changed: the signals arrive as data. v2's nurse read the event log, the spool and each cell's
 // budget ledger by path; here `look` and `codes` are declared observations and layer 2 computes them.
@@ -46,6 +43,8 @@ export interface SweepRow {
   status: string;
   depth: number;
   dead: number;
+  /** the message that lies there, when that is what is wrong */
+  untaken?: OrganismSummary["untaken"];
   transition?: Transition;
   advisories: Advisory[];
 }
@@ -78,7 +77,7 @@ interface OrganismSummary {
   name: string;
   backlog: number;
   dead: number;
-  lastEventTs?: string;
+  untaken?: { type: string; key: string; ms: number };
   complexity?: number;
   /** the wire this cell is on — what it waits for and what it announces */
   consumes?: string[];
@@ -131,7 +130,7 @@ export function sweepOnce(
     const obs = {
       depth: c.backlog,
       dead: c.dead,
-      ...(c.lastEventTs !== undefined ? { sinceLastEventMs: Math.max(0, nowMs - Date.parse(c.lastEventTs)) } : {}),
+      ...(c.untaken ? { untakenMs: c.untaken.ms } : {}),
       ...(poolExhausted ? { budget: { spent: 1, limit: 1 } } : {}),
     };
     const { next, transition } = judge(records[c.name] ?? initialRecord(), obs, sweepIdx, settings);
@@ -237,7 +236,7 @@ export function sweepOnce(
 
     const advisories = advise(next.commands, checks);
     records[c.name] = next;
-    rows.push({ cell: c.name, status: next.status, depth: c.backlog, dead: c.dead, ...(transition ? { transition } : {}), advisories });
+    rows.push({ cell: c.name, status: next.status, depth: c.backlog, dead: c.dead, ...(next.status === "stalled" ? { untaken: c.untaken } : {}), ...(transition ? { transition } : {}), advisories });
   }
 
   return { rows, nextState: { sweep: sweepIdx, cells: records } };
@@ -251,7 +250,7 @@ export function emissionsFor(rows: SweepRow[]): { type: string; payload: Record<
       const recovered = r.transition.severity === "recovered";
       emit.push({
         type: recovered ? VERDICT_TYPES.recovered : VERDICT_TYPES.unhealthy,
-        payload: { cell: r.cell, from: r.transition.from, to: r.transition.to, flapping: r.transition.flapping, depth: r.depth, dead: r.dead },
+        payload: { cell: r.cell, from: r.transition.from, to: r.transition.to, flapping: r.transition.flapping, depth: r.depth, dead: r.dead, ...(r.untaken ? { untaken: r.untaken } : {}) },
         // one envelope per transition of this cell, not per sweep: the identity of the news is the change
         idempotency_key: `${recovered ? "recovered" : "unhealthy"}:${r.cell}:${r.transition.from}→${r.transition.to}:${Date.now()}`,
       });
@@ -274,7 +273,7 @@ export default async function sweep(ctx: StepContext): Promise<StepResult> {
   const cfg = ctx.config as { stallAfterMinutes?: number; complexityMax?: number | null; codifiabilityMin?: number | null; onStabilityAlone?: boolean; rewriteAt?: number | null; rewriteUsd?: number };
 
   const settings: NurseSettings = {
-    stallAfterMs: (cfg.stallAfterMinutes ?? 15) * 60_000,
+    stallAfterMs: (cfg.stallAfterMinutes ?? 5) * 60_000,
     // null in config means "switched off here" — distinct from absent, which takes the shipped default
     ...(cfg.complexityMax !== null ? { complexityMax: cfg.complexityMax ?? 3 } : {}),
     ...(cfg.codifiabilityMin !== null ? { codifiabilityMin: cfg.codifiabilityMin ?? 0.8 } : {}),

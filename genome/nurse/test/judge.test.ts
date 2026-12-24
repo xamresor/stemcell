@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { judge, initialRecord, type CellRecord, type Observation, type JudgeSettings } from "../steps/judge.js";
 
 const CFG: JudgeSettings = { stallAfterMs: 10 * 60_000 };
-const OK: Observation = { depth: 0, dead: 0, sinceLastEventMs: 1000 };
+const OK: Observation = { depth: 0, dead: 0 };
 
 function runSweeps(observations: Observation[], start = initialRecord()) {
   let rec: CellRecord = start;
@@ -17,26 +17,17 @@ function runSweeps(observations: Observation[], start = initialRecord()) {
   return { rec, transitions };
 }
 
-test("stalled needs 2 candidate sweeps (hysteresis) and 2 clean sweeps to recover", () => {
-  const stalledObs: Observation = { depth: 5, dead: 0, sinceLastEventMs: 11 * 60_000 };
-  const { transitions } = runSweeps([stalledObs, stalledObs, OK, OK]);
+test("stalled = a message lies there and the cell does not take it; taken is recovered", () => {
+  const lies = (min: number): Observation => ({ depth: 1, dead: 0, untakenMs: min * 60_000 });
+  const { transitions } = runSweeps([lies(9), lies(11), lies(20), OK]);
   assert.deepEqual(
     transitions.map((t) => `${t.sweep}:${t.severity}`),
-    ["2:stalled", "4:recovered"], // not sweep 1 (hysteresis in), not sweep 3 (hysteresis out)
+    ["2:stalled", "4:recovered"],
   );
 });
 
-test("a cell with queued work but NO events ever is a stall candidate", () => {
-  // no key at all IS "never ran": under exactOptionalPropertyTypes an explicit `undefined` is a
-  // different statement from an absent field, and the one this test means is absence
-  const neverRan: Observation = { depth: 3, dead: 0 };
-  const { rec } = runSweeps([neverRan, neverRan]);
-  assert.equal(rec.status, "stalled");
-});
-
-test("an empty queue is never stalled, however silent the cell", () => {
-  const idle: Observation = { depth: 0, dead: 0 };
-  const { rec } = runSweeps([idle, idle, idle]);
+test("a cell that owes work and leaves nothing lying is at it, however long that takes", () => {
+  const { rec } = runSweeps([{ depth: 3, dead: 0 }, { depth: 3, dead: 0 }]);
   assert.equal(rec.status, "up");
 });
 
@@ -54,7 +45,7 @@ test("dead-letters: increase alerts, unchanged recovers, first sweep is baseline
 });
 
 test("backlog: 3 strictly-growing depths alert; growth stopping recovers; 2-then-flat never fires", () => {
-  const grow = (d: number): Observation => ({ depth: d, dead: 0, sinceLastEventMs: 1000 });
+  const grow = (d: number): Observation => ({ depth: d, dead: 0 });
   const { transitions } = runSweeps([grow(1), grow(2), grow(3), grow(3)]);
   assert.deepEqual(
     transitions.map((t) => `${t.sweep}:${t.severity}`),
@@ -80,18 +71,18 @@ test("no ledger (budget undefined) is unknown — never paused", () => {
 });
 
 test("priority: stalled > paused > dead_letters > backlog when several fire at once", () => {
-  const everything: Observation = { depth: 9, dead: 9, sinceLastEventMs: 99 * 60_000, budget: { spent: 9, limit: 5 } };
+  const everything: Observation = { depth: 9, dead: 9, untakenMs: 99 * 60_000, budget: { spent: 9, limit: 5 } };
   const { rec } = runSweeps([{ ...everything }, { ...everything }], initialRecord());
   assert.equal(rec.status, "stalled");
   // without the stall, paused wins over dead/backlog
-  const noStall: Observation = { ...everything, sinceLastEventMs: 1000 };
+  const noStall: Observation = { ...everything, untakenMs: 1000 };
   const r2 = runSweeps([{ ...OK, dead: 0 }, noStall]);
   assert.equal(r2.rec.status, "paused");
 });
 
 test("flapping: the 3rd transition within 10 sweeps carries the flag", () => {
-  const stalledObs: Observation = { depth: 5, dead: 0, sinceLastEventMs: 99 * 60_000 };
-  const { transitions } = runSweeps([stalledObs, stalledObs, OK, OK, stalledObs, stalledObs, OK, OK]);
+  const stalledObs: Observation = { depth: 5, dead: 0, untakenMs: 99 * 60_000 };
+  const { transitions } = runSweeps([stalledObs, OK, stalledObs, OK]);
   assert.equal(transitions.length, 4);
   assert.equal(transitions[0]!.flapping, false);
   assert.equal(transitions[2]!.flapping, true); // 3rd transition inside the window

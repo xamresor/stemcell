@@ -1,7 +1,7 @@
 {
   "_comment": "Thresholds live here and not in launch flags: a threshold that dies with the process is a threshold nobody can trust a verdict from (the v1 altitude fix). `null` switches a check OFF, which is different from absent — absent takes the shipped default.",
   "enabled": true,
-  "stallAfterMinutes": 15,
+  "stallAfterMinutes": 5,
   "complexityMax": 3,
   "codifiabilityMin": 0.8,
   "_maturation": "How much a step's code has to show beside the model before she calls the step `codable` is the owner's word for each worker: `learned` in the config, 95 percent of the last 50 answers unless somebody says otherwise (stem-cell learned <worker> --goal 100 --sample 50). `onStabilityAlone: true` = announce a step whose answers do not change, though no code was ever compared with them: the weaker signal, and the advisory says so.",

@@ -9,6 +9,7 @@ import { serveCellSocket, serveConsole, serveDoor, socketPathFor } from "../../c
 import type { Args } from "./args.js";
 import { INSTANCE, ROOT, VERSION, cellNames, consoleGuard, isOn, open, rootOf } from "./context.js";
 import { forgetForeign, goIntoJail, wantsJail, whenAskedToStop } from "./own-process.js";
+import { Sleeper } from "./sleeper.js";
 import { keepTelling } from "./telemetry.js";
 
 export const untilStopped = (): Promise<void> => new Promise((done) => whenAskedToStop(done));
@@ -128,16 +129,21 @@ export async function worker(m: Medium, args: Args): Promise<number> {
   // insisting the copy was fine while the loop was wedged, which is the exact failure it exists
   // to catch. See cell/src/liveness.ts and `stem-cell supervise`.
   const alive = new Liveness(INSTANCE, `${name}:${copy}`, "cell");
+  const sleeper = new Sleeper(m.delivery, m.clock);
   let running = true;
-  whenAskedToStop(() => (running = false));
+  whenAskedToStop(() => {
+    running = false;
+    sleeper.ring();
+  });
   while (running) {
     const receipts = await cell.pump(10, { onClaim: () => alive.busy() });
     for (const r of receipts) console.log(`  ${r.status}${r.error ? ` — ${r.error}` : ""} · ${r.runId}`);
     const done = receipts.filter((r) => !r.deferred).length;
     alive.beat(done);
     // Put back for later is a reason to pause: the limit that stopped one message stops the next one too.
-    if (done < receipts.length || !receipts.length) await realClock.sleep(2000);
+    if (done < receipts.length || !receipts.length) await sleeper.sleep();
   }
+  sleeper.close();
   alive.stop(); // a copy that was asked to leave is not a copy that went quiet
   await window?.close();
   console.log("\n· stopped");

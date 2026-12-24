@@ -6,11 +6,12 @@
 // the caller hands over a Wire (dedupe key + type + opaque body) and this file contains no JSON.parse.
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import { Bell } from "./bell.js";
 import { openStore, type SqlDatabase } from "./sqlite.js";
 import { realClock } from "./clock.js";
 import { ClockWatermark } from "./clock-watermark.js";
 import { migrate, BUS_LADDER } from "./migrate.js";
-import type { Claimed, ClockPort, DeliveryPort, Wire } from "./ports.js";
+import type { Claimed, ClockPort, DeliveryPort, Untaken, Wire } from "./ports.js";
 
 export interface SpoolOptions {
   /** base retry backoff in ms, doubling per attempt */
@@ -31,6 +32,7 @@ export class Spool implements DeliveryPort {
   readonly leaseMs: number;
   private readonly clock: ClockPort;
   private readonly watermark: ClockWatermark;
+  private readonly bell: Bell;
 
   constructor(path: string, opts: SpoolOptions = {}) {
     // A freshly landed release has no out/ yet — deployment data never ships inside the package —
@@ -39,6 +41,7 @@ export class Spool implements DeliveryPort {
     // on 2026-07-31, and the reason that gate exists.
     mkdirSync(dirname(path), { recursive: true });
     this.db = openStore(path);
+    this.bell = new Bell(`${path}.bell`);
     this.baseRetryMs = opts.baseRetryMs ?? 1000;
     this.maxAttempts = opts.maxAttempts ?? 5;
     this.leaseMs = opts.leaseMs ?? 120_000;
@@ -61,6 +64,7 @@ export class Spool implements DeliveryPort {
   pause(p?: { untilMs: number; why: string }): void {
     if (p) this.db.prepare(`INSERT OR REPLACE INTO pause (id, until_ms, why) VALUES (1, ?, ?)`).run(p.untilMs, p.why);
     else this.db.exec(`DELETE FROM pause`);
+    this.bell.ring();
   }
 
   paused(): string | undefined {
@@ -89,11 +93,42 @@ export class Spool implements DeliveryPort {
     const res = this.db
       .prepare(`INSERT OR IGNORE INTO messages (to_cell, idem_key, type, body, created_at, status, next_retry_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
       .run(toCell, msg.idemKey, msg.type, msg.body, now, afterMs > 0 ? "waiting" : "pending", afterMs > 0 ? now + afterMs : 0);
-    return Number(res.changes) > 0;
+    const isNew = Number(res.changes) > 0;
+    if (isNew) this.bell.ring();
+    return isNew;
   }
 
   isDuplicate(toCell: string, idemKey: string): boolean {
     return this.db.prepare(`SELECT 1 AS x FROM messages WHERE to_cell = ? AND idem_key = ?`).get(toCell, idemKey) !== undefined;
+  }
+
+  untaken(cell: string): Untaken | undefined {
+    if (this.paused() !== undefined || this.atWork().includes(cell)) return undefined;
+    const now = this.clock.now();
+    const row = this.db
+      .prepare(
+        `SELECT type, idem_key AS idemKey, CASE status WHEN 'processing' THEN lease_until ELSE MAX(created_at, next_retry_at) END AS sinceMs
+         FROM messages WHERE to_cell = ? AND ${CLAIMABLE} ORDER BY sinceMs, seq LIMIT 1`,
+      )
+      .get(cell, now, now) as Untaken | undefined;
+    return row && { ...row };
+  }
+
+  onWork(wake: () => void): () => void {
+    return this.bell.onRing(wake);
+  }
+
+  nextDueMs(): number | undefined {
+    const now = this.clock.now();
+    const pause = this.db.prepare(`SELECT until_ms AS at FROM pause WHERE until_ms > ?`).get(now) as { at: number } | undefined;
+    const next = this.db
+      .prepare(
+        `SELECT MIN(at) AS at FROM (
+           SELECT next_retry_at AS at FROM messages WHERE status IN ('pending', 'waiting') AND next_retry_at > ?
+           UNION ALL SELECT lease_until FROM messages WHERE status = 'processing' AND lease_until > ?)`,
+      )
+      .get(now, now) as { at: number | null };
+    return pause?.at ?? next.at ?? undefined;
   }
 
   /**
@@ -187,6 +222,7 @@ export class Spool implements DeliveryPort {
     this.db
       .prepare(`UPDATE messages SET status = 'pending', attempts = ?, next_retry_at = ? WHERE seq = ?`)
       .run(next, this.clock.now() + delay, seq);
+    this.bell.ring();
     return "retry";
   }
 
@@ -201,6 +237,7 @@ export class Spool implements DeliveryPort {
     const res = this.db
       .prepare(`UPDATE messages SET status = 'pending', next_retry_at = ? WHERE seq = ? AND attempts = ? AND status = 'processing'`)
       .run(this.clock.now() + delayMs, seq, attempts);
+    this.bell.ring();
     return Number(res.changes) > 0;
   }
 

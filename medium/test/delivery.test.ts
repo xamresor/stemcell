@@ -79,6 +79,62 @@ for (const impl of IMPLS) {
     cleanup();
   });
 
+  test(`${impl.name}: a message rings, so that nobody has to come and look`, async () => {
+    const { bus, cleanup } = fresh();
+    let rang = 0;
+    const heard = async (what: string): Promise<void> => {
+      for (const end = Date.now() + 2000; !rang; await new Promise((r) => setTimeout(r, 2))) assert.ok(Date.now() < end, `not heard: ${what}`);
+      await new Promise((r) => setTimeout(r, 20)); // one ring may be heard twice
+      rang = 0;
+    };
+    const stop = bus.onWork(() => rang++);
+    bus.enqueue("a", wire("k1"));
+    await heard("a new message");
+    const { seq, attempts } = bus.claimNext("a")!;
+    bus.defer(seq, attempts, 5000);
+    await heard("one that was put off: whoever sleeps has to set another alarm");
+    bus.enqueue("a", wire("k1"));
+    bus.ready();
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(rang, 0, "neither a message that is known already nor a question rings");
+    stop();
+    bus.enqueue("a", wire("k2"));
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(rang, 0, "whoever has stopped listening hears nothing");
+    cleanup();
+  });
+
+  test(`${impl.name}: it says when the next message comes due by itself`, () => {
+    const { bus, clock, cleanup } = fresh({ leaseMs: 1000 });
+    assert.equal(bus.nextDueMs(), undefined);
+    bus.enqueue("a", wire("later"), 60_000);
+    assert.equal(bus.nextDueMs(), clock.now() + 60_000);
+    bus.enqueue("b", wire("now"));
+    assert.equal(bus.nextDueMs(), clock.now() + 60_000, "what can be taken now is not waited for");
+    bus.claimNext("b");
+    assert.equal(bus.nextDueMs(), clock.now() + 1000, "a holder may die, and then its message is free");
+    cleanup();
+  });
+
+  test(`${impl.name}: it shows the message that lies there and that nobody takes`, () => {
+    const { bus, clock, cleanup } = fresh({ leaseMs: 1000 });
+    assert.equal(bus.untaken("a"), undefined);
+    const put = clock.now();
+    bus.enqueue("a", wire("k1", "task.demo.first"));
+    clock.advance(5000);
+    bus.enqueue("a", wire("k2"));
+    assert.deepEqual(bus.untaken("a"), { type: "task.demo.first", idemKey: "k1", sinceMs: put });
+    const { seq, attempts } = bus.claimNext("a")!;
+    assert.equal(bus.untaken("a"), undefined, "the worker is at its first message, and the second one waits its turn");
+    bus.defer(seq, attempts, 60_000);
+    assert.equal(bus.untaken("a")?.idemKey, "k2");
+    bus.complete(bus.claimNext("a")!.seq);
+    assert.equal(bus.untaken("a"), undefined, "what was put off is not due");
+    clock.advance(60_000);
+    assert.deepEqual([bus.untaken("a")?.idemKey, bus.untaken("a")?.sinceMs], ["k1", clock.now()], "it lies there since it came due, not since it was sent");
+    cleanup();
+  });
+
   test(`${impl.name}: it can say who has something to do right now, without claiming it`, () => {
     const { bus, clock, cleanup } = fresh({ leaseMs: 1000 });
     assert.deepEqual(bus.ready(), []);

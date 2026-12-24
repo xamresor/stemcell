@@ -24,6 +24,14 @@ export interface Wire {
   body: string;
 }
 
+/** A message that could have been taken since then, and that nobody has taken. */
+export interface Untaken {
+  type: string;
+  idemKey: string;
+  /** clock ms */
+  sinceMs: number;
+}
+
 export interface Claimed {
   seq: number;
   toCell: string;
@@ -49,6 +57,16 @@ export interface DeliveryPort {
   claimNext(cell: string, idemKey?: string): Claimed | undefined;
   /** The cells that have a message to work on right now. Claims nothing: it is for whoever starts the workers. */
   ready(): string[];
+  /**
+   * Calls `wake` when a message has come or its time has changed, whichever process did it: a sleeper need not come and
+   * look. One change may ring twice, so `wake` asks `ready`. What becomes due with time does not ring, see `nextDueMs`.
+   * Returns how to stop listening.
+   */
+  onWork(wake: () => void): () => void;
+  /** When the next message becomes ready by itself, clock ms: a reminder, another try, a claim whose holder has died. */
+  nextDueMs(): number | undefined;
+  /** The oldest message that this cell could take and does not, while it is at no other one: a healthy cell leaves none. */
+  untaken(cell: string): Untaken | undefined;
   /** Why nobody is offered anything at all right now, while that is so. */
   paused?(): string | undefined;
   /**

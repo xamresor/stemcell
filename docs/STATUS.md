@@ -1,4 +1,4 @@
-# What works, what does not, and what comes next — 2026-12-24 · 3.34.1
+# What works, what does not, and what comes next — 2026-12-24 · 3.35.0
 
 This file answers three questions and nothing else: what already works, what is still missing, and in what order it
 gets done. How to use it is in `docs/GUIDE.md`; the whole design is in `docs/PLAIN.md`; why it is that way is in

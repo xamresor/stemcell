@@ -11,7 +11,7 @@
 // layer rather than a wish.
 import { realClock } from "./clock.js";
 import { MemoryWatermark } from "./clock-watermark.js";
-import type { Claimed, ClockPort, DeliveryPort, Wire } from "./ports.js";
+import type { Claimed, ClockPort, DeliveryPort, Untaken, Wire } from "./ports.js";
 
 interface Row {
   seq: number;
@@ -44,6 +44,7 @@ export class MemoryDelivery implements DeliveryPort {
   private readonly clock: ClockPort;
   /** the same backwards-clock repair the spool has — see clock-watermark.ts */
   private readonly watermark = new MemoryWatermark();
+  private readonly sleepers = new Set<() => void>();
 
   constructor(opts: MemoryOptions = {}) {
     this.baseRetryMs = opts.baseRetryMs ?? 1000;
@@ -66,6 +67,7 @@ export class MemoryDelivery implements DeliveryPort {
       leaseUntil: 0,
       createdAt: this.clock.now(),
     });
+    this.ring();
     return true;
   }
 
@@ -86,6 +88,31 @@ export class MemoryDelivery implements DeliveryPort {
 
   ready(): string[] {
     return [...new Set(this.claimable(this.clock.now()).map((r) => r.toCell))];
+  }
+
+  private ring(): void {
+    for (const wake of this.sleepers) setImmediate(wake); // after the caller is done, as with the spool
+  }
+
+  onWork(wake: () => void): () => void {
+    this.sleepers.add(wake);
+    return () => void this.sleepers.delete(wake);
+  }
+
+  nextDueMs(): number | undefined {
+    const now = this.clock.now();
+    const times = this.rows.flatMap((r) => (r.status === "processing" ? [r.leaseUntil] : r.status === "pending" || r.status === "waiting" ? [r.nextRetryAt] : []));
+    const next = Math.min(...times.filter((t) => t > now));
+    return Number.isFinite(next) ? next : undefined;
+  }
+
+  untaken(cell: string): Untaken | undefined {
+    const now = this.clock.now();
+    const free = this.claimable(now).filter((r) => r.toCell === cell);
+    if (this.rows.some((r) => r.toCell === cell && r.status === "processing" && r.leaseUntil > now)) return undefined;
+    const since = (r: Row): number => (r.status === "processing" ? r.leaseUntil : Math.max(r.createdAt, r.nextRetryAt));
+    const oldest = free.sort((a, b) => since(a) - since(b))[0];
+    return oldest && { type: oldest.type, idemKey: oldest.idemKey, sinceMs: since(oldest) };
   }
 
   claimNext(cell: string, idemKey?: string): Claimed | undefined {
@@ -127,6 +154,7 @@ export class MemoryDelivery implements DeliveryPort {
     }
     row.status = "pending";
     row.nextRetryAt = this.clock.now() + this.baseRetryMs * 2 ** (row.attempts - 1);
+    this.ring();
     return "retry";
   }
 
@@ -147,6 +175,7 @@ export class MemoryDelivery implements DeliveryPort {
     if (!row) return false;
     row.status = "pending";
     row.nextRetryAt = this.clock.now() + delayMs;
+    this.ring();
     return true;
   }
 

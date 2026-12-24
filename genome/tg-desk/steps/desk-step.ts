@@ -9,11 +9,11 @@
 // The store is this cell's own file; nothing here reads another cell's out/.
 import { join } from "node:path";
 import type { StepContext, StepResult } from "@stem-cell/cell";
-import { HELP, buttonsFor, commandOf, costOf, dayOf, emptyStore, offerText, priceText, statusText, type Button, type Store } from "./desk.js";
+import { HELP, briefText, buttonsFor, commandOf, costOf, dayOf, emptyStore, offerText, priceText, statusText, type Button, type Store } from "./desk.js";
 import { readJson, writeJsonAtomic } from "./json-file.js";
 
 /** `timezone` is the organism's (config/organism.json); `timeZone` is this cell's own older key and wins. */
-interface Config { ownerChatId?: number; timeZone?: string; timezone?: string }
+interface Config { ownerChatId?: number; timeZone?: string; timezone?: string; brief?: boolean }
 
 type Emit = { type: string; payload: Record<string, unknown>; idempotency_key: string };
 
@@ -43,33 +43,41 @@ export function desk(ctx: StepContext, store: Store, nowIso: string): { emit: Em
       const subject = (input["subject"] ?? {}) as { listing?: string; url?: string };
       const url = String(subject.url ?? "");
       const isGetapro = input["askedBy"] === "lead-letter" && (input["source"] === "getapro" || url.includes("getapro.lv"));
+      const detail = String(input["detail"] ?? "");
+      const why = /почему подошло: (.*)/.exec(detail)?.[1] ?? "";
+      const pay = /оплата по объявлению: (.*)/.exec(detail)?.[1] ?? "";
+      const title = String(input["title"] ?? subject.listing ?? "").replace(/^Отклик на «(.*)»$/, "$1");
+      // The price comes from lead-letter's offer (market minus the undercut, 2026-11-03); a letter from an older
+      // release has none, and then the first sum in its text is the old fallback.
+      const offer = (input["offer"] ?? null) as { cost?: number; costTo?: number; basis?: string; marketFrom?: number; marketTo?: number; undercut?: number } | null;
+      const offered = offer && Number.isInteger(offer.cost) ? offer : null;
+      const range = offered && Number.isInteger(offered.costTo) && offered.costTo !== offered.cost ? { costTo: Number(offered.costTo) } : {};
       if (!isGetapro || typeof input["letter"] !== "string" || !subject.listing) {
-        const text = `✋ ${String(input["title"] ?? "нужно решение")}\n${String(input["detail"] ?? "").slice(0, 3000)}`;
+        const order = cfg.brief === true && input["askedBy"] === "lead-letter" && typeof input["letter"] === "string";
+        const text = order
+          ? briefText({ title, url, why, pay, cost: offered ? Number(offered.cost) : null, ...range })
+          : `✋ ${String(input["title"] ?? "нужно решение")}\n${detail.slice(0, 3000)}`;
         const buttons = buttonsFor(input);
         const key = `ask:${String(input["id"] ?? nowIso)}`;
         if (buttons.length) return { emit: [say(text, key, buttons)], note: "shown, and the inbox takes the answer" };
         return { emit: [say(`${text}\n\n(это решается в консоли, не здесь)`, key)], note: "shown, not actionable here" };
       }
       const id = String(subject.listing);
-      const detail = String(input["detail"] ?? "");
-      // The price comes from lead-letter's offer (market minus the undercut, 2026-11-03); a letter from an older
-      // release has none, and then the first sum in its text is the old fallback.
-      const offer = (input["offer"] ?? null) as { cost?: number; costTo?: number; basis?: string; marketFrom?: number; marketTo?: number; undercut?: number } | null;
-      const offered = offer && Number.isInteger(offer.cost) ? offer : null;
       const p = {
         id,
-        title: String(input["title"] ?? id).replace(/^Отклик на «(.*)»$/, "$1"),
+        title,
         url,
-        why: /почему подошло: (.*)/.exec(detail)?.[1] ?? "",
+        why,
         letter: String(input["letter"]),
         cost: offered ? Number(offered.cost) : costOf(String(input["letter"])),
-        ...(offered && Number.isInteger(offered.costTo) && offered.costTo !== offered.cost ? { costTo: Number(offered.costTo) } : {}),
+        ...range,
         ...(offered?.basis ? { basis: `рынок ${offered.marketFrom}–${offered.marketTo} € минус ${Math.round((offered.undercut ?? 0.1) * 100)}% · ${offered.basis}` } : {}),
         askedAt: nowIso,
         state: "waiting" as const,
       };
       store.pending[id] = p;
-      return { emit: [say(offerText(p), `offer:${id}`)], note: `offered ${id}` };
+      const short = `${briefText({ ...p, pay })}\n\n/send_${id} — отправить\n/letter_${id} — показать письмо\n/drop_${id} — пропустить`;
+      return { emit: [say(cfg.brief === true && p.cost !== null ? short : offerText(p), `offer:${id}`)], note: `offered ${id}` };
     }
 
     case "task.leads.bid_sent": {
@@ -95,6 +103,7 @@ export function desk(ctx: StepContext, store: Store, nowIso: string): { emit: Em
       if (cmd.kind === "help") return { emit: [say(HELP, key)], note: "help" };
       const p = store.pending[cmd.id];
       if (!p) return { emit: [say(`Заказа ${cmd.id} среди ждущих нет — может, уже отправлен или пропущен. «статус» покажет, что ждёт.`, key)], note: `unknown ${cmd.id}` };
+      if (cmd.kind === "letter") return { emit: [say(offerText(p), key)], note: `letter ${p.id}` };
       if (cmd.kind === "drop") {
         delete store.pending[cmd.id];
         store.dropped = [cmd.id, ...store.dropped].slice(0, 500);

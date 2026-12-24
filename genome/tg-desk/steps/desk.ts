@@ -50,6 +50,7 @@ export function priceText(cost: number, costTo?: number): string {
 export type Command =
   | { kind: "send"; id: string; cost?: number; costTo?: number }
   | { kind: "drop"; id: string }
+  | { kind: "letter"; id: string }
   | { kind: "status" }
   | { kind: "help" };
 
@@ -66,6 +67,8 @@ export function commandOf(text: string): Command {
   }
   const drop = /^\/drop_(\d+)(?:@\w+)?$/i.exec(t);
   if (drop) return { kind: "drop", id: drop[1]! };
+  const letter = /^\/letter_(\d+)(?:@\w+)?$/i.exec(t);
+  if (letter) return { kind: "letter", id: letter[1]! };
   if (/^\/?(status|статус|kakoj status|какой статус)\b/i.test(t) || /статус|status/i.test(t)) return { kind: "status" };
   return { kind: "help" };
 }
@@ -81,6 +84,15 @@ export function offerText(p: Pending): string {
         ? `/send_${p.id} — отправить вилку ${priceText(p.cost, p.costTo)}\n/send_${p.id}_${p.cost}_${p.costTo} — своя вилка: поменяй числа\n/send_${p.id}_${p.cost} — одной ценой`
         : `/send_${p.id} — отправить за ${priceText(p.cost)}\n/send_${p.id}_${p.cost} — своя цена: поменяй число`;
   return clip(`🆕 ${p.title}\n${p.url}\nпочему подошло: ${p.why}\nцена: ${price}\n\n${p.letter}\n\n${send}\n/drop_${p.id} — пропустить`, 4000);
+}
+
+export interface Brief { title: string; url: string; why: string; pay: string; cost: number | null; costTo?: number }
+
+/** An order in a few lines: what it is, what they pay, what we would ask. */
+export function briefText(b: Brief): string {
+  const pay = !b.pay || b.pay === "unknown" ? "не указано" : b.pay;
+  const price = b.cost !== null ? priceText(b.cost, b.costTo) : "оценки нет";
+  return [`🛠 ${b.title}`, clip(b.why, 160), `Платят: ${pay}. Моя цена: ${price}`, b.url].filter(Boolean).join("\n");
 }
 
 export function localTime(iso: string, timeZone: string): string {
@@ -118,4 +130,4 @@ export function buttonsFor(question: Record<string, unknown>): Button[] {
   return options.map((o, i) => ({ text: labels[o] ?? o, code: `${name}:${i}` }));
 }
 
-export const HELP = "Я понимаю: «статус», /send_<id> (или /send_<id>_<цена>, или вилкой /send_<id>_<от>_<до>), /drop_<id>. Новые подходящие заказы пришлю сама.";
+export const HELP = "Я понимаю: «статус», /send_<id> (или /send_<id>_<цена>, или вилкой /send_<id>_<от>_<до>), /drop_<id>, /letter_<id> (показать письмо). Новые подходящие заказы пришлю сама.";

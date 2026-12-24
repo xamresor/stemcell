@@ -2,5 +2,7 @@
   "_comment": "ownerChatId: the one Telegram chat this desk listens to and writes to — a fact about whose instance this is, so it is set by the instance, never shipped. «Сегодня» and the times in «статус» are on the organism's clock (`timezone` in config/organism.json).",
   "enabled": false,
   "_why_disabled": "an instance switches it on with its owner's chat id",
-  "ownerChatId": 0
+  "ownerChatId": 0,
+  "_comment_brief": "true: an order comes in a few lines — what, how much, the price — without the letter. The letter of a GetaPro order is one tap away (/letter_<id>); for other boards something else has to bring it after the answer, or it is only on the pages.",
+  "brief": false
 }

@@ -12,6 +12,8 @@
   "maxChars": 2000,
   "undercut": 0.1,
   "undercutBySource": {},
+  "buttons": { "send": "отправлю сам", "rewrite": "перепишу сам", "drop": "не надо" },
   "marketRateText": "40–60 EUR/hour",
-  "_comment_price": "undercut: the offer is the market estimate minus this share (the owner, 2026-11-03: 10% under the market). undercutBySource: another share for one board, by the listing's `source`. marketRateText: the market hourly rate the model reasons with — a deployment fact, overridable per machine."
+  "_comment_price": "undercut: the offer is the market estimate minus this share (the owner, 2026-11-03: 10% under the market). undercutBySource: another share for one board, by the listing's `source`. marketRateText: the market hourly rate the model reasons with — a deployment fact, overridable per machine.",
+  "_comment_buttons": "the words on the buttons under the question, in the language the question is written in. An empty \"rewrite\" takes that button away: nothing listens to it, it only notes that you write the letter yourself."
 }

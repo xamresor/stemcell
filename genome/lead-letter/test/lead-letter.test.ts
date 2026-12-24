@@ -127,6 +127,19 @@ test("a clean draft becomes a file on disk and one decision with an owner and a 
   rmSync(root, { recursive: true, force: true });
 });
 
+test("the buttons under the question carry words, and the owner's own ones win", async (t) => {
+  const asked = async (config: Record<string, unknown>) => {
+    const root = mkdtempSync(join(tmpdir(), "sc3-letter-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const { medium } = await run(root, new ScriptedModel(JSON.stringify({ id: "aaa", subject: "Laravel API", letter: REAL_LETTER.replace(/\n/g, "\\n") })), { keep: [kept("aaa")] }, config);
+    medium.budget.close();
+    const { options, labels } = JSON.parse(medium.delivery.claimNext("human-inbox")!.body).metadata["stemcell.payload"];
+    return options.map((o: string) => [o, labels[o]]);
+  };
+  assert.deepEqual(await asked({}), [["send", "отправлю сам"], ["rewrite", "перепишу сам"], ["drop", "не надо"]]);
+  assert.deepEqual(await asked({ buttons: { send: "да", rewrite: "", drop: "нет" } }), [["send", "да"], ["drop", "нет"]]);
+});
+
 test("one board can have its own discount, the others keep the common one", async (t) => {
   const priced = (id: string) => JSON.stringify({ id, subject: "Laravel API", letter: REAL_LETTER.replace(/\n/g, "\\n"), price: { kind: "fixed", marketFrom: 1000, marketTo: 1000, basis: "20 h × 50 EUR" } });
   const root = mkdtempSync(join(tmpdir(), "sc3-letter-discount-"));

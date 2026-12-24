@@ -138,7 +138,7 @@ test("a reply envelope becomes a sendMessage, and that is the cell's one effect"
   const receipt = await cell.invoke({ chat_id: 777, text: "Принято: PROJ-1 в очереди." }, { type: "task.comms.telegram_reply_requested", idempotencyKey: "reply:tg:500" });
 
   assert.equal(receipt.status, "ok", receipt.error ?? "");
-  assert.deepEqual(tg.sent, [{ chat_id: 777, text: "Принято: PROJ-1 в очереди." }]);
+  assert.deepEqual(tg.sent, [{ chat_id: 777, text: "Принято: PROJ-1 в очереди.", link_preview_options: { is_disabled: true } }], "a link brings no picture with it");
   assert.equal(receipt.emitted.length, 0, "the message left the organism — there is nothing downstream to tell");
   tg.close();
   f.cleanup();
@@ -333,7 +333,7 @@ test("a question that wants words gets the reply to it, and no other message", a
   process.env.TELEGRAM_BOT_TOKEN = "test-token";
   const cell = await f.open();
   await cell.invoke({ chat_id: 777, text: "Send me the new text", words_for: "ab" }, { type: "task.comms.telegram_reply_requested", idempotencyKey: "q" });
-  assert.deepEqual(tg.sent, [{ chat_id: 777, text: question, reply_markup: { force_reply: true } }]);
+  assert.deepEqual(tg.sent, [{ chat_id: 777, text: question, link_preview_options: { is_disabled: true }, reply_markup: { force_reply: true } }]);
   const receipt = await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "t" });
   assert.deepEqual(receipt.emitted.map((e) => e.delivered), [["human-inbox"], ["task-intake"]], "the answer is no new task");
   assert.deepEqual(answers(f), [{ code: "ab", who: "romans", chat_id: 777, text: "Dear Anna, …" }]);

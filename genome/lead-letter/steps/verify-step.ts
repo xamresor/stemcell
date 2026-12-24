@@ -40,7 +40,7 @@ function parseDrafts(answer: string, allowed: Set<string>): { drafts: Draft[]; p
 export default async function verifyStep(ctx: StepContext): Promise<StepResult> {
   const picked = ctx.state["pick"] as PickOut | undefined;
   if (!picked) return { output: null, needsHuman: "the pick step produced nothing — nothing to verify" };
-  const cfg = ctx.config as { undercut?: number; undercutBySource?: Record<string, number>; minChars?: number; maxChars?: number; floorEurPerHour?: number; dueHours?: number; applicant?: string; maxYears?: number };
+  const cfg = ctx.config as { undercut?: number; undercutBySource?: Record<string, number>; buttons?: Record<string, string>; minChars?: number; maxChars?: number; floorEurPerHour?: number; dueHours?: number; applicant?: string; maxYears?: number };
 
   if (picked.sent.length === 0) {
     // Nothing was kept by triage. Not a failure, and nobody is asked anything.
@@ -60,6 +60,7 @@ export default async function verifyStep(ctx: StepContext): Promise<StepResult> 
     maxYears: cfg.maxYears ?? 13,
   };
 
+  const buttons = cfg.buttons ?? {};
   const outDir = join(ctx.paths.cellOut, "letters");
   mkdirSync(outDir, { recursive: true });
 
@@ -98,7 +99,8 @@ export default async function verifyStep(ctx: StepContext): Promise<StepResult> 
         id: `letter-${d.id}`,
         title: `Отклик на «${(l.title || l.role || d.id).slice(0, 70)}»`,
         detail: `${l.source} · ${l.url}\nпочему подошло: ${l.why}\nоплата по объявлению: ${l.pay}\n${priceLine}\n\nТема: ${d.subject}\n\n${d.letter}`,
-        options: ["send", "rewrite", "drop"],
+        options: ["send", ...(buttons["rewrite"] === "" ? [] : ["rewrite"]), "drop"],
+        labels: buttons,
         dueHours: cfg.dueHours ?? 48,
         askedBy: "lead-letter",
         subject: { listing: d.id, url: l.url, file },

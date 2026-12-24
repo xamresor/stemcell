@@ -110,6 +110,24 @@ test("a question that the inbox does not take is only shown", () => {
   }
 });
 
+test("brief: an order is a few lines without the letter, and the letter is one tap away", () => {
+  const brief = (type: string, input: Record<string, unknown>) => { const c = ctxOf(type, input); return { ...c, config: { ...c.config, brief: true } } as StepContext; };
+  const offer = { cost: 5750, costTo: 14250 };
+  const other = { ...DECISION, id: "letter-fh1", title: "Отклик на «Пульт для стендов»", source: "freelancehunt", subject: { listing: "fh1", url: "https://x.test/1" }, detail: "x\nпочему подошло: Python, удалённо.\nоплата по объявлению: 12000 UAH", options: ["send", "drop"], offer };
+  const shown = desk(brief("task.human.decision_requested", other), emptyStore(), NOW).emit[0]!.payload;
+  assert.equal(shown["text"], "🛠 Пульт для стендов\nPython, удалённо.\nПлатят: 12000 UAH. Моя цена: 5 750–14 250 €\nhttps://x.test/1");
+  assert.equal((shown["buttons"] as unknown[]).length, 2);
+  assert.match(String(desk(brief("task.human.decision_requested", QUESTION), emptyStore(), NOW).emit[0]!.payload["text"]), /49 из 50/, "another question keeps its words");
+
+  const store = emptyStore();
+  const text = String(desk(brief("task.human.decision_requested", { ...DECISION, offer }), store, NOW).emit[0]!.payload["text"]);
+  assert.ok(!text.includes("Pēc būtības"));
+  assert.match(text, /Платят: не указано[^]*\/send_486562 [^]*\/letter_486562 [^]*\/drop_486562 /);
+  const letter = desk(brief("task.comms.telegram_message", { chat_id: OWNER, text: "/letter_486562", update_id: 9 }), store, NOW).emit[0]!;
+  assert.equal(letter.type, "task.comms.telegram_reply_requested");
+  assert.ok(String(letter.payload["text"]).includes(LETTER));
+});
+
 test("status counts today's jobs on Riga's clock and lists what waits", () => {
   const store = emptyStore();
   desk(ctxOf("task.leads.collected", { source: "getapro", fresh: [{}, {}, {}] }), store, NOW);

@@ -94,7 +94,7 @@ export function tgApi(token: string): TgApi {
       call<TgUpdate[]>("getUpdates", { offset, timeout: timeoutS, allowed_updates: ["message", "callback_query"] }, (timeoutS + 10) * 1000),
     sendMessage: async (chatId, text, under) => {
       const markup = !under ? undefined : "buttons" in under ? { inline_keyboard: rows(under.buttons.map((b) => ({ text: b.text, callback_data: b.code }))) } : { force_reply: true };
-      await call("sendMessage", { chat_id: chatId, text, ...(markup ? { reply_markup: markup } : {}) });
+      await call("sendMessage", { chat_id: chatId, text, link_preview_options: { is_disabled: true }, ...(markup ? { reply_markup: markup } : {}) });
     },
     settle: async (press, chosen) => {
       await call("answerCallbackQuery", { callback_query_id: press.id });

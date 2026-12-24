@@ -125,7 +125,6 @@ test("the whole way: asked in the chat, sent by a pressed button, and a receipt 
   assert.ok(!existsSync(outbox), "nobody has said yes");
 
   tg.press(question, "send");
-  await m.cli("tick", "task.comms.poll_due", "--period", "none");
   await until("the letter", () => existsSync(outbox) && existsSync(join(m.dir, "out/receipts")));
   const { to, subject, text } = JSON.parse(readFileSync(outbox, "utf8")) as Record<string, string>;
   assert.deepEqual([to, subject, text], ["anna@example.com", "Your order", "Dear Anna, it is ready."]);

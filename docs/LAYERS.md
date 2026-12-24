@@ -52,8 +52,10 @@ A cell contains no code of its own. If it seems to need some, that code is machi
 Four things left the cell and are not coming back:
 
 - **`backend`** — which model answers is the medium's business; a mock run swaps a port.
-- **`cycle`** — everything starts from an envelope, and a tick is an envelope, so a gateway is
-  triggered rather than self-driving.
+- **`cycle`** — everything starts from an envelope. What is outside and sends none is looked at by a watcher: `[watch]`
+  names a module that looks once, and layer 2 keeps looking, asks again when the place does not answer, and puts only what
+  is new on the wire (`cell/src/watch.ts`). Until 2026-12-24 a gateway was asked by a tick a minute instead, and nearly
+  every run of it found nothing.
 - **`probes` as code** — they were always declarations. `health.paths/writable/commands` interpolate
   `{{config.x}}`, which is the one case v2 genuinely needed a program for.
 - **`serve` as a handler** — six cells each carried a small web server, because v2 asked them for a

@@ -342,6 +342,14 @@ export interface HealthDecl {
   module?: string;
 }
 
+/** One place outside that this cell looks at all the time (watch.ts). A cell with this table stays in memory. */
+export interface WatchDecl {
+  /** a module that looks once: `export default (ctx: WatchContext) => Promise<Look>` */
+  module: string;
+  /** the shortest time between two looks that found nothing. Default 1, for a place that itself holds the line */
+  every_seconds?: number;
+}
+
 export interface CellManifest {
   name: string;
   domain: string;
@@ -371,6 +379,7 @@ export interface CellManifest {
   health?: HealthDecl;
   /** an HTTP window on 127.0.0.1, as routes rather than as a handler */
   serve?: ServeDecl;
+  watch?: WatchDecl;
   steps: StepDef[];
 }
 
@@ -613,6 +622,15 @@ function healthProblems(h: HealthDecl, effects: string[]): string[] {
   return errs;
 }
 
+function watchProblems(w: WatchDecl, m: Partial<CellManifest>): string[] {
+  if (typeof w !== "object" || Array.isArray(w)) return ["watch: must be a table"];
+  const errs: string[] = [];
+  if (typeof w.module !== "string" || !w.module) errs.push("watch.module: the file that looks once is required");
+  if (w.every_seconds !== undefined && !(w.every_seconds > 0)) errs.push("watch.every_seconds: must be a positive number of seconds");
+  if (!m.produces?.length) errs.push("watch: this cell produces nothing, so what it sees would reach nobody");
+  return errs;
+}
+
 function serveProblems(s: ServeDecl, m: Partial<CellManifest>): string[] {
   const errs: string[] = [];
   if (typeof s !== "object" || Array.isArray(s)) {
@@ -750,6 +768,7 @@ export function validateManifest(m: Partial<CellManifest>): string[] {
   if (s !== undefined) {
     errs.push(...serveProblems(s, m));
   }
+  if (m.watch !== undefined) errs.push(...watchProblems(m.watch, m));
   // A tab is a link to a window. Declaring one without the other is a link to nothing.
   if ((m.ui as { port?: unknown } | undefined)?.port !== undefined) {
     errs.push("ui.port: a tab does not carry a port — the console mounts this cell at /cell/<name>/ on the instance's one door");
@@ -816,6 +835,7 @@ export function parseManifest(toml: string): CellManifest {
     ...(cell.ui !== undefined ? { ui: cell.ui as UiDecl } : {}),
     ...(cell.health !== undefined ? { health: cell.health as HealthDecl } : {}),
     ...(cell.serve !== undefined ? { serve: cell.serve as ServeDecl } : {}),
+    ...(cell.watch !== undefined ? { watch: cell.watch as WatchDecl } : {}),
     steps: (cell.steps ?? []) as StepDef[],
   };
   const errs = [...misplacedKeys(raw), ...validateManifest(m)];

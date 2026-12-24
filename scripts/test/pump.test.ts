@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Spool } from "@stem-cell/medium";
@@ -109,6 +109,36 @@ test("a worker that stays in memory answers at once, and nobody starts it a seco
   await until("the pump takes over when it is gone", () => m.log("quick").some((l) => l.startsWith("alone ")));
   pump.child.kill("SIGTERM");
   assert.equal(await pump.over, 0, pump.said());
+});
+
+test("one that watches a place outside is kept in memory, and is started anew when its settings change or its process dies", async (t) => {
+  const m = machine(t, { quick: QUICK });
+  const own = join(m.dir, "genome", "quick");
+  const manifest = readFileSync(join(own, "cell.toml"), "utf8").replace("produces = []", 'produces = ["task.demo.seen"]').replace("[[steps]]", '[watch]\nmodule = "steps/look.mjs"\n\n[[steps]]');
+  writeFileSync(join(own, "cell.toml"), manifest);
+  writeFileSync(join(own, "steps", "look.mjs"), `import { appendFileSync } from "node:fs";
+export default async ({ config, paths, state, signal }) => {
+  appendFileSync(paths.cellOut + "/log", ["look", config.word ?? "-", process.pid, process.env.STEM_CELL_CONSOLE_PASSWORD ?? "-"].join(" ") + "\\n");
+  await new Promise((_, stop) => signal.addEventListener("abort", () => stop(signal.reason)));
+  return { emit: [], state };
+};\n`);
+  const pump = m.start(["pump", "--stay"]);
+  const last = () => m.log("quick").at(-1)!.split(" ");
+  const settings = (what: object): void => {
+    writeFileSync(join(m.dir, "out", "config", "cells", "quick.json"), JSON.stringify(what));
+    utimesSync(join(m.dir, "out", "bus.sqlite.bell"), new Date(), new Date()); // it would see it within ten seconds by itself
+  };
+  await until("the first look", () => m.log("quick").length === 1);
+  assert.equal(last()[3], "-", "it opens no page, so it gets no key to the door");
+  settings({ word: "new" });
+  await until("a look with the new settings", () => last()[1] === "new");
+  process.kill(Number(last()[2]), "SIGTERM");
+  await until("it is back", () => m.log("quick").length === 3);
+  settings({ enabled: false });
+  await until("switched off, it leaves", () => !readHeartbeats(m.dir).some((b) => b.role === "cell"));
+  pump.child.kill("SIGTERM");
+  assert.equal(await pump.over, 0, pump.said());
+  assert.equal(m.log("quick").length, 3);
 });
 
 test("one that breaks its process rests, one that is switched off keeps its message, and the rest go on", async (t) => {

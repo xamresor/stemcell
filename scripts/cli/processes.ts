@@ -5,6 +5,7 @@ import { realClock, type Medium } from "@stem-cell/medium";
 import { Liveness, copiesOf } from "../../cell/src/liveness.js";
 import { loadManifest } from "../../cell/src/manifest.js";
 import { loadSandboxPolicy } from "../../cell/src/sandbox.js";
+import { Watch } from "../../cell/src/watch.js";
 import { serveCellSocket, serveConsole, serveDoor, socketPathFor } from "../../cell/src/serve.js";
 import type { Args } from "./args.js";
 import { INSTANCE, ROOT, VERSION, cellNames, consoleGuard, isOn, open, rootOf } from "./context.js";
@@ -128,11 +129,17 @@ export async function worker(m: Medium, args: Args): Promise<number> {
   // The heartbeat is written from INSIDE this loop, never from a timer: a timer would go on
   // insisting the copy was fine while the loop was wedged, which is the exact failure it exists
   // to catch. See cell/src/liveness.ts and `stem-cell supervise`.
+  // What it looks at outside is looked at once, however many copies work the queue.
+  const eyes = copy === 1 ? await Watch.of(cell, m) : undefined;
+  if (eyes) console.log("  · it watches a place outside");
+  const stop = new AbortController();
+  const watching = eyes?.stay(stop.signal);
   const alive = new Liveness(INSTANCE, `${name}:${copy}`, "cell");
   const sleeper = new Sleeper(m.delivery, m.clock);
   let running = true;
   whenAskedToStop(() => {
     running = false;
+    stop.abort();
     sleeper.ring();
   });
   while (running) {
@@ -144,6 +151,7 @@ export async function worker(m: Medium, args: Args): Promise<number> {
     if (done < receipts.length || !receipts.length) await sleeper.sleep();
   }
   sleeper.close();
+  await watching;
   alive.stop(); // a copy that was asked to leave is not a copy that went quiet
   await window?.close();
   console.log("\n· stopped");

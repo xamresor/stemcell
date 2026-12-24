@@ -5,15 +5,18 @@
 // process sleeps beside the queue and starts a worker in a process of its own when there is something for it.
 //
 // The start of a process takes most of a second. A worker that has to answer at once stays in memory instead, with
-// `stem-cell cell <name>`, and this one leaves its messages to it (2026-12-24).
+// `stem-cell cell <name>`, and this one leaves its messages to it. One that watches a place outside has to stay, so this
+// process starts it, and starts it anew when it is gone, hangs, or its settings have changed (2026-12-24).
 import type { ChildProcess } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { Medium } from "@stem-cell/medium";
-import { BUSY_LIMIT_MS, Liveness, copiesOf } from "../../cell/src/liveness.js";
+import { BUSY_LIMIT_MS, Liveness, copiesOf, type Liveliness } from "../../cell/src/liveness.js";
+import { loadLayeredConfig } from "../../cell/src/config.js";
+import { loadManifest } from "../../cell/src/manifest.js";
 import { priceText, type Spend } from "../../cell/src/spend.js";
 import type { Args } from "./args.js";
-import { INSTANCE, ROOT, cellNames, isOn, open } from "./context.js";
+import { INSTANCE, ROOT, cellNames, isOn, open, rootOf } from "./context.js";
 import { askToStop, ended, forgetForeign, goIntoJail, startWorkers, wantsJail, whenAskedToStop } from "./own-process.js";
 import { Sleeper } from "./sleeper.js";
 
@@ -112,13 +115,20 @@ export function liveRelease(): string {
   return basename(releases) === "releases" && existsSync(current) ? realpathSync(current) : ROOT;
 }
 
-/** Sits a copy of this worker in memory already? One that hangs does not count: its messages must not wait for it. */
-const isAttended = (name: string): boolean => copiesOf(INSTANCE, Date.now()).some((c) => c.role === "cell" && c.id.startsWith(`${name}:`) && c.state === "alive");
+/** Sits a copy of this worker in memory, and how is it? */
+const copyIs = (name: string, state: Liveliness): boolean => copiesOf(INSTANCE, Date.now()).some((c) => c.role === "cell" && c.id.startsWith(`${name}:`) && c.state === state);
+/** One that hangs does not count: its messages must not wait for it. */
+const isAttended = (name: string): boolean => copyIs(name, "alive");
+
+const settingsNow = (name: string): string => JSON.stringify(loadLayeredConfig(ROOT, rootOf(name), {}, { cellName: name, instanceRoot: INSTANCE }));
 
 async function stay(m: Medium, max: number): Promise<number> {
   const alive = new Liveness(INSTANCE, "pump", "pump");
   const working = new Map<string, { child: ChildProcess; since: number }>();
+  const watchers = new Map<string, { child: ChildProcess; settings: string }>();
+  const withEyes = cellNames.filter((n) => loadManifest(join(rootOf(n), "cell.toml")).watch);
   const rests = new Map<string, number>();
+  const isResting = (name: string): boolean => m.clock.now() < (rests.get(name) ?? 0);
   const sleeper = new Sleeper(m.delivery, m.clock);
   let running = true;
   whenAskedToStop(() => {
@@ -127,20 +137,33 @@ async function stay(m: Medium, max: number): Promise<number> {
   });
   console.log(`· the queue is watched${wantsJail() ? ", and every worker runs in the jail" : ""}`);
 
-  const begin = (name: string): void => {
+  const start = (name: string, argv: string[], began: (child: ChildProcess) => void, gone: () => void): void => {
     const over = (trouble?: string): void => {
-      working.delete(name);
+      gone();
       sleeper.ring();
       if (!trouble) return;
       rests.set(name, m.clock.now() + REST_MS);
       console.error(`✗ ${name}: ${trouble}; next try in a minute`);
     };
     try {
-      const child = startWorkers([name], pumping(name, max));
-      working.set(name, { child, since: m.clock.now() });
+      const child = startWorkers([name], argv);
+      began(child);
       ended(child).then((code) => over(code ? `its process ended with ${code}` : undefined), (e: Error) => over(e.message));
     } catch (e) {
       over((e as Error).message);
+    }
+  };
+  const begin = (name: string): void => start(name, pumping(name, max), (child) => working.set(name, { child, since: m.clock.now() }), () => working.delete(name));
+
+  const keepWatching = (): void => {
+    for (const name of withEyes) {
+      const now = watchers.get(name);
+      if (!now) {
+        if (!isOn(name) || isResting(name) || isAttended(name)) continue;
+        const settings = settingsNow(name);
+        start(name, ["cell", name], (child) => watchers.set(name, { child, settings }), () => watchers.delete(name));
+      } else if (settingsNow(name) !== now.settings) askToStop(now.child);
+      else if (copyIs(name, "silent")) process.kill(-now.child.pid!, "SIGKILL");
     }
   };
 
@@ -149,9 +172,10 @@ async function stay(m: Medium, max: number): Promise<number> {
       console.log("· another release is live now: this process ends, so that the new one is started");
       break;
     }
+    keepWatching();
     for (const name of m.delivery.ready()) {
       if (working.size >= AT_ONCE) break;
-      if (working.has(name) || m.clock.now() < (rests.get(name) ?? 0) || !cellNames.includes(name) || isAttended(name)) continue;
+      if (working.has(name) || isResting(name) || !cellNames.includes(name) || isAttended(name)) continue;
       if (isOn(name)) begin(name);
       else await settle(name, m, max);
     }
@@ -161,8 +185,8 @@ async function stay(m: Medium, max: number): Promise<number> {
     await sleeper.sleep(Math.min(...[...rests.values()].filter((at) => at > m.clock.now())));
   }
   sleeper.close();
-  for (const { child } of working.values()) askToStop(child);
-  while (working.size) await m.clock.sleep(100);
+  for (const { child } of [...working.values(), ...watchers.values()]) askToStop(child);
+  while (working.size || watchers.size) await m.clock.sleep(100);
   alive.stop();
   return 0;
 }

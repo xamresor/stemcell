@@ -37,7 +37,7 @@ export interface TgButton {
 export interface TgApi {
   /** the bot itself: the owner has to find it by its name */
   me(): Promise<TgUser>;
-  getUpdates(offset: number, timeoutS: number): Promise<TgUpdate[]>;
+  getUpdates(offset: number, timeoutS: number, stop?: AbortSignal): Promise<TgUpdate[]>;
   /** `asks`: the person's next message is an answer to this one, and their Telegram opens the field for it */
   sendMessage(chatId: number, text: string, under?: { buttons: TgButton[] } | { asks: true }): Promise<void>;
   /** The button stops turning, and in the place of all buttons stands the one that was pressed. */
@@ -77,12 +77,12 @@ const rows = (buttons: { text: string; callback_data: string }[]) => (buttons.ev
 
 export function tgApi(token: string): TgApi {
   const base = `${process.env.TELEGRAM_API_BASE ?? "https://api.telegram.org"}/bot${token}`;
-  async function call<T>(method: string, params: Record<string, unknown>, timeoutMs = 15_000): Promise<T> {
+  async function call<T>(method: string, params: Record<string, unknown>, timeoutMs = 15_000, stop?: AbortSignal): Promise<T> {
     const res = await fetch(`${base}/${method}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(params),
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(stop ? [stop] : [])]),
     });
     const body = (await res.json()) as { ok: boolean; result?: T; description?: string };
     if (!res.ok || !body.ok) throw new Error(`telegram ${method}: ${body.description ?? res.status}`);
@@ -90,8 +90,8 @@ export function tgApi(token: string): TgApi {
   }
   return {
     me: () => call<TgUser>("getMe", {}),
-    getUpdates: (offset, timeoutS) =>
-      call<TgUpdate[]>("getUpdates", { offset, timeout: timeoutS, allowed_updates: ["message", "callback_query"] }, (timeoutS + 10) * 1000),
+    getUpdates: (offset, timeoutS, stop) =>
+      call<TgUpdate[]>("getUpdates", { offset, timeout: timeoutS, allowed_updates: ["message", "callback_query"] }, (timeoutS + 10) * 1000, stop),
     sendMessage: async (chatId, text, under) => {
       const markup = !under ? undefined : "buttons" in under ? { inline_keyboard: rows(under.buttons.map((b) => ({ text: b.text, callback_data: b.code }))) } : { force_reply: true };
       await call("sendMessage", { chat_id: chatId, text, link_preview_options: { is_disabled: true }, ...(markup ? { reply_markup: markup } : {}) });

@@ -82,6 +82,10 @@ export async function checkCell(i: HealthInput): Promise<HealthReport> {
   }
 
   // what every cell can be asked without declaring anything
+  if (m.watch) {
+    const p = resolveIn(i.paths.cellRoot, m.watch.module);
+    probes.push({ label: "watcher: module", ok: existsSync(p), detail: p });
+  }
   for (const step of m.steps) {
     if (step.module) {
       const p = resolveIn(i.paths.cellRoot, step.module);

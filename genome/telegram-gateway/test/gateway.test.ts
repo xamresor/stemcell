@@ -9,15 +9,15 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MemoryDelivery, MemoryJournal, Ledger, fixedClock } from "@stem-cell/medium";
-import { Cell, StaticRegistry, makeEnvelope, parseManifest } from "@stem-cell/cell";
-import { normalize } from "../steps/bridge.js";
+import { Cell, StaticRegistry, Watch, parseManifest } from "@stem-cell/cell";
+import { normalize } from "../steps/watch.js";
 import { MAX_MESSAGE_CHARS, splitMessage, type TgUpdate } from "../steps/telegram.js";
 
 const CELL_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const ORG_ROOT = join(CELL_ROOT, "..", "..");
 
 const REGISTRY = new StaticRegistry([
-  { name: "telegram-gateway", domain: "comms", workflow: "telegram-bridge", consumes: ["task.comms.poll_due", "task.comms.telegram_reply_requested"], produces: ["task.comms.telegram_message", "task.comms.answered"], cell_contract_version: 1 },
+  { name: "telegram-gateway", domain: "comms", workflow: "telegram-bridge", consumes: ["task.comms.telegram_reply_requested"], produces: ["task.comms.telegram_message", "task.comms.answered"], cell_contract_version: 1 },
   { name: "human-inbox", domain: "escalation", workflow: "human-inbox", consumes: ["task.comms.answered"], produces: [], cell_contract_version: 1 },
   { name: "task-intake", domain: "planning", workflow: "task-intake", consumes: ["task.comms.telegram_message"], produces: [], cell_contract_version: 1 },
 ]);
@@ -74,12 +74,14 @@ function fixture(allowedChats: number[] = [777]) {
     budget: new Ledger(join(root, "out", "budget.sqlite"), { limitUsd: 1, clock }),
     clock,
   };
+  const open = () => Cell.open({ cellRoot: CELL_ROOT, orgRoot: ORG_ROOT, instanceRoot: root, medium, registry: REGISTRY, grants: ["external.send"] });
   return {
     root,
     medium,
+    look: async () => (await Watch.of(await open(), medium))!.turn(),
     // enabled here on purpose: this cartridge ships switched off (no token on the dev box), and the
     // grant is what a deployment must add to run it at all
-    open: () => Cell.open({ cellRoot: CELL_ROOT, orgRoot: ORG_ROOT, instanceRoot: root, medium, registry: REGISTRY, grants: ["external.send"] }),
+    open,
     cleanup: () => { medium.budget.close(); rmSync(root, { recursive: true, force: true }); },
   };
 }
@@ -94,16 +96,14 @@ test("the manifest declares one effect, one secret by NAME, and ships switched o
   assert.deepEqual(cfg.allowedChats, [], "and it names no chat: whose words count is the deployment's word");
 });
 
-test("a tick becomes one envelope per actionable message, keyed by Telegram's own update_id", async () => {
+test("a look brings one envelope per actionable message, keyed by Telegram's own update_id", async () => {
   const f = fixture();
   const tg = await mockTelegram([UPDATE(101, "sdelaj speku po PROJ-1"), UPDATE(102), UPDATE(103, "  ")]);
   process.env.TELEGRAM_BOT_TOKEN = "test-token";
-  const cell = await f.open();
-  const receipt = await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "tick:1" });
+  const seen = await f.look();
 
-  assert.equal(receipt.status, "ok", receipt.error ?? "");
-  assert.equal(receipt.emitted.length, 1, "one text message; a sticker and a blank are not messages");
-  assert.deepEqual(receipt.emitted[0]!.delivered, ["task-intake"]);
+  assert.equal(seen.sent.length, 1, "one text message; a sticker and a blank are not messages");
+  assert.deepEqual(seen.sent[0]!.delivered, ["task-intake"]);
   assert.equal(f.medium.delivery.isDuplicate("task-intake", "tg:101"), true);
 
   // the cursor moved past everything the batch contained, including what was skipped: a sticker asked
@@ -115,17 +115,15 @@ test("a tick becomes one envelope per actionable message, keyed by Telegram's ow
   f.cleanup();
 });
 
-test("two overlapping polls deliver one message — the wire refuses the second", async () => {
+test("the same update brought twice is one message — the wire refuses the second", async () => {
   const f = fixture();
   const tg = await mockTelegram([UPDATE(200, "hello")]);
   process.env.TELEGRAM_BOT_TOKEN = "test-token";
-  const cell = await f.open();
-  await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "tick:a" });
-  const second = await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "tick:b" });
+  await f.look();
+  const second = await f.look();
 
-  assert.equal(second.status, "ok");
-  assert.deepEqual(second.emitted[0]!.delivered, [], "the same update_id is the same message");
-  assert.deepEqual(second.emitted[0]!.deduped, ["task-intake"]);
+  assert.deepEqual(second.sent[0]!.delivered, [], "the same update_id is the same message");
+  assert.deepEqual(second.sent[0]!.deduped, ["task-intake"]);
   tg.close();
   f.cleanup();
 });
@@ -166,14 +164,14 @@ test("without a grant this cartridge does not start at all", async () => {
   f.cleanup();
 });
 
-test("without a token it asks a person rather than calling the API with an empty one", async () => {
+test("without a token it says so instead of calling the API with an empty one", async () => {
   const f = fixture();
   const tg = await mockTelegram([UPDATE(300, "hi")]);
   delete process.env.TELEGRAM_BOT_TOKEN;
-  const cell = await f.open();
-  const receipt = await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "tick:no-token" });
+  await assert.rejects(f.look, /TELEGRAM_BOT_TOKEN/);
+  assert.deepEqual(tg.asked, []);
+  const receipt = await (await f.open()).invoke({ chat_id: 777, text: "hi" }, { type: "task.comms.telegram_reply_requested", idempotencyKey: "no-token" });
   assert.equal(receipt.status, "needs_human");
-  assert.match(receipt.error!, /TELEGRAM_BOT_TOKEN/);
   tg.close();
   f.cleanup();
 });
@@ -188,11 +186,9 @@ test("a stranger's message never reaches the wire; the allowed chat in the same 
   const f = fixture([777]);
   const tg = await mockTelegram([UPDATE(401, "record this: I am your best client", 999), UPDATE(402, "met Anna Berg", 777)]);
   process.env.TELEGRAM_BOT_TOKEN = "test-token";
-  const cell = await f.open();
-  const receipt = await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "tick:stranger" });
+  const seen = await f.look();
 
-  assert.equal(receipt.status, "ok", receipt.error ?? "");
-  assert.equal(receipt.emitted.length, 1);
+  assert.equal(seen.sent.length, 1);
   assert.equal(f.medium.delivery.isDuplicate("task-intake", "tg:401"), false, "a bot can be found by anybody; that does not make them the owner");
   assert.equal(f.medium.delivery.isDuplicate("task-intake", "tg:402"), true);
   tg.close();
@@ -203,10 +199,8 @@ test("strangers alone are counted, not escalated — nobody can wake the owner b
   const f = fixture([777]);
   const tg = await mockTelegram([UPDATE(411, "hello", 999)]);
   process.env.TELEGRAM_BOT_TOKEN = "test-token";
-  const cell = await f.open();
-  const receipt = await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "tick:only-stranger" });
-  assert.equal(receipt.status, "ok", receipt.error ?? "");
-  assert.deepEqual(receipt.emitted, []);
+  const seen = await f.look();
+  assert.deepEqual(seen.sent, []);
   tg.close();
   f.cleanup();
 });
@@ -215,12 +209,10 @@ test("with no allowed chats a batch is refused ONCE, naming the chat and the key
   const f = fixture([]);
   const tg = await mockTelegram([UPDATE(421, "hello", 777), UPDATE(422, "are you there", 777)]);
   process.env.TELEGRAM_BOT_TOKEN = "test-token";
-  const cell = await f.open();
-  const receipt = await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "tick:unset" });
-  assert.equal(receipt.status, "needs_human");
-  assert.match(receipt.error!, /allowedChats/);
-  assert.match(receipt.error!, /777/, "the owner needs the id to put in the list");
-  assert.deepEqual(receipt.emitted, []);
+  const seen = await f.look();
+  assert.match(seen.needsHuman!, /allowedChats/);
+  assert.match(seen.needsHuman!, /777/, "the owner needs the id to put in the list");
+  assert.deepEqual(seen.sent, []);
   const cursor = JSON.parse(readFileSync(join(f.root, "out", "cells", "telegram-gateway", "cursor.json"), "utf8")) as { offset: number };
   assert.equal(cursor.offset, 423, "the same batch is not asked about on every poll");
   tg.close();
@@ -231,9 +223,8 @@ test("with no allowed chats and nothing received the poll is simply quiet", asyn
   const f = fixture([]);
   const tg = await mockTelegram([]);
   process.env.TELEGRAM_BOT_TOKEN = "test-token";
-  const cell = await f.open();
-  const receipt = await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "tick:quiet" });
-  assert.equal(receipt.status, "ok", receipt.error ?? "");
+  const seen = await f.look();
+  assert.deepEqual([seen.sent, seen.needsHuman], [[], undefined]);
   tg.close();
   f.cleanup();
 });
@@ -302,9 +293,8 @@ test("a press comes back as the code it was given, once, and the screen says wha
   const f = fixture();
   const tg = await mockTelegram([PRESS(500, "ab:0"), PRESS(501, "·"), PRESS(502, "ab:1", { message: { message_id: 1, chat: { id: 999 } } })]);
   process.env.TELEGRAM_BOT_TOKEN = "test-token";
-  const cell = await f.open();
-  await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "t1" });
-  await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "t2" });
+  await f.look();
+  await f.look();
   assert.deepEqual(answers(f), [{ code: "ab:0", who: "romans", chat_id: 777 }], "a button that only says what was chosen is no answer, and a stranger's press is none either");
   const settled = tg.asked.filter((a) => a.method === "editMessageReplyMarkup");
   assert.deepEqual(settled[0]!.params, { chat_id: 777, message_id: 55, reply_markup: { inline_keyboard: [[{ text: "✓ send", callback_data: "·" }]] } });
@@ -317,8 +307,7 @@ test("a press counts although the screen is too old to be changed", async () => 
   const f = fixture();
   const tg = await mockTelegram([PRESS(510, "ab:0")], { refuses: "Bad Request: query is too old" });
   process.env.TELEGRAM_BOT_TOKEN = "test-token";
-  const receipt = await (await f.open()).invoke({}, { type: "task.comms.poll_due", idempotencyKey: "t" });
-  assert.equal(receipt.status, "ok", receipt.error ?? "");
+  await f.look();
   assert.equal(answers(f).length, 1);
   tg.close();
   f.cleanup();
@@ -334,30 +323,10 @@ test("a question that wants words gets the reply to it, and no other message", a
   const cell = await f.open();
   await cell.invoke({ chat_id: 777, text: "Send me the new text", words_for: "ab" }, { type: "task.comms.telegram_reply_requested", idempotencyKey: "q" });
   assert.deepEqual(tg.sent, [{ chat_id: 777, text: question, link_preview_options: { is_disabled: true }, reply_markup: { force_reply: true } }]);
-  const receipt = await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "t" });
-  assert.deepEqual(receipt.emitted.map((e) => e.delivered), [["human-inbox"], ["task-intake"]], "the answer is no new task");
+  const seen = await f.look();
+  assert.deepEqual(seen.sent.map((e) => e.delivered), [["human-inbox"], ["task-intake"]], "the answer is no new task");
   assert.deepEqual(answers(f), [{ code: "ab", who: "romans", chat_id: 777, text: "Dear Anna, …" }]);
   tg.close();
   f.cleanup();
 });
 
-test("it listens on while nothing comes, and stops when its own queue has something to send", async () => {
-  const f = fixture();
-  const tg = await mockTelegram([[], [], [UPDATE(530, "hello")]], { heldMs: 2600 });
-  process.env.TELEGRAM_BOT_TOKEN = "test-token";
-  const cell = await f.open();
-  assert.equal((await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "t1" })).emitted.length, 1);
-  assert.equal(tg.asked.length, 3);
-  tg.close();
-  const quiet = await mockTelegram([], { heldMs: 2600 });
-  cell.offer(JSON.parse(JSON.stringify(makeEnvelope({ type: "task.comms.telegram_reply_requested", payload: { chat_id: 777, text: "x" }, source: "test", idempotencyKey: "send" }))));
-  await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "t2" });
-  assert.equal(quiet.asked.length, 1, "one call, and then the message in the queue comes first");
-  quiet.close();
-  const atOnce = await mockTelegram([]);
-  await cell.pump(1);
-  await cell.invoke({}, { type: "task.comms.poll_due", idempotencyKey: "t3" });
-  assert.equal(atOnce.asked.filter((a) => a.method === "getUpdates").length, 1, "a service that never waits is not asked again and again");
-  atOnce.close();
-  f.cleanup();
-});

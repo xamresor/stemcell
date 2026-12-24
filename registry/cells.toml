@@ -530,10 +530,10 @@ origin = "catalog"
 name = "telegram-gateway"
 domain = "comms"
 workflow = "telegram-bridge"
-consumes = ["task.comms.poll_due", "task.comms.telegram_reply_requested"]
+consumes = ["task.comms.telegram_reply_requested"]
 produces = ["task.comms.telegram_message", "task.comms.answered"]
 cell_contract_version = 1
-cell_version = "0.5.0"
+cell_version = "0.6.0"
 concurrency = 1
 queue_limit = 100
 steps = [{ name = "bridge", executor = "code" }]

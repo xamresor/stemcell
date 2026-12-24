@@ -19,11 +19,6 @@
       "why": "forget settled spool history — quiet hours, and it is never urgent"
     },
     {
-      "emit": "task.comms.poll_due",
-      "every": "minute",
-      "why": "a chat message should not wait an hour to be read"
-    },
-    {
       "emit": "task.brief.due",
       "every": "day",
       "atHour": 6,

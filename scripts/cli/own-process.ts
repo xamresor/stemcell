@@ -28,8 +28,9 @@ const makesWorkers = (name: string): boolean => {
 /** Does this machine want its workers jailed, and is this process not in the jail yet? */
 export const wantsJail = (): boolean => !inside && policy().mode === "bwrap";
 
-/** The commands that open a door to the pages. */
-const OPENS = ["console", "serve", "cell"];
+/** Does this command open a door to the pages? A worker that stays in memory does so only when it has one. */
+const opensDoor = (command: string | undefined, names: string[]): boolean =>
+  command === "console" || command === "serve" || (command === "cell" && names.some((n) => manifestOf(n).serve !== undefined));
 
 /**
  * What only others have a use for goes: the secrets of other workers, the keys of the outside services, the keys of the
@@ -41,7 +42,7 @@ export function forgetForeign(names: string[], env: Record<string, string | unde
   const modelKeys = (list?.names() ?? []).flatMap((n) => list!.entry(n)!.key_env ?? []);
   const declared = (n: string) => manifestOf(n).health?.env ?? [];
   const asksHere = env === process.env && names.some(asksOne);
-  dropForeignSecrets(env, [...names.flatMap(declared), ...(asksHere ? modelKeys : [])], [connections().variables(), modelKeys, ...cellNames.map(declared), ...(OPENS.includes(command ?? "") ? [] : [["STEM_CELL_CONSOLE_PASSWORD", "STEM_CELL_CONSOLE_TOKEN"]])]);
+  dropForeignSecrets(env, [...names.flatMap(declared), ...(asksHere ? modelKeys : [])], [connections().variables(), modelKeys, ...cellNames.map(declared), ...(opensDoor(command, names) ? [] : [["STEM_CELL_CONSOLE_PASSWORD", "STEM_CELL_CONSOLE_TOKEN"]])]);
 }
 
 /** Fail CLOSED: a deployment that asked for a jail and has no bubblewrap gets no worker, not an unjailed one. */

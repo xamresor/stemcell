@@ -180,6 +180,7 @@ export {
 export { checkCell, renderHealth, type HealthInput, type HealthReport, type Probe } from "./health.js";
 export { bucketKey, makeTick, type MakeTick, type Period } from "./pulse.js";
 export { Cell, SELF_TYPE, type OpenOptions, type Receipt } from "./runtime.js";
+export { Watch, type Look, type LookFn, type WatchContext } from "./watch.js";
 export { readReceipts, receiptsDir, writeReceipts, type ActionReceipt, type Deed } from "./receipt.js";
 export {
   OBSERVATIONS,

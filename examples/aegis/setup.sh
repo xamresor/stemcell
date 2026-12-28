@@ -2,7 +2,7 @@
 # Installs Aegis (MIT, github.com/Christianlamas062/aegis-action-firewall) at one pinned commit into a
 # Python environment of its own. Needs git, python3 >= 3.11 and either uv or python3-venv. Prints the python.
 set -euo pipefail
-PIN=f6bd62a421b0ce3da78ac890bf3bbcef04ba87c2
+PIN=a30b10e40ad7763f17aaf6742e1434e5c4058e3a
 DIR="${1:-${XDG_CACHE_HOME:-$HOME/.cache}/stem-cell-aegis-example-${PIN:0:12}}"
 SRC="git+https://github.com/Christianlamas062/aegis-action-firewall@$PIN"
 installer() { command -v uv >/dev/null || "$DIR/bin/python" -I -c "import pip" 2>/dev/null; }

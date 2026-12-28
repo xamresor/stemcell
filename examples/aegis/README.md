@@ -1,7 +1,7 @@
 # A payment through Stem Cell and Aegis
 
 Four workers, recorded answers of [Knowledge Index](https://knowledge-index.sereda.lv), the real code of
-[Aegis](https://github.com/Christianlamas062/aegis-action-firewall) (MIT, by Christian Lamas) at commit `f6bd62a`, and a
+[Aegis](https://github.com/Christianlamas062/aegis-action-firewall) (MIT, by Christian Lamas) at commit `a30b10e`, and a
 made-up bank. The companies, people and account numbers are made up too.
 
 ```bash
@@ -55,6 +55,8 @@ and starts it again: the invoice stays taken, a held payment still waits, an Acc
 - **The bank and its address are made up**, so Aegis's check of real addresses is not exercised.
 - **The Knowledge Index answers are recorded.** With a live index, replace the file read in
   `genome/vendor-lookup/steps/lookup.mjs` with a `code_read` call that asks for `provenance: "git,blame,file"`.
+  If Aegis's MCP proxy stands in front of that index, list the writing tools in `gated_write_tools`
+  (`inbox_put`, `batch`, `run_code`): the list is empty by default, and an empty list lets a low caller write.
 - **The keys are new at every start** of the gate; its lists of held and paid payments are kept in its folder.
 
 `npm test` runs the same line with a stand-in for the gate (`test/stand-in.ts`), without Python.

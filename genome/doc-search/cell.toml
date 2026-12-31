@@ -12,7 +12,6 @@
 
 name = "doc-search"
 domain = "knowledge"
-workflow = "doc-search"
 cell_contract_version = 1
 cell_version = "0.2.0"
 # Nothing. A page is not woken by the wire: its snapshot happens when the door opens, its render happens

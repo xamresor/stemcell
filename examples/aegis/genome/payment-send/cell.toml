@@ -1,7 +1,7 @@
 # Hands a payment to Aegis. It has no bank key and no network: the bank is reachable only through the gate.
 name = "payment-send"
 domain = "pay"
-workflow = "payment"
+workflow = "invoice-payment"
 consumes = ["task.pay.proposed", "task.pay.decided"]
 produces = ["task.pay.sent"]
 effects = ["payment"]

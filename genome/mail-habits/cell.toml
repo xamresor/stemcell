@@ -18,7 +18,7 @@
 
 name = "mail-habits"
 domain = "comms"
-workflow = "watch-mailbox"
+workflow = "learn-by-watching"
 cell_contract_version = 1
 cell_version = "0.1.0"
 consumes = ["task.comms.mail_look_due", "task.habits.do_requested"]

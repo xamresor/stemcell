@@ -130,7 +130,7 @@ export async function checkCell(i: HealthInput): Promise<HealthReport> {
     const max = m.health?.max_backlog ?? m.queue_limit;
     if (max !== undefined) {
       const depth = i.delivery.depth(m.name);
-      probes.push({ label: `backlog ${depth}/${max}`, ok: depth <= max });
+      probes.push({ label: `backlog ${depth}/${max}`, ok: depth <= max, ...(depth > max ? { detail: `what lies there: stem-cell queue ${m.name}` } : {}) });
     }
     const dead = i.delivery.deadCount(m.name);
     // A dead letter is not a reason to refuse a release — it is a reason for a person to look.

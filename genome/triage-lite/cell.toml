@@ -15,7 +15,6 @@
 
 name = "triage-lite"
 domain = "triage"
-workflow = "triage-lite"
 cell_contract_version = 1
 cell_version = "0.1.2"
 consumes = ["task.demo.ticket_received"]

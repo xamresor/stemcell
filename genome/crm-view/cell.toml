@@ -22,7 +22,7 @@
 
 name = "crm-view"
 domain = "observability"
-workflow = "crm-view"
+workflow = "contact-book"
 cell_contract_version = 1
 cell_version = "0.2.1"
 # One type, and a specific one: the state crm-gather just read. This is not the mistake of six pages

@@ -38,7 +38,6 @@
 
 name = "human-inbox"
 domain = "escalation"
-workflow = "human-inbox"
 cell_contract_version = 1
 cell_version = "0.4.0"
 # Somebody asking for a decision, a person answering it, and the note that one still waits. This is still not a page

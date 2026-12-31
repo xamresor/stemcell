@@ -14,7 +14,6 @@
 
 name = "telegram-gateway"
 domain = "comms"
-workflow = "telegram-bridge"
 cell_contract_version = 1
 cell_version = "0.6.0"
 consumes = ["task.comms.telegram_reply_requested"]

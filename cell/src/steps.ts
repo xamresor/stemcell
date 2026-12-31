@@ -45,7 +45,8 @@ export interface StepContext {
   /** Which message this is. A retry has a new `runId` and the same key, so a step can recognise its own earlier try. */
   messageKey?: string;
   cell: string;
-  workflow: string;
+  /** the chain this cell belongs to, when it names one */
+  workflow?: string | undefined;
   /**
    * The type of the envelope that started this run.
    *

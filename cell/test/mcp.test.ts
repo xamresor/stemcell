@@ -72,6 +72,7 @@ test("workers: what each worker takes and gives, and what it owes", () => {
   const r = call(deps(), "workers");
   const names = (r.result.structuredContent.cells as { name: string }[]).map((c) => c.name).sort();
   assert.deepEqual(names, ["day-brief", "lead-triage"]);
+  assert.deepEqual(r.result.structuredContent.chains, [], "each of them names a chain that nobody else is in");
 });
 
 test("waiting: the run that needs a person, with its reason", () => {

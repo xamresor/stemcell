@@ -40,7 +40,7 @@ for (const name of names) {
   lines.push("[[cell]]");
   lines.push(`name = ${esc(m.name)}`);
   lines.push(`domain = ${esc(m.domain)}`);
-  lines.push(`workflow = ${esc(m.workflow)}`);
+  if (m.workflow) lines.push(`workflow = ${esc(m.workflow)}`);
   lines.push(`consumes = ${list(m.consumes)}`);
   lines.push(`produces = ${list(m.produces)}`);
   lines.push(`cell_contract_version = ${m.cell_contract_version}`);
@@ -48,7 +48,7 @@ for (const name of names) {
   lines.push(`concurrency = ${m.concurrency}`);
   if (m.queue_limit !== undefined) lines.push(`queue_limit = ${m.queue_limit}`);
   if (m.max_runs_per_hour !== undefined) lines.push(`max_runs_per_hour = ${m.max_runs_per_hour}`);
-  // The workflow as data ABOUT data: names and executors, never prompts or module paths. It is what
+  // The steps as data ABOUT data: names and executors, never prompts or module paths. It is what
   // lets an observer ask how complex a cell is and which of its steps can reach a model, without
   // reading a manifest it has no business opening.
   lines.push(`steps = [${m.steps.map((st) => `{ name = ${esc(st.name)}, executor = ${esc(st.executor)} }`).join(", ")}]`);

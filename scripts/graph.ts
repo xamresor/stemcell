@@ -21,6 +21,7 @@
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { OrganismRegistry } from "../cell/src/genomes.js";
+import { chainsOf } from "../cell/src/chains.js";
 import type { CellEntry } from "../cell/src/registry.js";
 import { loadScheduledTypes } from "../cell/src/schedule.js";
 
@@ -86,7 +87,7 @@ if (process.argv.includes("--mermaid")) {
   process.exit(0);
 }
 if (process.argv.includes("--json")) {
-  console.log(JSON.stringify({ cells: cells.map((c) => ({ name: c.name, domain: c.domain, consumes: c.consumes, produces: c.produces, origin: c.origin })), edges, danglingProduce, danglingConsume, isolated: isolated.map((c) => c.name) }, null, 2));
+  console.log(JSON.stringify({ cells: cells.map((c) => ({ name: c.name, domain: c.domain, workflow: c.workflow, consumes: c.consumes, produces: c.produces, origin: c.origin })), chains: chainsOf(cells), edges, danglingProduce, danglingConsume, isolated: isolated.map((c) => c.name) }, null, 2));
   process.exit(0);
 }
 
@@ -95,6 +96,12 @@ console.log("```mermaid");
 console.log(mermaid());
 console.log("```\n");
 
+const chains = chainsOf(cells);
+if (chains.length) {
+  console.log("workers that do one thing together (`workflow` in their manifests):");
+  for (const c of chains) console.log(`  ${c.name}: ${c.cells.join(", ")}`);
+  console.log("");
+}
 if (edges.length) {
   console.log("connections that exist:");
   for (const e of edges) console.log(`  ${e.from} → ${e.to}   ${e.type}`);

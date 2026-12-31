@@ -47,12 +47,30 @@ export function tabs(view) {
 const nameOf = (cell) => `<a href="/cell/cell-page/?cell=${encodeURIComponent(cell)}"><b>${esc(cell)}</b></a>`;
 
 const row = (c, nowMs, w) => `<tr>
-  <td>${nameOf(c.name)}<div class="muted">${esc(c.domain)} · ${esc(c.workflow)}${c.version ? ` · v${esc(c.version)}` : ""}</div></td>
+  <td>${nameOf(c.name)}<div class="muted">${esc(c.domain)}${c.version ? ` · v${esc(c.version)}` : ""}</div></td>
   <td class="${c.backlog > 0 ? "warnc" : "muted"}">${c.backlog}${c.maxRunsPerHour ? `<div class="muted">${w.perHour(c.runsLastHour, c.maxRunsPerHour)}</div>` : ""}</td>
   <td class="${c.dead > 0 ? "badc" : "muted"}">${c.dead}</td>
   <td class="${c.waitingForAPerson > 0 ? "warnc" : "muted"}">${c.waitingForAPerson}</td>
   <td class="muted">${esc(ago(nowMs, c.lastEventTs, w.ago))}</td>
 </tr>`;
+
+/**
+ * A chain stands together, in the order its messages go, and the rest under a heading of their own. What needs a look comes
+ * first: a chain stands as high as its worst worker. Without chains there are no headings.
+ */
+function people(cells, chains, nowMs, w) {
+  const byName = new Map(cells.map((c) => [c.name, c]));
+  const inChain = new Set(chains.flatMap((c) => c.cells));
+  const worst = (group, of) => Math.max(...group.cells.map((c) => c[of] ?? 0));
+  const groups = [
+    ...chains.map((c) => ({ title: w.chain(esc(c.name)), cells: c.cells.map((n) => byName.get(n)).filter(Boolean) })),
+    { title: w.alone, cells: cells.filter((c) => !inChain.has(c.name)) },
+  ].filter((g) => g.cells.length);
+  return groups
+    .sort((a, b) => worst(b, "dead") - worst(a, "dead") || worst(b, "waitingForAPerson") - worst(a, "waitingForAPerson"))
+    .map((g) => (chains.length ? `<tr><td colspan="5" class="chain">${g.title}</td></tr>` : "") + g.cells.map((c) => row(c, nowMs, w)).join(""))
+    .join("");
+}
 
 /** The facts are the engine's, the same that the owner's letter is made of. Why a step stands is said on its worker's own page. */
 function doneIn(week, w, timeZone) {
@@ -98,7 +116,7 @@ a{color:#58a6ff;text-decoration:none}a:hover{text-decoration:underline}.nav{font
 .totals{display:flex;gap:28px;flex-wrap:wrap}.tot b{font-size:20px}.tot span{color:var(--muted);font-size:12px;display:block}
 ul{margin:0;padding-left:18px}li{padding:2px 0}
 table{border-collapse:collapse;width:100%}th{color:var(--muted);text-align:left;font-weight:normal;font-size:12px}
-th,td{padding:6px 8px;border-top:1px solid var(--border);vertical-align:top}thead th{border-top:0}
+th,td{padding:6px 8px;border-top:1px solid var(--border);vertical-align:top}thead th{border-top:0}.chain{color:var(--muted);font-size:12px;padding-top:16px}
 .bar{height:6px;background:var(--border);border-radius:3px;overflow:hidden;margin-top:6px;width:180px}
 .bar i{display:block;height:100%;background:${pct > 85 ? "var(--bad)" : "var(--ok)"}}
 .muted{color:var(--muted)}.warnc{color:var(--warn)}.badc{color:var(--bad)}.okc{color:var(--ok)}
@@ -115,7 +133,7 @@ th,td{padding:6px 8px;border-top:1px solid var(--border);vertical-align:top}thea
 <h2>${w.who}</h2>
 <div class="card"><table>
 <thead><tr>${w.heads.map((h) => `<th>${h}</th>`).join("")}</tr></thead>
-<tbody>${cells.map((c) => row(c, o.nowMs, w)).join("") || `<tr><td colspan="5" class="muted">${w.empty}</td></tr>`}</tbody>
+<tbody>${people(cells, view?.chains ?? [], o.nowMs, w) || `<tr><td colspan="5" class="muted">${w.empty}</td></tr>`}</tbody>
 </table></div>
 <div class="muted">${w.foot}</div>
 <script>

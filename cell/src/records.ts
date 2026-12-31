@@ -12,7 +12,7 @@ import type { Spend } from "./spend.js";
 export interface RunRecord extends Spend {
   cell: string;
   task: string;
-  workflow: string;
+  workflow?: string | undefined;
   outcome: "ok" | "failed" | "needs_human";
   /** where the task→behaviour mapping came from: deterministic | catalog | llm-assist | command */
   mappingSource?: string;
@@ -45,7 +45,7 @@ export function writeRunRecord(runsDir: string, r: RunRecord, idemKey?: string, 
       `run: ${esc(name)}`,
       `cell: ${esc(r.cell)}`,
       `task: ${esc(r.task)}`,
-      `workflow: ${esc(r.workflow)}`,
+      ...(r.workflow ? [`workflow: ${esc(r.workflow)}`] : []),
       `outcome: ${r.outcome}`,
       `mapping_source: ${esc(r.mappingSource ?? "deterministic")}`,
       `mistakes: [${(r.mistakes ?? []).map(esc).join(", ")}]`,

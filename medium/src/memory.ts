@@ -11,7 +11,7 @@
 // layer rather than a wish.
 import { realClock } from "./clock.js";
 import { MemoryWatermark } from "./clock-watermark.js";
-import type { Claimed, ClockPort, DeliveryPort, Untaken, Wire } from "./ports.js";
+import type { Claimed, ClockPort, DeliveryPort, Lying, Untaken, Wire } from "./ports.js";
 
 interface Row {
   seq: number;
@@ -19,7 +19,7 @@ interface Row {
   idemKey: string;
   type: string;
   body: string;
-  status: "pending" | "waiting" | "processing" | "done" | "dead";
+  status: "pending" | "waiting" | "processing" | "done" | "dead" | "dropped";
   attempts: number;
   nextRetryAt: number;
   leaseUntil: number;
@@ -188,6 +188,22 @@ export class MemoryDelivery implements DeliveryPort {
     return { count: times.length, ...(times.length ? { nextMs: Math.min(...times) } : {}) };
   }
 
+  holding(): string[] {
+    return [...new Set(this.rows.filter((r) => ["pending", "waiting", "processing"].includes(r.status)).map((r) => r.toCell))].sort();
+  }
+
+  lying(cell: string): Lying[] {
+    return this.rows
+      .filter((r) => r.toCell === cell && r.status === "pending")
+      .map(({ seq, type, idemKey, createdAt, attempts }) => ({ seq, type, idemKey, createdMs: createdAt, attempts }));
+  }
+
+  drop(cell: string, seqs: number[]): number[] {
+    const rows = this.rows.filter((r) => r.toCell === cell && r.status === "pending" && seqs.includes(r.seq));
+    for (const r of rows) r.status = "dropped";
+    return rows.map((r) => r.seq);
+  }
+
   deadCount(cell: string, sinceMs = 0): number {
     return this.rows.filter((r) => r.toCell === cell && r.status === "dead" && r.createdAt >= sinceMs).length;
   }
@@ -210,7 +226,7 @@ export class MemoryDelivery implements DeliveryPort {
 
   prune(cutoffMs: number): { messages: number; outputs: number } {
     const before = this.rows.length;
-    this.rows = this.rows.filter((r) => !(r.status === "done" && r.createdAt < cutoffMs));
+    this.rows = this.rows.filter((r) => !((r.status === "done" || r.status === "dropped") && r.createdAt < cutoffMs));
     const outsBefore = this.outputs.length;
     this.outputs = this.outputs.filter((o) => o.createdAt >= cutoffMs);
     return { messages: before - this.rows.length, outputs: outsBefore - this.outputs.length };

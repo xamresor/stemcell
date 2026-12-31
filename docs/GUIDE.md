@@ -390,6 +390,17 @@ Every run and its steps go to Grafana, Jaeger, Langfuse or any other OpenTelemet
 was asked, how long, for how much, how it ended. No prompt, no answer and no note goes there, unless
 `STEM_CELL_TELEMETRY_NOTES=1` allows the notes. A Prometheus can also come and ask at `/_metrics`.
 
+**Old work nobody needs any more.** When a worker stood still while the clock went on, its queue is full of old occasions:
+
+```bash
+stem-cell queue                                        # what lies there, for whom, since when
+stem-cell queue drop getapro-collect --older 12h       # shows what would go; --type takes one kind only
+stem-cell queue drop getapro-collect --older 12h --yes
+```
+
+Nothing has to be stopped for it. What a worker has in hand stays with it, and so does what waits for a time it was given.
+The journal keeps the list of what was dropped, and a repeat of a dropped message does not bring it back.
+
 ## 14. A worker of your own
 
 `cell-smith` writes one with a model. You say what comes in, what goes out and what it is for:
@@ -397,7 +408,7 @@ was asked, how long, for how much, how it ended. No prompt, no answer and no not
 ```bash
 stem-cell on cell-smith --allow territory.write --allow corpus.egress
 stem-cell run cell-smith --json '{
-  "name": "invoice-reminder", "domain": "billing", "workflow": "invoice-reminders",
+  "name": "invoice-reminder", "domain": "billing",
   "consumes": ["task.billing.invoice_overdue"], "produces": ["task.comms.send_requested"],
   "purpose": "An unpaid invoice comes in: {number, client (the name of a place), amount, currency, days_late}. The client gets a short polite reminder, a firmer one from the fifteenth day on. For one invoice never more than one letter in seven days. No model is needed for it." }'
 stem-cell check invoice-reminder                       # its types, its tests, the layer rule

@@ -15,7 +15,6 @@
 
 name = "spool-janitor"
 domain = "ops"
-workflow = "spool-hygiene"
 cell_contract_version = 1
 cell_version = "0.2.0"
 consumes = ["task.ops.retention_due"]

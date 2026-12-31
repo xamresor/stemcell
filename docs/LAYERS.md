@@ -205,6 +205,13 @@ It gives the worker only what the worker's manifest names.
 waits before a letter leaves and how `human-inbox` reminds. A cell never receives its own output, unless it has sent
 it for later; what it sends for now to nobody but itself is an error of the step.
 
+**`name`, `domain`, `workflow`.** `name` is who works, and it is unique: the queue, the settings and the folder go by
+it. `domain` is the subject a worker belongs to. `workflow` is the chain: workers that do one thing together give the
+same name, across domains too. Seven workers of ours are `lead-hunt`, from the two that find an advert to the one that
+sends the answer. Whoever works alone or serves everybody, like `courier`, leaves the line out. The overview page,
+`npm run graph` and the `workers` tool show a chain together, in the order its messages go (`cell/src/chains.ts`).
+It is for people only: messages go by `produces` and `consumes`, and nothing is routed, chosen or limited by the name.
+
 **One story, one `trace`.** A message carries the run that caused it (`cause`) and the story it belongs to
 (`trace`). When a run is over, one journal line of the kind `run` says who asked, how it ended, how long it took and
 what it cost (`cell/src/run-line.ts`). The owner's report (`cell/src/view-report.ts`) and OpenTelemetry

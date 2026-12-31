@@ -248,6 +248,51 @@ for (const impl of IMPLS) {
     cleanup();
   });
 
+  test(`${impl.name}: what lies in the queue can be dropped by hand, and nothing in work, planned or given up goes with it`, () => {
+    const { bus, clock, cleanup } = fresh({ maxAttempts: 1 });
+    bus.enqueue("worker", wire("in-work", "task.scan"));
+    const held = bus.claimNext("worker")!;
+    bus.enqueue("worker", wire("given-up", "task.scan"));
+    const poison = bus.claimNext("worker")!;
+    bus.fail(poison.seq, poison.attempts);
+    bus.enqueue("worker", wire("old", "task.scan"));
+    clock.advance(60_000);
+    bus.enqueue("worker", wire("new", "task.scan"));
+    bus.enqueue("worker", wire("letter", "task.mail"));
+    bus.enqueue("worker", wire("planned", "task.scan"), 60_000);
+    bus.enqueue("other", wire("old", "task.scan"));
+
+    const lying = bus.lying("worker");
+    assert.deepEqual(lying.map((l) => [l.idemKey, l.type, l.createdMs, l.attempts]), [
+      ["old", "task.scan", clock.now() - 60_000, 0],
+      ["new", "task.scan", clock.now(), 0],
+      ["letter", "task.mail", clock.now(), 0],
+    ]);
+    assert.deepEqual(bus.holding(), ["other", "worker"]);
+
+    // between the look and the act somebody takes the oldest one: it is in work now, and stays
+    const taken = bus.claimNext("worker", "old")!;
+    assert.deepEqual(bus.drop("worker", lying.filter((l) => l.type === "task.scan").map((l) => l.seq)), [lying[1]!.seq]);
+    assert.deepEqual(bus.drop("other", [lying[2]!.seq]), [], "a message of another worker is not touched");
+    assert.deepEqual(bus.drop("worker", [held.seq, poison.seq, taken.seq]), []);
+
+    assert.equal(bus.complete(held.seq, held.attempts), true);
+    assert.equal(bus.complete(taken.seq, taken.attempts), true);
+    assert.deepEqual([bus.lying("worker").map((l) => l.idemKey), bus.depth("worker"), bus.deadCount("worker"), bus.waiting("worker").count], [["letter"], 1, 1, 1]);
+    assert.equal(bus.enqueue("worker", wire("new", "task.scan")), false, "a dropped message is remembered: its repeat does not bring it back");
+    cleanup();
+  });
+
+  test(`${impl.name}: a dropped message is forgotten with the settled ones`, () => {
+    const { bus, clock, cleanup } = fresh();
+    bus.enqueue("worker", wire("k1"));
+    bus.drop("worker", bus.lying("worker").map((l) => l.seq));
+    clock.advance(1000);
+    assert.equal(bus.prune(clock.now()).messages, 1);
+    assert.equal(bus.isDuplicate("worker", "k1"), false);
+    cleanup();
+  });
+
   test(`${impl.name}: THE FENCE — a live but LATE copy cannot settle work somebody else now owns`, () => {
     // The sequence this exists to stop: copy A claims a message · A goes slow · the lease expires · copy B
     // reclaims it and starts working · A finishes and marks it done · B finishes and marks it done again.

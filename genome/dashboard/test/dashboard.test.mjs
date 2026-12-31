@@ -127,6 +127,16 @@ test("the nav is a projection, and every link is relative", () => {
   assert.deepEqual(tabs({ cells: [] }), []);
 });
 
+test("a chain stands together in the order of its messages, and as high as its worst worker", () => {
+  const c = (name, more = {}) => ({ name, domain: "d", backlog: 0, dead: 0, runsLastHour: 0, waitingForAPerson: 0, ...more });
+  const totals = { cells: 4, backlog: 0, dead: 1, waitingForAPerson: 0, spentUsd: 0, limitUsd: 1 };
+  const cells = [c("answer", { dead: 1 }), c("search"), c("courier"), c("write")];
+  const at = (html) => [...html.matchAll(/class="chain">([^<]*(?:<b>[^<]*<\/b>)?)|\?cell=([a-z]+)/g)].map((m) => m[1] ?? m[2]);
+  assert.deepEqual(at(draw({ cells, chains: [{ name: "letters", cells: ["search", "write", "answer"] }], totals })), ["chain: <b>letters</b>", "search", "write", "answer", "on their own, or for everybody", "courier"]);
+  assert.deepEqual(at(draw({ cells, chains: [], totals })), ["answer", "courier", "search", "write"], "no chains, no headings");
+  assert.ok(!draw({ cells, chains: [{ name: "<img>", cells: ["search", "write"] }], totals }).includes("<img>"));
+});
+
 test("a note from a cell is text on the page, never markup", () => {
   const html = draw({ cells: [{ name: "<img src=x onerror=alert(1)>", domain: "d", workflow: "w", backlog: 0, dead: 0, runsLastHour: 0, waitingForAPerson: 0 }], totals: { cells: 1, backlog: 0, dead: 0, waitingForAPerson: 0, spentUsd: 0, limitUsd: 1 } });
   assert.ok(!html.includes("<img src=x"));

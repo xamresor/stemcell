@@ -14,6 +14,7 @@
 //   stem-cell secret <NAME>                   type a password or a key without showing it; it goes into .env
 //   stem-cell run <cell> [--json '{...}']     enter one cell by parameters
 //   stem-cell pump [<cell>] [--max 10] [--stay]  work the queue, once or for as long as it runs
+//   stem-cell queue [<cell>]                  what lies in the queue; queue drop <cell> takes some of it out
 //   stem-cell console [--port N]              every window in THIS process — development, one command
 //   stem-cell cell <name>[:copy]              one cell as its own process: work the queue, and (copy 1) serve
 //   stem-cell door [--port N]                 the door, proxying to whatever cells are running
@@ -67,6 +68,7 @@ import { partner } from "./cli/partner.js";
 import { place } from "./cli/place.js";
 import { door, supervise, windows, worker } from "./cli/processes.js";
 import { pump } from "./cli/pump.js";
+import { queue } from "./cli/queue.js";
 import { receipts } from "./cli/receipts.js";
 import { report } from "./cli/report.js";
 import { rehearseCmd } from "./cli/rehearse.js";
@@ -98,6 +100,9 @@ Agents: skills/stem-cell/SKILL.md
   secret <NAME>             type a password or a key without showing it; it goes into <instance>/.env
   run <cell> [--json '{}']  run one worker now with this input; its result goes on the queue
   pump [cell] [--max N]     let workers take the messages waiting for them; --stay goes on until it is stopped
+  queue [cell]              what lies in the queue, for whom and since when
+  queue drop <cell> [--type T] [--older 12h]   shows which of them would be dropped, and with --yes nobody does them any
+                            more. What is in work or waits for its time stays; the journal keeps what was dropped
   tick <type> [--period P]  put a scheduled reason to work on the queue
   due                       which scheduled reasons to work have come
   cell <cell>[:copy]        keep one worker running as its own process (systemd starts this)
@@ -179,6 +184,7 @@ const COMMANDS: Record<string, Command> = {
   due: { run: due },
   run: { run, names: 1, options: { json: text, key: text } },
   pump: { run: pump, names: 1, options: { max: text, stay: yes } },
+  queue: { run: queue, names: 2, options: { type: text, older: text, yes } },
   console: { run: (m, args) => windows(m, args, false), options: window },
   serve: { run: (m, args) => windows(m, args, true), names: 1, options: window },
   cell: { run: worker, names: 1 },

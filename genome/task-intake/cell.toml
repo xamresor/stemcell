@@ -16,7 +16,6 @@
 
 name = "task-intake"
 domain = "planning"
-workflow = "task-intake"
 cell_contract_version = 1
 cell_version = "0.6.0"
 # THREE inlets since 2026-09-09: a chat message, a human's reply to an escalation, and an e-mail — free text

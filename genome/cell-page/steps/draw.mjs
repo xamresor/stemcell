@@ -1,7 +1,7 @@
 // draw — the `cell` observation → one page. Pure rendering; every value reaches the page escaped.
 //
 // Sections, in the order a person asks the questions:
-//   1. who it is       name · domain · workflow · version · on/off here · consumes → produces · effects · needs
+//   1. who it is       name · domain · chain · version · on/off here · consumes → produces · effects · needs
 //   2. what it is made of   the steps in order (executor, when, module or worker or view), the prompt of every
 //                           model step folded under its first lines, the files under steps/, the budget and the
 //                           health declarations
@@ -111,7 +111,8 @@ pre.cfg{white-space:pre-wrap;margin:0;font-size:12px}
 
   const who = a
     ? `<div class="kv">
-<div>домен · процесс</div><div>${esc(a.domain)} · ${esc(a.workflow)}${a.version ? ` · v${esc(a.version)}` : ""}</div>
+<div>домен</div><div>${esc(a.domain)}${a.version ? ` · v${esc(a.version)}` : ""}</div>
+${a.workflow ? `<div>цепочка</div><div>${esc(a.workflow)}</div>` : ""}
 <div>в этой установке</div><div>${a.enabled ? '<span class="okc">включена</span>' : '<span class="warnc">выключена</span>'}</div>
 <div>берёт</div><div>${list(a.consumes)}</div>
 <div>отдаёт</div><div>${list(a.produces)}</div>

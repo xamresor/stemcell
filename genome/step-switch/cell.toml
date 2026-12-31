@@ -19,7 +19,7 @@
 
 name = "step-switch"
 domain = "engineering"
-workflow = "let-code-answer"
+workflow = "code-from-answers"
 cell_contract_version = 1
 cell_version = "0.2.0"
 consumes = ["task.ops.step_codifiable", "task.human.decided", "task.step.switch_due"]

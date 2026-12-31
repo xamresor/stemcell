@@ -20,7 +20,7 @@
 
 name = "code-graph-query"
 domain = "knowledge"
-workflow = "code-graph-query"
+workflow = "code-graph"
 cell_contract_version = 1
 cell_version = "0.1.0"
 # Nothing on the wire: a page is not woken by a message. See the same note on code-graph.

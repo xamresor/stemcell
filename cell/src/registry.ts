@@ -13,7 +13,8 @@ import { parse as parseToml } from "smol-toml";
 export interface CellEntry {
   name: string;
   domain: string;
-  workflow: string;
+  /** the chain it belongs to, for people (chains.ts) */
+  workflow?: string | undefined;
   consumes: string[];
   produces: string[];
   cell_contract_version: number;
@@ -21,7 +22,7 @@ export interface CellEntry {
   concurrency?: number;
   queue_limit?: number;
   max_runs_per_hour?: number;
-  /** the workflow, as names and executors only — enough to ask "how complex is this cell" and "which of
+  /** the steps, as names and executors only — enough to ask "how complex is this cell" and "which of
    *  its steps can reach a model", which are the two questions the nurse and the cheapening loop ask. */
   steps?: { name: string; executor: string }[];
   /** where this cell came from. A label, not a lock (docs/LAYERS.md R6). */

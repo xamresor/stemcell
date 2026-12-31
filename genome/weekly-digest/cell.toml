@@ -16,7 +16,6 @@
 
 name = "weekly-digest"
 domain = "crm"
-workflow = "weekly-digest"
 cell_contract_version = 1
 cell_version = "0.3.0"
 consumes = ["task.crm.week_due"]

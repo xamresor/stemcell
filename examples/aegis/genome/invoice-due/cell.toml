@@ -1,7 +1,7 @@
 # The owner's own list of invoices, on a timer. It reads nothing but its configuration, so it may carry trust.
 name = "invoice-due"
 domain = "pay"
-workflow = "due-invoices"
+workflow = "invoice-payment"
 consumes = ["task.pay.due"]
 produces = ["task.pay.requested"]
 trust = "carry"

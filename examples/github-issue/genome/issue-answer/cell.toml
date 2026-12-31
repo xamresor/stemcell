@@ -2,7 +2,6 @@
 # say. The model writes it, code checks it, and the courier asks the owner before it stands under the issue.
 name = "issue-answer"
 domain = "github"
-workflow = "issue-answer"
 cell_contract_version = 1
 cell_version = "0.1.0"
 consumes = ["task.github.issues"]

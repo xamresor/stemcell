@@ -21,11 +21,10 @@ origin = "catalog"
 [[cell]]
 name = "cell-page"
 domain = "ops"
-workflow = "cell-anatomy"
 consumes = []
 produces = []
 cell_contract_version = 1
-cell_version = "0.4.0"
+cell_version = "0.4.1"
 concurrency = 1
 queue_limit = 20
 max_runs_per_hour = 600
@@ -35,11 +34,10 @@ origin = "catalog"
 [[cell]]
 name = "cell-smith"
 domain = "engineering"
-workflow = "cell-forge"
 consumes = ["task.cell.build_requested"]
 produces = ["task.cell.built"]
 cell_contract_version = 1
-cell_version = "0.6.0"
+cell_version = "0.6.1"
 concurrency = 1
 queue_limit = 10
 max_runs_per_hour = 5
@@ -64,7 +62,7 @@ ui = { tab = "Код-граф", group = "tools", icon = "🗺", order = 2 }
 [[cell]]
 name = "code-graph-query"
 domain = "knowledge"
-workflow = "code-graph-query"
+workflow = "code-graph"
 consumes = []
 produces = []
 cell_contract_version = 1
@@ -79,7 +77,7 @@ ui = { tab = "Вопрос к графу", group = "tools", icon = "❓", order 
 [[cell]]
 name = "contact-intake"
 domain = "crm"
-workflow = "contact-intake"
+workflow = "contact-book"
 consumes = ["task.crm.record_requested"]
 produces = ["task.crm.recorded", "task.crm.refresh_due", "task.comms.telegram_reply_requested", "task.comms.mail_send_requested"]
 cell_contract_version = 1
@@ -93,7 +91,7 @@ origin = "catalog"
 [[cell]]
 name = "contacts-import"
 domain = "crm"
-workflow = "contacts-import"
+workflow = "contact-book"
 consumes = ["task.crm.import_requested"]
 produces = ["task.crm.imported", "task.crm.refresh_due", "task.comms.telegram_reply_requested", "task.comms.mail_send_requested"]
 cell_contract_version = 1
@@ -107,7 +105,6 @@ origin = "catalog"
 [[cell]]
 name = "courier"
 domain = "comms"
-workflow = "letters"
 consumes = ["task.comms.send_requested", "task.human.decided", "task.comms.letter_due", "task.comms.answered"]
 produces = ["task.comms.telegram_reply_requested", "task.comms.mail_send_requested", "task.partner.send_requested", "task.human.decision_requested", "task.comms.letter_due"]
 cell_contract_version = 1
@@ -121,7 +118,7 @@ origin = "catalog"
 [[cell]]
 name = "crm-gather"
 domain = "observability"
-workflow = "crm-gather"
+workflow = "contact-book"
 consumes = ["task.crm.refresh_due"]
 produces = ["task.crm.gathered"]
 cell_contract_version = 1
@@ -134,7 +131,7 @@ origin = "catalog"
 [[cell]]
 name = "crm-view"
 domain = "observability"
-workflow = "crm-view"
+workflow = "contact-book"
 consumes = ["task.crm.gathered"]
 produces = []
 cell_contract_version = 1
@@ -149,11 +146,10 @@ ui = { tab = "Картотека", group = "tools", icon = "📇", order = 1 }
 [[cell]]
 name = "dashboard"
 domain = "ops"
-workflow = "organism-snapshot"
 consumes = []
 produces = []
 cell_contract_version = 1
-cell_version = "0.3.0"
+cell_version = "0.3.1"
 concurrency = 1
 queue_limit = 20
 max_runs_per_hour = 600
@@ -164,7 +160,7 @@ ui = { tab = "Обзор", group = "core", icon = "🧬", order = 1 }
 [[cell]]
 name = "day-brief"
 domain = "brief"
-workflow = "morning-brief"
+workflow = "day-brief"
 consumes = ["task.brief.collected"]
 produces = ["task.brief.ready"]
 cell_contract_version = 1
@@ -178,7 +174,7 @@ origin = "catalog"
 [[cell]]
 name = "day-collect"
 domain = "brief"
-workflow = "day-collect"
+workflow = "day-brief"
 consumes = ["task.brief.due"]
 produces = ["task.brief.collected"]
 cell_contract_version = 1
@@ -191,7 +187,6 @@ origin = "catalog"
 [[cell]]
 name = "doc-search"
 domain = "knowledge"
-workflow = "doc-search"
 consumes = []
 produces = []
 cell_contract_version = 1
@@ -206,7 +201,7 @@ ui = { tab = "Доки", group = "tools", icon = "📚", order = 3 }
 [[cell]]
 name = "getapro-bid-send"
 domain = "leads"
-workflow = "getapro-bid-send"
+workflow = "lead-hunt"
 consumes = ["task.leads.bid_send_requested"]
 produces = ["task.leads.bid_sent"]
 cell_contract_version = 1
@@ -220,7 +215,7 @@ origin = "catalog"
 [[cell]]
 name = "getapro-collect"
 domain = "leads"
-workflow = "getapro-collect"
+workflow = "lead-hunt"
 consumes = ["task.leads.getapro_scan_due"]
 produces = ["task.leads.collected"]
 cell_contract_version = 1
@@ -234,7 +229,6 @@ origin = "catalog"
 [[cell]]
 name = "human-inbox"
 domain = "escalation"
-workflow = "human-inbox"
 consumes = ["task.human.decision_requested", "task.ops.wiring_broken", "task.comms.answered", "task.human.decision_waits"]
 produces = ["task.comms.send_requested", "task.human.decision_waits", "task.human.reply", "task.human.decided", "task.human.decision_overdue", "task.cell.build_requested"]
 cell_contract_version = 1
@@ -249,7 +243,6 @@ ui = { tab = "Входящие", group = "core", icon = "✋", order = 2 }
 [[cell]]
 name = "jira-spec-drafter"
 domain = "uat"
-workflow = "spec-draft"
 consumes = ["task.uat.spec_requested"]
 produces = ["task.uat.spec_drafted"]
 cell_contract_version = 1
@@ -263,7 +256,7 @@ origin = "catalog"
 [[cell]]
 name = "lead-letter"
 domain = "leads"
-workflow = "lead-letter"
+workflow = "lead-hunt"
 consumes = ["task.leads.judged"]
 produces = ["task.human.decision_requested"]
 cell_contract_version = 1
@@ -277,7 +270,7 @@ origin = "catalog"
 [[cell]]
 name = "lead-log"
 domain = "leads"
-workflow = "lead-ledger"
+workflow = "lead-hunt"
 consumes = ["task.human.decided"]
 produces = []
 cell_contract_version = 1
@@ -292,7 +285,7 @@ ui = { tab = "Заявки", group = "core", icon = "📋", order = 3 }
 [[cell]]
 name = "lead-triage"
 domain = "leads"
-workflow = "lead-triage"
+workflow = "lead-hunt"
 consumes = ["task.leads.collected"]
 produces = ["task.leads.judged", "task.human.decision_requested"]
 cell_contract_version = 1
@@ -306,7 +299,6 @@ origin = "catalog"
 [[cell]]
 name = "mail-gateway"
 domain = "comms"
-workflow = "mail-bridge"
 consumes = ["task.comms.mail_poll_due", "task.comms.mail_send_requested"]
 produces = ["task.comms.mail_message", "task.comms.mail_feed"]
 cell_contract_version = 1
@@ -319,7 +311,7 @@ origin = "catalog"
 [[cell]]
 name = "mail-habits"
 domain = "comms"
-workflow = "watch-mailbox"
+workflow = "learn-by-watching"
 consumes = ["task.comms.mail_look_due", "task.habits.do_requested"]
 produces = ["task.habits.seen", "task.comms.mail_look_due"]
 cell_contract_version = 1
@@ -333,7 +325,6 @@ origin = "catalog"
 [[cell]]
 name = "nurse"
 domain = "ops"
-workflow = "health-sweep"
 consumes = ["task.ops.sweep_due"]
 produces = ["task.ops.cell_unhealthy", "task.ops.cell_recovered", "task.ops.complexity_exceeded", "task.ops.step_codifiable", "task.ops.answers_gathered", "task.ops.diagnostic_alert"]
 cell_contract_version = 1
@@ -346,7 +337,6 @@ origin = "catalog"
 [[cell]]
 name = "office"
 domain = "observability"
-workflow = "office-viz"
 consumes = []
 produces = []
 cell_contract_version = 1
@@ -361,7 +351,6 @@ ui = { tab = "Офис", group = "core", icon = "🏢", order = 3 }
 [[cell]]
 name = "owner-report"
 domain = "ops"
-workflow = "report-to-owner"
 consumes = ["task.ops.report_due", "task.human.decision_requested", "task.human.decided", "task.human.decision_overdue"]
 produces = ["task.comms.send_requested"]
 cell_contract_version = 1
@@ -375,7 +364,6 @@ origin = "catalog"
 [[cell]]
 name = "partner-gateway"
 domain = "comms"
-workflow = "partner-bridge"
 consumes = ["task.partner.send_requested", "task.partner.parcel_came", "task.partner.receipt_due", "task.comms.mail_feed", "task.human.decided"]
 produces = ["task.partner.came", "task.partner.receipt_due", "task.comms.mail_send_requested", "task.human.decision_requested"]
 cell_contract_version = 1
@@ -389,7 +377,6 @@ origin = "catalog"
 [[cell]]
 name = "pipeline-tracker"
 domain = "crm"
-workflow = "pipeline-tracker"
 consumes = ["task.crm.review_due", "task.crm.query_requested"]
 produces = ["task.human.decision_requested", "task.comms.send_requested", "task.comms.telegram_reply_requested", "task.comms.mail_send_requested"]
 cell_contract_version = 1
@@ -403,11 +390,11 @@ origin = "catalog"
 [[cell]]
 name = "revision-audit"
 domain = "revision"
-workflow = "revision-audit"
+workflow = "revision"
 consumes = ["task.revision.manifested"]
 produces = ["task.human.decision_requested", "task.revision.audited"]
 cell_contract_version = 1
-cell_version = "0.1.0"
+cell_version = "0.1.1"
 concurrency = 1
 queue_limit = 10
 max_runs_per_hour = 10
@@ -417,7 +404,7 @@ origin = "catalog"
 [[cell]]
 name = "revision-manifest"
 domain = "revision"
-workflow = "revision-manifest"
+workflow = "revision"
 consumes = ["task.revision.submitted"]
 produces = ["task.revision.manifested"]
 cell_contract_version = 1
@@ -431,7 +418,7 @@ origin = "catalog"
 [[cell]]
 name = "revision-page"
 domain = "revision"
-workflow = "revision-page"
+workflow = "revision"
 consumes = ["task.revision.manifested", "task.revision.audited", "task.human.decided"]
 produces = ["task.revision.submitted"]
 cell_contract_version = 1
@@ -446,7 +433,6 @@ ui = { tab = "Ревизия", group = "core", icon = "📝", order = 4 }
 [[cell]]
 name = "runs-page"
 domain = "ops"
-workflow = "run-trace"
 consumes = []
 produces = []
 cell_contract_version = 1
@@ -461,7 +447,6 @@ ui = { tab = "Runs", group = "core", icon = "⏱", order = 2 }
 [[cell]]
 name = "spool-janitor"
 domain = "ops"
-workflow = "spool-hygiene"
 consumes = ["task.ops.retention_due"]
 produces = ["task.ops.spool_pruned"]
 cell_contract_version = 1
@@ -474,7 +459,7 @@ origin = "catalog"
 [[cell]]
 name = "sslv-it-collect"
 domain = "leads"
-workflow = "sslv-it-collect"
+workflow = "lead-hunt"
 consumes = ["task.leads.scan_due"]
 produces = ["task.leads.collected"]
 cell_contract_version = 1
@@ -501,7 +486,7 @@ origin = "catalog"
 [[cell]]
 name = "step-switch"
 domain = "engineering"
-workflow = "let-code-answer"
+workflow = "code-from-answers"
 consumes = ["task.ops.step_codifiable", "task.human.decided", "task.step.switch_due"]
 produces = ["task.human.decision_requested", "task.step.switch_due", "task.step.switched"]
 cell_contract_version = 1
@@ -515,7 +500,6 @@ origin = "catalog"
 [[cell]]
 name = "task-intake"
 domain = "planning"
-workflow = "task-intake"
 consumes = ["task.comms.telegram_message", "task.human.reply", "task.comms.mail_message"]
 produces = ["task.uat.spec_requested", "task.crm.record_requested", "task.crm.query_requested", "task.comms.telegram_reply_requested", "task.comms.mail_send_requested"]
 cell_contract_version = 1
@@ -529,7 +513,6 @@ origin = "catalog"
 [[cell]]
 name = "telegram-gateway"
 domain = "comms"
-workflow = "telegram-bridge"
 consumes = ["task.comms.telegram_reply_requested"]
 produces = ["task.comms.telegram_message", "task.comms.answered"]
 cell_contract_version = 1
@@ -542,7 +525,7 @@ origin = "catalog"
 [[cell]]
 name = "tg-desk"
 domain = "comms"
-workflow = "tg-desk"
+workflow = "lead-hunt"
 consumes = ["task.human.decision_requested", "task.comms.telegram_message", "task.leads.collected", "task.leads.bid_sent"]
 produces = ["task.comms.telegram_reply_requested", "task.leads.bid_send_requested"]
 cell_contract_version = 1
@@ -556,7 +539,6 @@ origin = "catalog"
 [[cell]]
 name = "ticket-triage"
 domain = "triage"
-workflow = "spec-draft"
 consumes = ["task.triage.ticket_received"]
 produces = ["task.triage.spec_drafted"]
 cell_contract_version = 1
@@ -570,7 +552,6 @@ origin = "catalog"
 [[cell]]
 name = "triage-lite"
 domain = "triage"
-workflow = "triage-lite"
 consumes = ["task.demo.ticket_received"]
 produces = ["task.demo.spec_drafted"]
 cell_contract_version = 1
@@ -585,7 +566,6 @@ ui = { tab = "Демо", group = "tools", icon = "🎫", order = 4 }
 [[cell]]
 name = "weekly-digest"
 domain = "crm"
-workflow = "weekly-digest"
 consumes = ["task.crm.week_due"]
 produces = ["task.comms.send_requested", "task.comms.telegram_reply_requested", "task.comms.mail_send_requested"]
 cell_contract_version = 1

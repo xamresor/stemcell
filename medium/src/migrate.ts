@@ -135,7 +135,7 @@ export const BUS_LADDER: Migration[] = [
           idem_key      TEXT NOT NULL,
           type          TEXT NOT NULL,
           body          TEXT NOT NULL,
-          status        TEXT NOT NULL DEFAULT 'pending', -- pending|waiting|processing|done|dead
+          status        TEXT NOT NULL DEFAULT 'pending', -- pending|waiting|processing|done|dead|dropped
           attempts      INTEGER NOT NULL DEFAULT 0,
           next_retry_at INTEGER NOT NULL DEFAULT 0,
           lease_until   INTEGER NOT NULL DEFAULT 0,

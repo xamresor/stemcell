@@ -9,6 +9,7 @@ export type {
   JournalFilter,
   JournalPort,
   KeptStep,
+  Lying,
   Medium,
   ModelCall,
   ModelFace,

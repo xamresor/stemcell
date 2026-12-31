@@ -11,7 +11,7 @@
 
 name = "tg-desk"
 domain = "comms"
-workflow = "tg-desk"
+workflow = "lead-hunt"
 cell_contract_version = 1
 cell_version = "0.3.0"
 consumes = ["task.human.decision_requested", "task.comms.telegram_message", "task.leads.collected", "task.leads.bid_sent"]

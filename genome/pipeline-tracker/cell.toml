@@ -18,7 +18,6 @@
 
 name = "pipeline-tracker"
 domain = "crm"
-workflow = "pipeline-tracker"
 cell_contract_version = 1
 cell_version = "0.3.0"
 consumes = ["task.crm.review_due", "task.crm.query_requested"]

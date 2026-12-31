@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { loadJson, type BudgetPort, type DeliveryPort, type JournalPort, type StepEvent } from "@stem-cell/medium";
 import { OBSERVATION_VIEWS, type StepDef } from "./manifest.js";
 import type { AnyRegistry, CellEntry } from "./registry.js";
+import { chainsOf, type Chain } from "./chains.js";
 import { humanInbox, measuredStability, runsInLastHour, type InboxItem } from "./projections.js";
 import { readCodes, type Dtc } from "./diagnostics.js";
 import { DEFAULT_GOAL, type Goal, type Policy } from "./config.js";
@@ -46,7 +47,7 @@ export type Observation = (typeof OBSERVATIONS)[number];
 export interface CellSummary {
   name: string;
   domain: string;
-  workflow: string;
+  workflow?: string;
   version?: string;
   consumes: string[];
   produces: string[];
@@ -63,7 +64,7 @@ export interface CellSummary {
   lastStatus?: "ok" | "failed" | "needs_human" | "skipped";
   /** open needs_human items belonging to this cell */
   waitingForAPerson: number;
-  /** how many steps this cell's workflow has — the complexity the nurse judges */
+  /** how many steps this cell has — the complexity the nurse judges */
   complexity?: number;
   /**
    * Measured stability per step, and `measured: undefined` where there is not enough evidence yet.
@@ -88,6 +89,8 @@ export interface CellSummary {
 
 export interface OrganismView {
   cells: CellSummary[];
+  /** workers that do one thing together, each chain in the order its messages go */
+  chains: Chain[];
   /**
    * Types this organism announces on a TIMER rather than from a cell.
    *
@@ -198,7 +201,7 @@ function summarize(d: ObserveDeps, entry: CellEntry, waiting: InboxItem[]): Cell
   return {
     name: entry.name,
     domain: entry.domain,
-    workflow: entry.workflow,
+    ...(entry.workflow ? { workflow: entry.workflow } : {}),
     ...(entry.cell_version !== undefined ? { version: entry.cell_version } : {}),
     consumes: entry.consumes,
     produces: entry.produces,
@@ -237,6 +240,7 @@ export function organismView(d: ObserveDeps): OrganismView {
   const dayLimitUsd = d.budget.dayLimit?.();
   return {
     cells,
+    chains: chainsOf(cells),
     scheduled: [...(d.scheduledTypes ?? [])].sort(),
     totals: {
       cells: cells.length,

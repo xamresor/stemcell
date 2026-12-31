@@ -74,7 +74,7 @@ test("roster: real numbers from the organism view, in the field names the page h
       ],
       // `scheduled` is part of the organism view since the pulse became a declaration; a fixture that
       // predates a field is how a test keeps passing against a shape that no longer exists
-      scheduled: [],
+      chains: [], scheduled: [],
       totals: { cells: 2, backlog: 3, dead: 1, waitingForAPerson: 1, spentUsd: 4.5, assumedUsd: 0.25, limitUsd: 5, disabled: 0 },
     },
     now,

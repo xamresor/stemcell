@@ -66,7 +66,7 @@ and the step.
 ```toml
 name = "hello-ping"
 domain = "demo"
-workflow = "hello-ping"
+# workflow = "hello"                       # only when it is one of several that do one thing together: the name of their chain
 cell_contract_version = 1
 cell_version = "0.1.0"
 consumes = ["task.hello.ping"]

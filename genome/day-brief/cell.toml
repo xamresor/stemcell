@@ -20,7 +20,7 @@
 
 name = "day-brief"
 domain = "brief"
-workflow = "morning-brief"
+workflow = "day-brief"
 cell_contract_version = 1
 cell_version = "0.1.0"
 consumes = ["task.brief.collected"]

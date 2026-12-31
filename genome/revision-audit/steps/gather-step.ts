@@ -10,7 +10,7 @@ import { cellRootOf, loadLayeredConfig, loadManifest, type CellManifest, type St
 export interface CellFacts {
   name: string;
   domain: string;
-  workflow: string;
+  workflow?: string;
   /** the one sentence the cartridge says about itself (package.json description) — the model's only view of PURPOSE */
   description: string;
   enabled: boolean;
@@ -65,7 +65,7 @@ export function isEnabled(orgRoot: string, instanceRoot: string, name: string): 
 
 export function cellsText(cells: CellFacts[]): string {
   return cells.map((c) => [
-    `## ${c.name} (${c.domain} · ${c.workflow})`,
+    `## ${c.name} (${c.domain}${c.workflow ? ` · chain ${c.workflow}` : ""})`,
     c.description ? `what it is for: ${c.description}` : "",
     `takes: ${c.consumes.join(", ") || "—"} → gives: ${c.produces.join(", ") || "—"}`,
     `steps: ${c.steps.map((s) => `${s.name}(${s.executor}${s.when ? `, when ${s.when}` : ""})`).join(" → ")}`,
@@ -94,7 +94,7 @@ export default async function gatherStep(ctx: StepContext): Promise<StepResult> 
   const cells: CellFacts[] = manifests
     .filter((m) => catalog.find((c) => c.name === m.name)?.enabled)
     .map((m) => ({
-      name: m.name, domain: m.domain, workflow: m.workflow, enabled: true, description: readDescription(cellRootOf(orgRoot, instanceRoot, m.name)),
+      name: m.name, domain: m.domain, ...(m.workflow ? { workflow: m.workflow } : {}), enabled: true, description: readDescription(cellRootOf(orgRoot, instanceRoot, m.name)),
       consumes: m.consumes, produces: m.produces, effects: [...m.effects],
       steps: m.steps.map((s) => ({ name: s.name, executor: s.executor, ...(s.when ? { when: s.when } : {}) })),
       health: [...(m.health?.env ?? []).map((e) => `env ${e}`), ...(m.health?.config ?? []).map((c) => `config ${c}`), ...(m.health?.commands ?? []).map((c) => `command ${c}`)],

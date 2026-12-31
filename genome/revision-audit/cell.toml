@@ -26,9 +26,9 @@
 
 name = "revision-audit"
 domain = "revision"
-workflow = "revision-audit"
+workflow = "revision"
 cell_contract_version = 1
-cell_version = "0.1.0"
+cell_version = "0.1.1"
 consumes = ["task.revision.manifested"]
 produces = ["task.human.decision_requested", "task.revision.audited"]
 
@@ -73,8 +73,9 @@ missing. No such cell: MISSING. You cannot judge quality from here; do not claim
 For every gap, propose the smallest change:
 - "amend" an existing cell (name it; say which step or knob changes and why) — prefer this to forging;
 - "forge" a NEW cell only when no existing cell is close: give a name (kebab-case, not taken), domain,
-  workflow, consumes[] and produces[] (occasion types as `task.<domain>.<what>`; reuse existing types to
-  compose with existing cells), and a one-sentence purpose;
+  consumes[] and produces[] (occasion types as `task.<domain>.<what>`; reuse existing types to
+  compose with existing cells), and a one-sentence purpose. When it joins cells that already do one
+  thing together, name their chain as `workflow`; else leave that field out;
 - "retire" a cell that nothing in the requirements needs any more.
 Every proposal names the requirement ids it serves. Never propose a forge whose consumes and produces are
 already covered by an existing cell — that is a duplicate.

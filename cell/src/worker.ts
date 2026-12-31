@@ -32,7 +32,7 @@ export interface WorkerRequest {
   /** which message this is: the same on every try, so a service that takes an idempotency key can be given one */
   messageKey?: string;
   cell: string;
-  workflow: string;
+  workflow?: string | undefined;
   /** the type of the envelope that started this run — an out-of-process step learns no less */
   type: string;
   step: string;

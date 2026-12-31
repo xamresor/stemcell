@@ -7,7 +7,7 @@ import type { GatherOut } from "./gather-step.js";
 export interface Verdict { id: string; status: "covered" | "partial" | "missing"; by: string[]; why: string }
 export type Proposal =
   | { kind: "amend"; cell: string; for: string[]; what: string }
-  | { kind: "forge"; name: string; domain: string; workflow: string; consumes: string[]; produces: string[]; purpose: string; for: string[] }
+  | { kind: "forge"; name: string; domain: string; workflow?: string; consumes: string[]; produces: string[]; purpose: string; for: string[] }
   | { kind: "retire"; cell: string; for: string[]; what: string };
 
 export interface Audit { verdicts: Verdict[]; proposals: Proposal[]; problems: string[] }
@@ -44,7 +44,8 @@ export function parseAudit(answer: string, g: GatherOut): Audit {
         // the smith's survey rule, applied before a person is asked: a covering cell means reuse, not build
         const covering = g.catalog.filter((c) => consumes.every((t) => c.consumes.includes(t)) && produces.every((t) => c.produces.includes(t))).map((c) => c.name);
         if (covering.length) { problems.push(`forge ${name}: ${covering.join(", ")} already takes and gives exactly that — amend it instead`); continue; }
-        proposals.push({ kind: "forge", name, domain: String(o["domain"] ?? "revision").trim() || "revision", workflow: String(o["workflow"] ?? name).trim() || name, consumes, produces, purpose: String(o["purpose"] ?? "").trim(), for: forIds });
+        const workflow = String(o["workflow"] ?? "").trim();
+        proposals.push({ kind: "forge", name, domain: String(o["domain"] ?? "revision").trim() || "revision", ...(workflow ? { workflow } : {}), consumes, produces, purpose: String(o["purpose"] ?? "").trim(), for: forIds });
         continue;
       }
       if (kind === "amend" || kind === "retire") {
@@ -115,7 +116,7 @@ export default async function verifyStep(ctx: StepContext): Promise<StepResult> 
           detail: `${p.purpose}\n\ntakes: ${p.consumes.join(", ")}\ngives: ${p.produces.join(", ")}\n\napprove — кузнец собирает клетку в стейдже; она попадёт в организм только пройдя тесты и health.\nskip — не сейчас.`,
           options: ["approve", "skip"], dueHours, askedBy: "revision-audit",
           // the smith's request shape, and the visa: only an approved forge becomes a build request
-          subject: { kind: "forge", name: p.name, domain: p.domain, workflow: p.workflow, consumes: p.consumes.join(","), produces: p.produces.join(","), purpose: p.purpose, for: p.for, revision: g.version, emitOn: { option: "approve", type: "task.cell.build_requested" } },
+          subject: { kind: "forge", name: p.name, domain: p.domain, ...(p.workflow ? { workflow: p.workflow } : {}), consumes: p.consumes.join(","), produces: p.produces.join(","), purpose: p.purpose, for: p.for, revision: g.version, emitOn: { option: "approve", type: "task.cell.build_requested" } },
         },
       });
     } else {

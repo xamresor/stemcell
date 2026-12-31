@@ -1,7 +1,7 @@
 # Takes the vendor's record from Knowledge Index and reports what Aegis thinks of its origin.
 name = "vendor-lookup"
 domain = "pay"
-workflow = "request-to-payment"
+workflow = "invoice-payment"
 consumes = ["task.pay.requested"]
 produces = ["task.pay.proposed"]
 trust = "carry"

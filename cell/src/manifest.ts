@@ -353,7 +353,12 @@ export interface WatchDecl {
 export interface CellManifest {
   name: string;
   domain: string;
-  workflow: string;
+  /**
+   * The chain this cell belongs to: cells that do one thing together give the same name here, and the pages show them
+   * together (chains.ts). Left out by a cell that works alone or serves everybody. For people only: nothing is routed,
+   * chosen or limited by it.
+   */
+  workflow?: string | undefined;
   /** ABI compatibility of THIS cell. Named for its owner: the manifest is a public artefact carried
    *  by third-party cartridges, and a bare `contract_version` does not say whose contract it is. */
   cell_contract_version: number;
@@ -692,9 +697,10 @@ function serveProblems(s: ServeDecl, m: Partial<CellManifest>): string[] {
 
 export function validateManifest(m: Partial<CellManifest>): string[] {
   const errs: string[] = [];
-  for (const f of ["name", "domain", "workflow"] as const) {
+  for (const f of ["name", "domain"] as const) {
     if (!m[f] || typeof m[f] !== "string") errs.push(`${f}: required string`);
   }
+  if (m.workflow !== undefined && (!m.workflow || typeof m.workflow !== "string")) errs.push("workflow: the name of a chain, or no such line at all");
   const taken = NOT_WORKERS.get(m.name ?? "");
   if (taken) errs.push(`name: "${m.name}" is taken — the journal keeps under it ${taken}`);
   if (m.name === ANYBODY) errs.push(`name: "${ANYBODY}" means every worker in the owner's list of connections, so no worker can have it`);
@@ -819,7 +825,7 @@ export function parseManifest(toml: string): CellManifest {
   const m: CellManifest = {
     name: cell.name ?? "",
     domain: cell.domain ?? "",
-    workflow: cell.workflow ?? "",
+    ...(cell.workflow !== undefined ? { workflow: cell.workflow } : {}),
     cell_contract_version: typeof cell.cell_contract_version === "number" ? cell.cell_contract_version : 1,
     ...(cell.cell_version !== undefined ? { cell_version: cell.cell_version } : {}),
     consumes: cell.consumes ?? [],

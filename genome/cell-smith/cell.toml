@@ -18,9 +18,8 @@
 
 name = "cell-smith"
 domain = "engineering"
-workflow = "cell-forge"
 cell_contract_version = 1
-cell_version = "0.6.0"
+cell_version = "0.6.1"
 consumes = ["task.cell.build_requested"]
 produces = ["task.cell.built"]
 
@@ -82,7 +81,7 @@ Then `docs/LAYERS.md` — the three layers and the rules — and a live sibling 
 THE REQUEST
   name:     {{input.name}}
   domain:   {{input.domain}}
-  workflow: {{input.workflow}}
+  workflow: {{input.workflow?}}
   consumes: {{input.consumes}}
   produces: {{input.produces}}
   purpose:  {{input.purpose}}
@@ -97,7 +96,8 @@ engine writes it for you:
 === end ===
 RETURN the complete cell as files; their names are paths inside the cell's folder (cell.toml, steps/judge.ts, …):
 
-  cell.toml     the manifest: name/domain/workflow, consumes/produces exactly as requested,
+  cell.toml     the manifest: name/domain, consumes/produces exactly as requested, workflow only when the request
+                names one (it is the chain the cell belongs to; without it leave the line out),
                 cell_contract_version = 1, concurrency = 1, needs[] listing only the medium ports you
                 use, effects[] listing only what this cell genuinely does (default: NONE), and steps[].
                 If any step can reach the model (ai|replay|shadow, or a code step that kept its prompt) you

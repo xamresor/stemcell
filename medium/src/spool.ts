@@ -11,7 +11,7 @@ import { openStore, type SqlDatabase } from "./sqlite.js";
 import { realClock } from "./clock.js";
 import { ClockWatermark } from "./clock-watermark.js";
 import { migrate, BUS_LADDER } from "./migrate.js";
-import type { Claimed, ClockPort, DeliveryPort, Untaken, Wire } from "./ports.js";
+import type { Claimed, ClockPort, DeliveryPort, Lying, Untaken, Wire } from "./ports.js";
 
 export interface SpoolOptions {
   /** base retry backoff in ms, doubling per attempt */
@@ -254,6 +254,31 @@ export class Spool implements DeliveryPort {
     return { count: r.n, ...(r.at === null ? {} : { nextMs: r.at }) };
   }
 
+  holding(): string[] {
+    const rows = this.db.prepare(`SELECT DISTINCT to_cell FROM messages WHERE status IN ('pending', 'waiting', 'processing') ORDER BY to_cell`).all() as { to_cell: string }[];
+    return rows.map((r) => r.to_cell);
+  }
+
+  lying(cell: string): Lying[] {
+    const rows = this.db
+      .prepare(`SELECT seq, type, idem_key AS idemKey, created_at AS createdMs, attempts FROM messages WHERE to_cell = ? AND status = 'pending' ORDER BY seq`)
+      .all(cell) as unknown as Lying[];
+    return rows.map((r) => ({ ...r }));
+  }
+
+  drop(cell: string, seqs: number[]): number[] {
+    const one = this.db.prepare(`UPDATE messages SET status = 'dropped' WHERE seq = ? AND to_cell = ? AND status = 'pending'`);
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const dropped = seqs.filter((seq) => Number(one.run(seq, cell).changes) > 0);
+      this.db.exec("COMMIT");
+      return dropped;
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
   deadCount(cell: string, sinceMs = 0): number {
     return (this.db.prepare(`SELECT COUNT(*) AS n FROM messages WHERE to_cell = ? AND status = 'dead' AND created_at >= ?`).get(cell, sinceMs) as { n: number }).n;
   }
@@ -275,7 +300,7 @@ export class Spool implements DeliveryPort {
   }
 
   /**
-   * Forget settled history: `done` messages and output rows older than the cutoff.
+   * Forget settled history: `done` and `dropped` messages and output rows older than the cutoff.
    *
    * Never touches pending, waiting, processing or dead. Unfinished work is still owed to someone, and a dead
    * letter is the only trace of a poison message — both must age out by being resolved, not by the
@@ -284,7 +309,7 @@ export class Spool implements DeliveryPort {
    * a forged cell before it is adopted.
    */
   prune(cutoffMs: number): { messages: number; outputs: number } {
-    const messages = Number(this.db.prepare(`DELETE FROM messages WHERE status = 'done' AND created_at < ?`).run(cutoffMs).changes);
+    const messages = Number(this.db.prepare(`DELETE FROM messages WHERE status IN ('done', 'dropped') AND created_at < ?`).run(cutoffMs).changes);
     const outputs = Number(this.db.prepare(`DELETE FROM outputs WHERE created_at < ?`).run(cutoffMs).changes);
     return { messages, outputs };
   }

@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { Ledger, SqliteJournal, collect } from "@stem-cell/medium";
+import { Ledger, Spool, SqliteJournal, collect } from "@stem-cell/medium";
 import { loadDayLimit } from "../../cell/src/config.js";
 import { humanInbox } from "../../cell/src/projections.js";
 import { canJail } from "../../cell/src/sandbox.js";
@@ -306,5 +306,47 @@ test("view makes a link for one person, lists who may look, and takes it back", 
   assert.match(cli(dir, ["view", "add", "x", "--pages", "office"]).out, /office is switched off here/);
   assert.equal(cli(dir, ["view", "remove", "marina"]).code, 0);
   assert.equal(cli(dir, ["view", "remove", "marina"]).code, 1);
+  done();
+});
+
+// Issue 3 on GitHub: a worker stood still, and 250 old scans lay in its queue (2026-12-24).
+test("queue shows what lies there, and drops the old part of it only when told twice", () => {
+  const { dir, done } = fresh();
+  assert.match(cli(dir, ["queue"]).out, /nothing lies in the queue/);
+  const at = (ago: number) => ({ clock: { now: () => Date.now() - ago, sleep: async () => {} } });
+  const HOUR = 3_600_000;
+  const scan = (key: string) => ({ idemKey: key, type: "task.leads.scan_due", body: "{}" });
+  const put = (ago: number, key: string, type = "task.leads.scan_due"): void => {
+    const bus = new Spool(join(dir, "out", "bus.sqlite"), at(ago));
+    bus.enqueue("sslv-it-collect", { ...scan(key), type });
+    bus.close();
+  };
+  put(5 * HOUR, "a");
+  put(4 * HOUR, "b");
+  put(4 * HOUR, "c", "task.leads.other");
+  put(0, "d");
+  const look = (): string[] => {
+    const bus = new Spool(join(dir, "out", "bus.sqlite"));
+    const keys = bus.lying("sslv-it-collect").map((l) => l.idemKey);
+    bus.close();
+    return keys;
+  };
+  assert.match(cli(dir, ["queue"]).out, /sslv-it-collect · 4 lying \(its limit is 20\)\n +3 × task\.leads\.scan_due/);
+
+  const which = ["queue", "drop", "sslv-it-collect", "--type", "task.leads.scan_due", "--older", "3h"];
+  const asked = cli(dir, which);
+  assert.match(asked.out, /would lose 2 message\(s\).*nothing has changed/);
+  assert.deepEqual([asked.code, look()], [0, ["a", "b", "c", "d"]]);
+
+  assert.match(cli(dir, [...which, "--yes"]).out, /lost 2 message\(s\)/);
+  assert.deepEqual(look(), ["c", "d"]);
+  const journal = new SqliteJournal(join(dir, "out", "events.sqlite"));
+  const [line, ...more] = journal.readRaw().filter((e) => e.kind === "queue_drop");
+  assert.deepEqual([line?.cell, line?.count, (line?.messages as { key: string }[]).map((x) => x.key), more.length], ["sslv-it-collect", 2, ["a", "b"], 0]);
+  assert.equal(journal.read().length, 0, "it is no step");
+  journal.close();
+
+  for (const wrong of [["queue", "drop"], ["queue", "--yes"], ["queue", "sslv-it-collect", "--older", "3h"], ["queue", "drop", "nobody"], [...which.slice(0, -1), "soon"]]) assert.equal(cli(dir, wrong).code, 1, wrong.join(" "));
+  assert.equal(look().length, 2);
   done();
 });

@@ -51,7 +51,7 @@ export const MCP_TOOLS: ToolDef[] = [
   {
     name: "workers",
     title: "Workers",
-    description: "The workers switched on here: what each takes and gives, its queue, dead messages, runs in the last hour, and how many of its runs wait for a person. Also money spent against the limit.",
+    description: "The workers switched on here, and the chains they form: what each takes and gives, its queue, dead messages, runs in the last hour, and how many of its runs wait for a person. Also money spent against the limit.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: READ_ONLY,
   },
@@ -99,10 +99,11 @@ function runTool(name: string, args: Json, d: McpDeps): Json {
       });
       return {
         cells: v.cells.map((c) => ({
-          name: c.name, domain: c.domain, consumes: c.consumes, produces: c.produces, backlog: c.backlog, dead: c.dead,
+          name: c.name, domain: c.domain, ...(c.workflow ? { workflow: c.workflow } : {}), consumes: c.consumes, produces: c.produces, backlog: c.backlog, dead: c.dead,
           runsLastHour: c.runsLastHour, waitingForAPerson: c.waitingForAPerson,
           ...(c.lastStatus ? { lastStatus: c.lastStatus } : {}), ...(c.lastEventTs ? { lastEventTs: c.lastEventTs } : {}),
         })),
+        chains: v.chains,
         totals: v.totals,
       };
     }

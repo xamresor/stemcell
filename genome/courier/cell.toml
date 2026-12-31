@@ -22,7 +22,6 @@
 
 name = "courier"
 domain = "comms"
-workflow = "letters"
 cell_contract_version = 1
 cell_version = "0.1.0"
 consumes = ["task.comms.send_requested", "task.human.decided", "task.comms.letter_due", "task.comms.answered"]

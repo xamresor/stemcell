@@ -25,7 +25,7 @@
 
 name = "sslv-it-collect"
 domain = "leads"
-workflow = "sslv-it-collect"
+workflow = "lead-hunt"
 cell_contract_version = 1
 cell_version = "0.1.1"
 consumes = ["task.leads.scan_due"]

@@ -23,7 +23,7 @@
 
 name = "contact-intake"
 domain = "crm"
-workflow = "contact-intake"
+workflow = "contact-book"
 cell_contract_version = 1
 cell_version = "0.2.0"
 consumes = ["task.crm.record_requested"]

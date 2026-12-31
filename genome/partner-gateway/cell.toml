@@ -19,7 +19,6 @@
 
 name = "partner-gateway"
 domain = "comms"
-workflow = "partner-bridge"
 cell_contract_version = 1
 cell_version = "0.1.0"
 consumes = ["task.partner.send_requested", "task.partner.parcel_came", "task.partner.receipt_due", "task.comms.mail_feed", "task.human.decided"]

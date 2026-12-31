@@ -23,7 +23,7 @@ export interface StepAnatomy {
 }
 export interface CellAnatomy {
   domain: string;
-  workflow: string;
+  workflow?: string;
   version?: string;
   consumes: string[];
   produces: string[];
@@ -93,7 +93,7 @@ export function cellAnatomy(orgRoot: string, instanceRoot: string, name: string,
   const config = loadLayeredConfig<Record<string, unknown>>(orgRoot, cellRoot, {}, { cellName: name, instanceRoot, refuseSecrets: false });
   return {
     domain: m.domain,
-    workflow: m.workflow,
+    ...(m.workflow ? { workflow: m.workflow } : {}),
     ...(m.cell_version ? { version: m.cell_version } : {}),
     consumes: m.consumes,
     produces: m.produces,

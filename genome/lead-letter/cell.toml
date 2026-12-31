@@ -15,7 +15,7 @@
 
 name = "lead-letter"
 domain = "leads"
-workflow = "lead-letter"
+workflow = "lead-hunt"
 cell_contract_version = 1
 cell_version = "0.3.0"
 consumes = ["task.leads.judged"]

@@ -32,6 +32,17 @@ export interface Untaken {
   sinceMs: number;
 }
 
+/** A message that lies in the queue and that nobody works on. */
+export interface Lying {
+  seq: number;
+  type: string;
+  idemKey: string;
+  /** clock ms */
+  createdMs: number;
+  /** how often it was tried already */
+  attempts: number;
+}
+
 export interface Claimed {
   seq: number;
   toCell: string;
@@ -93,12 +104,21 @@ export interface DeliveryPort {
   depth(cell: string): number;
   /** Messages that wait for a time they were given, and the time of the first one. */
   waiting(cell: string): { count: number; nextMs?: number };
+  /** The cells that owe anything: lying, in work, or waiting for its time. Also those that are switched off or gone. */
+  holding(): string[];
+  /** What lies there and is nobody's yet, oldest first. Not what is in work, nor what waits for a time it was given. */
+  lying(cell: string): Lying[];
+  /**
+   * A person does not want these done any more. Returns the ones that were still lying: what somebody has taken since
+   * `lying` was asked stays his. They stay in the store like the settled ones, so a repeat does not bring them back.
+   */
+  drop(cell: string, seqs: number[]): number[];
   /** Messages given up after every try: all of them, or those that came after `sinceMs`. */
   deadCount(cell: string, sinceMs?: number): number;
   recordOutput(fromCell: string, msg: Wire): void;
   lastOutputSeq(fromCell: string): number;
   outputsSince(fromCell: string, sinceSeq: number): { seq: number; body: string }[];
-  /** forget settled history; must never touch pending, processing or dead */
+  /** forget settled history, done or dropped; must never touch pending, processing or dead */
   prune(cutoffMs: number): { messages: number; outputs: number };
   close(): void;
 }

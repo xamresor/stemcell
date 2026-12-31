@@ -111,6 +111,7 @@ export { Registry, StaticRegistry, registryDrift, type AnyRegistry, type CellEnt
 export { OrganismRegistry, cellRootOf, findCells, linkEngine, ownGenomeDir, type BrokenCell, type FoundCell } from "./genomes.js";
 export { fanOut, type FanOut, type FanOutOptions } from "./routing.js";
 export { reportOf } from "./observe.js";
+export { chainsOf, type Chain } from "./chains.js";
 export type { DeedReport, HandedReport, ReportView, SavedReport, TroubleReport, WorkerReport } from "./view-report.js";
 export { VIEW_STEP, humanInbox, measuredStability, runsInLastHour, shadowEvidence, stability, type InboxItem, type ShadowEvidence } from "./projections.js";
 export { priceText, usd, type Spend, type TotalSpend } from "./spend.js";

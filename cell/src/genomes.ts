@@ -84,7 +84,7 @@ export function entryOf(m: CellManifest): CellEntry {
   return {
     name: m.name,
     domain: m.domain,
-    workflow: m.workflow,
+    ...(m.workflow ? { workflow: m.workflow } : {}),
     consumes: m.consumes,
     produces: m.produces,
     cell_contract_version: m.cell_contract_version,

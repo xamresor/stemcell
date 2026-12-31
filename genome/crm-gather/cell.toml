@@ -20,7 +20,7 @@
 
 name = "crm-gather"
 domain = "observability"
-workflow = "crm-gather"
+workflow = "contact-book"
 cell_contract_version = 1
 cell_version = "0.1.0"
 consumes = ["task.crm.refresh_due"]

@@ -20,7 +20,7 @@
 
 name = "contacts-import"
 domain = "crm"
-workflow = "contacts-import"
+workflow = "contact-book"
 cell_contract_version = 1
 cell_version = "0.2.0"
 consumes = ["task.crm.import_requested"]

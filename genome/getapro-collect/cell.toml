@@ -16,7 +16,7 @@
 
 name = "getapro-collect"
 domain = "leads"
-workflow = "getapro-collect"
+workflow = "lead-hunt"
 cell_contract_version = 1
 cell_version = "0.2.1"
 consumes = ["task.leads.getapro_scan_due"]

@@ -159,7 +159,7 @@ export default async function verify(ctx: StepContext): Promise<StepResult> {
       emit: [
         {
           type: "task.cell.built",
-          payload: { cell: manifest.name, domain: manifest.domain, workflow: manifest.workflow, steps: manifest.steps.map((s) => `${s.name}:${s.executor}`), tests: testFiles.length },
+          payload: { cell: manifest.name, domain: manifest.domain, ...(manifest.workflow ? { workflow: manifest.workflow } : {}), steps: manifest.steps.map((s) => `${s.name}:${s.executor}`), tests: testFiles.length },
           // the identity of the news is the cell that now exists, not the request that asked for it
           idempotency_key: `cell-built:${manifest.name}`,
         },

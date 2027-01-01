@@ -2,8 +2,8 @@
 @font-face{font-family:Geist;src:url(../fonts/Geist-Variable.woff2) format('woff2');font-weight:100 900;font-display:swap}
 @font-face{font-family:'Geist Mono';src:url(../fonts/GeistMono-Variable.woff2) format('woff2');font-weight:100 900;font-display:swap}
 /* night is the look at first; day is chosen with the button in the corner and kept in the browser */
-:root{color-scheme:dark;--bg:#1e0810;--bg-2:#2b151b;--wash:#38131a;--line:#4d2830;--text:#FBEEE8;--muted:#D6B5B0;--steel:#FF9A78;--old:#5D363D;--red:#E5343D;--glint:#73787c;--blend:color-dodge;--art:url(heat-dark.webp);--heat:linear-gradient(100deg,#EE5F8F 0%,#E5343D 24%,#F4752E 64%,#FFC24A 100%);--sans:Geist,ui-sans-serif,system-ui,sans-serif;--mono:'Geist Mono',ui-monospace,monospace}
-html.day{color-scheme:light;--bg:#fcf0e9;--bg-2:#fff9f4;--wash:#f8ddd0;--line:#e6c9bc;--text:#241014;--muted:#64434A;--steel:#B01F33;--old:#D9BFB4;--glint:#c2c8cc;--blend:color-burn;--art:url(heat-light.webp)}
+:root{color-scheme:dark;--bg:#1b0a0a;--bg-2:#2a1615;--wash:#331514;--line:#4a2b29;--text:#FBEEE8;--muted:#D6B8AE;--steel:#FF9A78;--old:#5A3A36;--red:#E5343D;--glint:#73787c;--blend:color-dodge;--art:url(heat-dark.webp);--heat:linear-gradient(100deg,#D2262F 0%,#E5343D 26%,#F4752E 66%,#FFC24A 100%);--sans:Geist,ui-sans-serif,system-ui,sans-serif;--mono:'Geist Mono',ui-monospace,monospace}
+html.day{color-scheme:light;--bg:#fbf2ea;--bg-2:#fffaf4;--wash:#f6e2d1;--line:#e4cdbc;--text:#231210;--muted:#634640;--steel:#B01F33;--old:#D9BFB4;--glint:#c2c8cc;--blend:color-burn;--art:url(heat-light.webp)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
 a{color:inherit;text-underline-offset:4px;text-decoration-thickness:1px}
@@ -22,14 +22,14 @@ main{background:linear-gradient(var(--bg),var(--wash) 45%,var(--bg) 78%,var(--wa
 .sky svg{display:block;margin:auto}
 .sky .sun,html.day .sky .moon{display:none}
 html.day .sky .sun{display:block}
-.edition{background:linear-gradient(100deg,#0d0507 0%,#2a0f16 55%,#b3243a 78%,#f4752e 92%,#ffc24a 100%);border-bottom-color:#63333a}
+.edition{background:linear-gradient(100deg,#0d0505 0%,#260d0e 78%,#5c2322 81.2%,#e5343d 81.5%,#f4752e 82%,#2a0e0f 82.3%,#120606 100%);border-bottom-color:#4a2b29}
 .edition a{color:#f3d9d2}
-.edition a:hover{background:#43222a;color:#fff}
-.edition a[aria-current]{border-color:transparent;background:var(--heat);color:#1b090d}
+.edition a:hover{background:#3d2220;color:#fff}
+.edition a[aria-current]{border-color:#d9a892;background:#fbeee8;color:#1b0a0a}
 .top nav a{min-width:36px;text-align:center}
 .top nav a[aria-current]{color:var(--text);text-decoration:underline;text-underline-offset:5px}
 .hero{position:relative;isolation:isolate;background:var(--bg);padding:44px 0 clamp(70px,10vw,130px);border-bottom:1px solid var(--line);overflow:hidden}
-.hero::before{content:"";position:absolute;inset:-20px -22% -20px 8%;z-index:-1;-webkit-mask-image:linear-gradient(90deg,transparent,#000 24%);mask-image:linear-gradient(90deg,transparent,#000 24%);background:var(--art) center/cover no-repeat}
+.hero::before{content:"";position:absolute;inset:-20px -22% -20px 8%;z-index:-1;-webkit-mask-image:linear-gradient(90deg,transparent,#000 24%);mask-image:linear-gradient(90deg,transparent,#000 24%);background:var(--art) center/cover no-repeat;filter:hue-rotate(6deg)}
 /* the blade drifts a little, and a soft light runs along it; the blend mode lights only the steel and the red */
 .hero::after{content:"";position:absolute;z-index:-1;top:0;bottom:0;left:0;width:45%;min-width:320px;pointer-events:none;background:linear-gradient(90deg,transparent,var(--glint),transparent);mix-blend-mode:var(--blend);-webkit-mask-image:linear-gradient(transparent, #000 30%, #000 60%, transparent);mask-image:linear-gradient(transparent, #000 30%, #000 60%, transparent);transform:translateX(-190%) skewX(-24deg)}
 @media (prefers-reduced-motion:no-preference){.hero::before{animation:drift 13s ease-in-out infinite alternate}.hero::after{animation:glint 20s ease-in-out infinite}}
@@ -49,7 +49,7 @@ h3{font-weight:500;font-size:20px;letter-spacing:-.01em;margin:0 0 6px}
 .bar i{display:block;height:14px;background:var(--old)}
 .bar .new{color:var(--text)}
 .bar .new i{background:var(--heat);clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,0 100%)}
-.get{margin:34px 0 26px;padding:20px 22px;max-width:960px;overflow-x:auto;border:1px solid #63333a;border-left:3px solid var(--red);border-radius:4px;background:#0d0507;font:14px/1.75 var(--mono);color:#f3d9d2}
+.get{margin:34px 0 26px;padding:20px 22px;max-width:960px;overflow-x:auto;border:1px solid #5a322e;border-left:3px solid var(--red);border-radius:4px;background:#0d0507;font:14px/1.75 var(--mono);color:#f3d9d2}
 .more{margin-top:16px}
 .same{max-width:40em;margin:44px 0 0;padding-left:16px;border-left:1px solid var(--steel);color:var(--muted)}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 64px}

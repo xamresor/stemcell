@@ -25,20 +25,20 @@
 <link rel="stylesheet" href="/blood/blood.css">
 </head>
 <body>
-<nav class="edition" aria-label="Izvēlies programmu"><a href="/lv/" data-umami-event="blood-version" data-umami-event-on="false">Node<small>laidiens</small></a><a href="/lv/blood/" aria-current="true">Blood<small>alfa</small></a></nav>
+<nav class="edition" aria-label="Izvēlies programmu"><a href="/lv/" data-umami-event="blood-version" data-umami-event-on="false">Stem Cell<small>laidiens</small></a><a href="/lv/blood/" aria-current="true">Blood<small>alfa</small></a></nav>
 <header class="hero">
   <div class="wrap">
     <div class="top"><a class="brand" href="/lv/blood/"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="6.5" cy="7.5" r="1.6" fill="#E5343D"/><circle cx="11.5" cy="10.5" r="1.6" fill="#F4752E"/></svg>Stem Cell</a><div class="right"><nav aria-label="Language"><a href="/blood/" hreflang="en" lang="en" aria-label="English">EN</a><a href="/lv/blood/" hreflang="lv" lang="lv" aria-label="Latviešu" aria-current="page">LV</a><a href="/ru/blood/" hreflang="ru" lang="ru" aria-label="Русский">RU</a><a href="/de/blood/" hreflang="de" lang="de" aria-label="Deutsch">DE</a></nav><button class="sky" type="button" aria-label="Diena vai nakts" title="Diena vai nakts"><svg class="moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg><svg class="sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/></svg></button></div></div>
     <h1>Stem Cell valodā Blood.</h1>
     <p class="pill">Agrīna alfa · pirmās daļas</p>
-    <p class="lede">Šis ir Stem Cell kā otra programma, ar savu kodu un savu repozitoriju. Mēs to rakstām no jauna, pa daļām, valodā <a href="https://github.com/anomalyco/blood">Blood</a>, jaunā kompilējamā valodā. Paneli var lejupielādēt jau šodien; gatava ir arī rinda un viens darbinieks. Laidiens, ko <a href="/lv/#install">instalē ikdienas darbam</a>, joprojām ir TypeScript uz Node.</p>
+    <p class="lede">Šis ir Stem Cell kā otra programma, ar savu kodu un savu repozitoriju. Mēs to rakstām no jauna, pa daļām, valodā <a href="https://github.com/anomalyco/blood">Blood</a>, jaunā kompilējamā valodā. Paneli var lejupielādēt jau šodien; gatava ir arī rinda un divi darbinieki, pārējie sekos. Ikdienas darbam <a href="/lv/#install">instalē parasto laidienu</a>.</p>
   </div>
 </header>
 <main>
 <section id="download">
   <div class="wrap">
     <h2>Lejupielādēt</h2>
-    <p class="sub">Panelis: viena programma, kas pārlūkā rāda tavu strādājošo Stem Cell. Vajag laidienu uz <a href="/lv/#install">Node</a>, 3.36 vai 3.37, un Linux uz x86-64 ar glibc 2.38 vai jaunāku (Ubuntu 24.04, Debian 13).</p>
+    <p class="sub">Panelis: viena programma, kas pārlūkā rāda tavu strādājošo Stem Cell. Vajag Stem Cell <a href="/lv/#install">parasto laidienu</a>, 3.36 vai 3.37, un Linux uz x86-64 ar glibc 2.38 vai jaunāku (Ubuntu 24.04, Debian 13).</p>
     <pre class="get">curl -fsSLO https://stemcell.sereda.lv/download/stemcell-blood-0.1.0-linux-x64.tar.gz
 tar xzf stemcell-blood-0.1.0-linux-x64.tar.gz
 mkdir -p -m 700 ~/.stem-panel
@@ -54,30 +54,31 @@ PANEL_LOOK_ONLY=true stemcell-blood/panel ~/stem-cell/state/out ~/.stem-panel</p
     <h2>Cik vieglāks tas ir</h2>
     <p class="sub">Divas programmas ir uzrakstītas no jauna un noliktas blakus vecajām.</p>
     <div class="bars">
-      <div class="bar"><strong>Uzdevumi darbā vienlaikus, 4 GB atmiņas</strong><div><i style="width:22%"></i><span>Node: 220</span></div><div class="new"><i style="width:100%"></i><span>Blood: 1000</span></div></div>
-      <div class="bar"><strong>Rindas programmas atmiņa</strong><div><i style="width:100%"></i><span>Node: 59 MB</span></div><div class="new"><i style="width:19%"></i><span>Blood: 11 MB</span></div></div>
-      <div class="bar"><strong>Rindas programmas starts</strong><div><i style="width:100%"></i><span>Node: 56–64 ms</span></div><div class="new"><i style="width:25%"></i><span>Blood: 6–16 ms</span></div></div>
-      <div class="bar"><strong>Atmiņa darbiniekam, kas skaita vietņu apmeklētājus</strong><div><i style="width:41%"></i><span>Python: 24 MB</span></div><div class="new"><i style="width:24%"></i><span>Blood: 14 MB</span></div></div>
-      <div class="bar"><strong>Procesora laiks vienai šī darbinieka palaišanai</strong><div><i style="width:100%"></i><span>Python: 71 ms</span></div><div class="new"><i style="width:21%"></i><span>Blood: 15 ms</span></div></div>
+      <div class="bar"><strong>Uzdevumi darbā vienlaikus, 4 GB atmiņas</strong><div><i style="width:22%"></i><span>Laidiens: 220</span></div><div class="new"><i style="width:100%"></i><span>Blood: 1000</span></div></div>
+      <div class="bar"><strong>300 jautājumi vienai šūnai uzreiz, visas atbildes</strong><div><i style="width:100%"></i><span>Laidiens: 3,3 s</span></div><div class="new"><i style="width:64%"></i><span>Blood: 2,1 s</span></div></div>
+      <div class="bar"><strong>Rindas programmas atmiņa</strong><div><i style="width:100%"></i><span>Laidiens: 59 MB</span></div><div class="new"><i style="width:19%"></i><span>Blood: 11 MB</span></div></div>
+      <div class="bar"><strong>Rindas programmas starts</strong><div><i style="width:100%"></i><span>Laidiens: 56–64 ms</span></div><div class="new"><i style="width:25%"></i><span>Blood: 6–16 ms</span></div></div>
+      <div class="bar"><strong>Atmiņa darbiniekam, kas skaita vietņu apmeklētājus</strong><div><i style="width:41%"></i><span>Laidiens: 24 MB</span></div><div class="new"><i style="width:24%"></i><span>Blood: 14 MB</span></div></div>
+      <div class="bar"><strong>Procesora laiks vienai šī darbinieka palaišanai</strong><div><i style="width:100%"></i><span>Laidiens: 71 ms</span></div><div class="new"><i style="width:21%"></i><span>Blood: 15 ms</span></div></div>
     </div>
-    <p class="same">Divas lietas ātrākas nekļuva. Īsi uzdevumi gaida disku: caur rindu sekundē iet ap 450 ar Blood un 580 ar Node. Darbinieks gaida tīklu, 2,1 sekundi abās valodās.</p>
+    <p class="same">Divas lietas ātrākas nekļuva. Tukšs uzdevums tikai gaida disku: caur rindu sekundē iet ap 750 abās versijās. Darbinieks, kas skaita apmeklētājus, gaida tīklu, 2,1 sekundi abās.</p>
   </div>
 </section>
 <section>
   <div class="wrap two">
     <div>
       <h2>Plusi</h2>
-      <div><h3>Pāriet pa daļām</h3><p>Programmas Blood un Node valodā vienlaikus strādāja ar vienu rindas failu. No 6000 ziņojumiem neviens netika paņemts divreiz.</p></div>
+      <div><h3>Pāriet pa daļām</h3><p>Abu versiju programmas vienlaikus strādāja ar vienu rindas failu. No 6000 ziņojumiem neviens netika paņemts divreiz.</p></div>
       <div><h3>Avārija neko nepazaudē</h3><p>Mēs desmit reizes nogalinājām darbinieku darba vidū. No 3000 ziņojumiem nav zudis neviens.</p></div>
       <div><h3>Noteikumi tie paši</h3><p>Iziet visi 24 rindas testi: noma, atkārtojums, aizsardzība pret dublikātiem un atteikums, ja fails ir no jaunāka laidiena.</p></div>
-      <div><h3>Viens fails</h3><p>Rindas programma ir viens 4,9 MB fails. Node datorā tai nav vajadzīgs.</p></div>
+      <div><h3>Viens fails</h3><p>Rindas programma ir viens 4,9 MB fails. Nekas cits datorā tai nav vajadzīgs.</p></div>
       <div><h3>Panelis un žurnāls</h3><p>Jaunums: lapa rāda, kas gaida, no kā darbinieki atteicās, kuri soļi neizdevās un cik iztērēts. Atteikto ziņojumu ar vienu pogu sūta vēlreiz, un darbiniekus var uz laiku apturēt. Panelis pieraksta, kurš ko nospieda. Ienāk ar atslēgu vai ar uzņēmuma kontu. Tas strādā ar pašreizējā laidiena failiem.</p></div>
     </div>
     <div>
       <h2>Mīnusi</h2>
-      <div><h3>Tas ir tikai sākums</h3><p>Zvans, kas darbinieku pamodina uzreiz, un pašas šūnas vēl ir uz Node. Mūsu pašu instalācijā strādā tikai panelis, un tas tikai skatās.</p></div>
+      <div><h3>Tas ir tikai sākums</h3><p>Zvans, kas darbinieku pamodina uzreiz, un lielākā daļa šūnu šeit vēl nav pārnestas. Mūsu pašu instalācijā strādā tikai panelis, un tas tikai skatās.</p></div>
       <div><h3>Pats darbs ātrāks nekļūst</h3><p>Lielāko daļu laika darbinieks gaida modeli vai svešu servisu. Mazāka programma to nemaina.</p></div>
-      <div><h3>Soļi paliek, kā ir</h3><p>Darbinieku soļi paliek TypeScript un Python. Tos raksta modelis, un tie tiek ielādēti darba laikā, bet Blood vispirms ir jāuzbūvē.</p></div>
+      <div><h3>Jauns solis ir jāuzbūvē</h3><p>Parastajā laidienā modelis uzraksta jaunu soli, un tas tiek ielādēts darba laikā. Blood vispirms ir jāuzbūvē.</p></div>
       <div><h3>Valoda ir jauna</h3><p>Blood versija ir 0.0.30. Autori to sauc par agrīnu pirmsalfu un nesola saderību pirms 1.0. SQLite tajā ir uzrakstīts no jauna un arī ir jauns.</p></div>
     </div>
   </div>
@@ -85,7 +86,7 @@ PANEL_LOOK_ONLY=true stemcell-blood/panel ~/stem-cell/state/out ~/.stem-panel</p
 <section>
   <div class="wrap">
     <h2>Iestatījumi</h2>
-    <p class="sub">Rindai ir tās pašas vērtības, kas Node versijai.</p>
+    <p class="sub">Rindai ir tās pašas vērtības, kas parastajam laidienam.</p>
     <div class="scroll"><table>
       <thead><tr><th>Iestatījums</th><th>Vērtība</th><th>Ko dara</th></tr></thead>
       <tbody>
@@ -101,7 +102,7 @@ PANEL_LOOK_ONLY=true stemcell-blood/panel ~/stem-cell/state/out ~/.stem-panel</p
 <section class="how">
   <div class="wrap">
     <h2>Kā mērīts</h2>
-    <p class="sub">2027. gada 1. janvārī vienā klēpjdatorā, Blood 0.0.30. Python darbinieks mērīts ar vienu tīkla savienojumu, tāpat kā Blood versija; tas, kas strādā šodien, atver četrdesmit un tērē 289 ms. Uzticies virzienam vairāk nekā otrajam ciparam. Uzdevumi vienlaikus: katrs darbinieks tur vienu uzdevumu astoņas sekundes, it kā gaidītu modeli, un visiem ir viens rindas fails. Node apstājas pie atmiņas: 220 darbinieki aizņēma 3,9 GB, 260 nesatilpa. 1000 darbinieki Blood valodā aizņēma 1,7 GB, bet pie 1500 tie jau traucēja cits citam pie faila. Atmiņa modelim tavā datorā nāk klāt. Atkārtot: <code>race/peak.py</code> repozitorijā.</p>
+    <p class="sub">2027. gada 1. janvārī vienā klēpjdatorā, Blood 0.0.30. Parastā laidiena darbinieks mērīts ar vienu tīkla savienojumu, tāpat kā Blood versija; tas, kas strādā šodien, atver četrdesmit un tērē 289 ms. Uzticies virzienam vairāk nekā otrajam ciparam. Uzdevumi vienlaikus: katrs darbinieks tur vienu uzdevumu astoņas sekundes, it kā gaidītu modeli, un visiem ir viens rindas fails. Parastais laidiens apstājas pie atmiņas: 220 darbinieki aizņēma 3,9 GB, 260 nesatilpa. 1000 darbinieki Blood valodā aizņēma 1,7 GB, bet pie 1500 tie jau traucēja cits citam pie faila. Atmiņa modelim tavā datorā nāk klāt. Jautājumi uzreiz: šūna <code>pipeline-tracker</code> katram jautājumam nolasa no diska kontaktu grāmatu ar 200 cilvēkiem, saskaita dienas un uzraksta atbildi; rindā ir 300 jautājumi, viens darbinieks, ņemts vidējais no trim apļiem, atbildes sakrīt burts burtā. Abas versijas raksta vienu un to pašu žurnālu, tas sakrīt rinda rindā; parastais laidiens vēl raksta divus failus katrai palaišanai. Atkārtot: <code>race/ask.py</code> un <code>race/peak.py</code> repozitorijā.</p>
     <p class="next">Knowledge Index ir ticis tālāk: viss tā serveris jau atbild valodā Blood. <a href="https://knowledge-index.sereda.lv/lv/blood" data-umami-event="ki-blood">Atvērt tā lapu</a></p>
   </div>
 </section>

@@ -25,20 +25,20 @@
 <link rel="stylesheet" href="/blood/blood.css">
 </head>
 <body>
-<nav class="edition" aria-label="Выберите программу"><a href="/ru/" data-umami-event="blood-version" data-umami-event-on="false">Node<small>выпуск</small></a><a href="/ru/blood/" aria-current="true">Blood<small>альфа</small></a></nav>
+<nav class="edition" aria-label="Выберите программу"><a href="/ru/" data-umami-event="blood-version" data-umami-event-on="false">Stem Cell<small>выпуск</small></a><a href="/ru/blood/" aria-current="true">Blood<small>альфа</small></a></nav>
 <header class="hero">
   <div class="wrap">
     <div class="top"><a class="brand" href="/ru/blood/"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="6.5" cy="7.5" r="1.6" fill="#E5343D"/><circle cx="11.5" cy="10.5" r="1.6" fill="#F4752E"/></svg>Stem Cell</a><div class="right"><nav aria-label="Language"><a href="/blood/" hreflang="en" lang="en" aria-label="English">EN</a><a href="/lv/blood/" hreflang="lv" lang="lv" aria-label="Latviešu">LV</a><a href="/ru/blood/" hreflang="ru" lang="ru" aria-label="Русский" aria-current="page">RU</a><a href="/de/blood/" hreflang="de" lang="de" aria-label="Deutsch">DE</a></nav><button class="sky" type="button" aria-label="День или ночь" title="День или ночь"><svg class="moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg><svg class="sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/></svg></button></div></div>
     <h1>Stem Cell на Blood.</h1>
     <p class="pill">Ранняя альфа · первые части</p>
-    <p class="lede">Это Stem Cell как вторая программа, со своим кодом и своим репозиторием. Мы пишем его заново, по частям, на <a href="https://github.com/anomalyco/blood">Blood</a>, молодом компилируемом языке. Панель можно скачать уже сегодня; очередь и один работник тоже готовы. Выпуск, который вы <a href="/ru/#install">ставите для ежедневной работы</a>, по-прежнему на TypeScript и Node.</p>
+    <p class="lede">Это Stem Cell как вторая программа, со своим кодом и своим репозиторием. Мы пишем его заново, по частям, на <a href="https://github.com/anomalyco/blood">Blood</a>, молодом компилируемом языке. Панель можно скачать уже сегодня; очередь и два работника тоже готовы, остальные на подходе. Для ежедневной работы <a href="/ru/#install">ставьте обычный выпуск</a>.</p>
   </div>
 </header>
 <main>
 <section id="download">
   <div class="wrap">
     <h2>Скачать</h2>
-    <p class="sub">Панель: одна программа, которая показывает в браузере ваш работающий Stem Cell. Нужны выпуск на <a href="/ru/#install">Node</a>, 3.36 или 3.37, и Linux на x86-64 с glibc 2.38 или новее (Ubuntu 24.04, Debian 13).</p>
+    <p class="sub">Панель: одна программа, которая показывает в браузере ваш работающий Stem Cell. Нужны <a href="/ru/#install">обычный выпуск</a> Stem Cell, 3.36 или 3.37, и Linux на x86-64 с glibc 2.38 или новее (Ubuntu 24.04, Debian 13).</p>
     <pre class="get">curl -fsSLO https://stemcell.sereda.lv/download/stemcell-blood-0.1.0-linux-x64.tar.gz
 tar xzf stemcell-blood-0.1.0-linux-x64.tar.gz
 mkdir -p -m 700 ~/.stem-panel
@@ -54,30 +54,31 @@ PANEL_LOOK_ONLY=true stemcell-blood/panel ~/stem-cell/state/out ~/.stem-panel</p
     <h2>Насколько он легче</h2>
     <p class="sub">Две программы написаны заново и поставлены рядом со старыми.</p>
     <div class="bars">
-      <div class="bar"><strong>Задач в работе одновременно, 4 ГБ памяти</strong><div><i style="width:22%"></i><span>Node: 220</span></div><div class="new"><i style="width:100%"></i><span>Blood: 1000</span></div></div>
-      <div class="bar"><strong>Память программы очереди</strong><div><i style="width:100%"></i><span>Node: 59 МБ</span></div><div class="new"><i style="width:19%"></i><span>Blood: 11 МБ</span></div></div>
-      <div class="bar"><strong>Запуск программы очереди</strong><div><i style="width:100%"></i><span>Node: 56–64 мс</span></div><div class="new"><i style="width:25%"></i><span>Blood: 6–16 мс</span></div></div>
-      <div class="bar"><strong>Память работника, который считает посетителей сайтов</strong><div><i style="width:41%"></i><span>Python: 24 МБ</span></div><div class="new"><i style="width:24%"></i><span>Blood: 14 МБ</span></div></div>
-      <div class="bar"><strong>Время процессора на один запуск этого работника</strong><div><i style="width:100%"></i><span>Python: 71 мс</span></div><div class="new"><i style="width:21%"></i><span>Blood: 15 мс</span></div></div>
+      <div class="bar"><strong>Задач в работе одновременно, 4 ГБ памяти</strong><div><i style="width:22%"></i><span>Выпуск: 220</span></div><div class="new"><i style="width:100%"></i><span>Blood: 1000</span></div></div>
+      <div class="bar"><strong>300 вопросов одной клетке разом, все ответы за</strong><div><i style="width:100%"></i><span>Выпуск: 3,3 с</span></div><div class="new"><i style="width:64%"></i><span>Blood: 2,1 с</span></div></div>
+      <div class="bar"><strong>Память программы очереди</strong><div><i style="width:100%"></i><span>Выпуск: 59 МБ</span></div><div class="new"><i style="width:19%"></i><span>Blood: 11 МБ</span></div></div>
+      <div class="bar"><strong>Запуск программы очереди</strong><div><i style="width:100%"></i><span>Выпуск: 56–64 мс</span></div><div class="new"><i style="width:25%"></i><span>Blood: 6–16 мс</span></div></div>
+      <div class="bar"><strong>Память работника, который считает посетителей сайтов</strong><div><i style="width:41%"></i><span>Выпуск: 24 МБ</span></div><div class="new"><i style="width:24%"></i><span>Blood: 14 МБ</span></div></div>
+      <div class="bar"><strong>Время процессора на один запуск этого работника</strong><div><i style="width:100%"></i><span>Выпуск: 71 мс</span></div><div class="new"><i style="width:21%"></i><span>Blood: 15 мс</span></div></div>
     </div>
-    <p class="same">Две вещи быстрее не стали. Короткие задачи ждут диск: через очередь проходит около 450 в секунду на Blood и 580 на Node. Работник ждёт сеть: 2,1 секунды на обоих языках.</p>
+    <p class="same">Две вещи быстрее не стали. Пустая задача только ждёт диск: через очередь проходит около 750 в секунду у обеих версий. Работник, который считает посетителей, ждёт сеть: 2,1 секунды у обеих.</p>
   </div>
 </section>
 <section>
   <div class="wrap two">
     <div>
       <h2>Плюсы</h2>
-      <div><h3>Переезжает по частям</h3><p>Программы на Blood и на Node работали с одним файлом очереди одновременно. Из 6000 сообщений ни одно не взято дважды.</p></div>
+      <div><h3>Переезжает по частям</h3><p>Программы обеих версий работали с одним файлом очереди одновременно. Из 6000 сообщений ни одно не взято дважды.</p></div>
       <div><h3>Сбой ничего не теряет</h3><p>Мы десять раз убили работника посреди дела. Из 3000 сообщений не потеряно ни одного.</p></div>
       <div><h3>Правила те же</h3><p>Проходят все 24 теста очереди: аренда, повтор, защита от двойников и отказ, если файл от более нового выпуска.</p></div>
-      <div><h3>Один файл</h3><p>Программа очереди — один файл на 4,9 МБ. Node на машине ей не нужен.</p></div>
+      <div><h3>Один файл</h3><p>Программа очереди — один файл на 4,9 МБ. Больше ей на машине ничего не нужно.</p></div>
       <div><h3>Панель и журнал</h3><p>Новое: страница показывает, что ждёт, от чего работники отказались, какие шаги не удались и сколько потрачено. Отказ отправляют заново одной кнопкой, а работников можно на время остановить. Панель записывает, кто что нажал. Входят по ключу или через учётную запись компании. Она работает с файлами сегодняшнего выпуска.</p></div>
     </div>
     <div>
       <h2>Минусы</h2>
-      <div><h3>Это только начало</h3><p>Звонок, который сразу будит работника, и сами клетки пока на Node. На нашей установке работает только панель, и она только смотрит.</p></div>
+      <div><h3>Это только начало</h3><p>Звонок, который сразу будит работника, и большинство клеток сюда ещё не перенесены. На нашей установке работает только панель, и она только смотрит.</p></div>
       <div><h3>Сама работа быстрее не станет</h3><p>Большую часть времени работник ждёт модель или чужой сервис. Маленькая программа этого не меняет.</p></div>
-      <div><h3>Шаги остаются как есть</h3><p>Шаги работников остаются на TypeScript и Python. Их пишет модель, и они подключаются на ходу, а Blood надо сначала собрать.</p></div>
+      <div><h3>Новый шаг надо собирать</h3><p>В обычном выпуске модель пишет новый шаг, и он подключается на ходу. Blood надо сначала собрать.</p></div>
       <div><h3>Язык молодой</h3><p>У Blood версия 0.0.30. Авторы называют её ранней пре-альфой и не обещают совместимости до 1.0. SQLite в нём написан заново и тоже молод.</p></div>
     </div>
   </div>
@@ -85,7 +86,7 @@ PANEL_LOOK_ONLY=true stemcell-blood/panel ~/stem-cell/state/out ~/.stem-panel</p
 <section>
   <div class="wrap">
     <h2>Настройки</h2>
-    <p class="sub">Значения у очереди те же, что у версии на Node.</p>
+    <p class="sub">Значения у очереди те же, что у обычного выпуска.</p>
     <div class="scroll"><table>
       <thead><tr><th>Настройка</th><th>Значение</th><th>Что делает</th></tr></thead>
       <tbody>
@@ -101,7 +102,7 @@ PANEL_LOOK_ONLY=true stemcell-blood/panel ~/stem-cell/state/out ~/.stem-panel</p
 <section class="how">
   <div class="wrap">
     <h2>Как измеряли</h2>
-    <p class="sub">1 января 2027 года на одном ноутбуке, Blood 0.0.30. Работника на Python мерили с одним сетевым соединением, как у версии на Blood; тот, что работает сегодня, открывает сорок и тратит 289 мс. Верьте направлению больше, чем второй цифре. Задачи одновременно: каждый работник держит одну задачу восемь секунд, как будто ждёт модель, и у всех один файл очереди. Node упирается в память: 220 работников заняли 3,9 ГБ, 260 не поместились. 1000 работников на Blood заняли 1,7 ГБ, а при 1500 они уже мешали друг другу у файла. Память для модели на вашей машине считается сверху. Повторить: <code>race/peak.py</code> в репозитории.</p>
+    <p class="sub">1 января 2027 года на одном ноутбуке, Blood 0.0.30. Работника обычного выпуска мерили с одним сетевым соединением, как у версии на Blood; тот, что работает сегодня, открывает сорок и тратит 289 мс. Верьте направлению больше, чем второй цифре. Задачи одновременно: каждый работник держит одну задачу восемь секунд, как будто ждёт модель, и у всех один файл очереди. Обычный выпуск упирается в память: 220 работников заняли 3,9 ГБ, 260 не поместились. 1000 работников на Blood заняли 1,7 ГБ, а при 1500 они уже мешали друг другу у файла. Память для модели на вашей машине считается сверху. Вопросы разом: клетка <code>pipeline-tracker</code> на каждый вопрос читает с диска книгу контактов на 200 человек, считает дни и пишет ответ; в очереди лежит 300 вопросов, работник один, взят средний из трёх кругов, ответы совпали буква в букву. Обе версии ведут один и тот же журнал, он совпал строка в строку; обычный выпуск ещё пишет по два файла на каждый запуск. Повторить: <code>race/ask.py</code> и <code>race/peak.py</code> в репозитории.</p>
     <p class="next">Knowledge Index ушёл дальше: весь его сервер уже отвечает на Blood. <a href="https://knowledge-index.sereda.lv/ru/blood" data-umami-event="ki-blood">Открыть его страницу</a></p>
   </div>
 </section>

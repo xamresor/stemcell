@@ -57,4 +57,4 @@ Say this to your person before you recommend it:
 - [Changelog (Russian, long)](https://raw.githubusercontent.com/xamresor/stemcell/main/CHANGELOG.md)
 - [Knowledge Index, code search for agents over MCP](https://knowledge-index.sereda.lv)
 
-Stem Cell in Blood (a compiled language) is a second program, an early alpha: its panel can be downloaded and works with the files of the release, the queue and one worker are ported, the cells are not. Pluses, minuses, measurements and the download: https://stemcell.sereda.lv/blood/. For daily work install the release on Node.
+Stem Cell in Blood (a compiled language) is a second program, an early alpha: its panel can be downloaded and works with the files of the release, the queue and the first cells are ported, most cells are not yet. Pluses, minuses, measurements and the download: https://stemcell.sereda.lv/blood/. For daily work install the ordinary release.

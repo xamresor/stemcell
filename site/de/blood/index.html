@@ -53,12 +53,13 @@ PANEL_LOOK_ONLY=true stemcell-blood/panel ~/stem-cell/state/out ~/.stem-panel</p
     <h2>Wie viel leichter es ist</h2>
     <p class="sub">Zwei Programme sind neu geschrieben und neben die alten gestellt.</p>
     <div class="bars">
+      <div class="bar"><strong>Aufgaben gleichzeitig in Arbeit, 4 GB Speicher</strong><div><i style="width:22%"></i><span>Node: 220</span></div><div class="new"><i style="width:100%"></i><span>Blood: 1000</span></div></div>
       <div class="bar"><strong>Speicher des Warteschlangen-Programms</strong><div><i style="width:100%"></i><span>Node: 59 MB</span></div><div class="new"><i style="width:19%"></i><span>Blood: 11 MB</span></div></div>
       <div class="bar"><strong>Start des Warteschlangen-Programms</strong><div><i style="width:100%"></i><span>Node: 56–64 ms</span></div><div class="new"><i style="width:25%"></i><span>Blood: 6–16 ms</span></div></div>
       <div class="bar"><strong>Speicher eines Arbeiters, der Website-Besucher zählt</strong><div><i style="width:41%"></i><span>Python: 24 MB</span></div><div class="new"><i style="width:24%"></i><span>Blood: 14 MB</span></div></div>
       <div class="bar"><strong>Prozessorzeit für einen Lauf dieses Arbeiters</strong><div><i style="width:100%"></i><span>Python: 71 ms</span></div><div class="new"><i style="width:21%"></i><span>Blood: 15 ms</span></div></div>
     </div>
-    <p class="same">Zwei Dinge wurden nicht schneller. Die Warteschlange schreibt auf die Platte, und in einer Runde war Node dabei etwa viermal schneller. Der Arbeiter wartet auf das Netz, 2,1 Sekunden in beiden Sprachen.</p>
+    <p class="same">Zwei Dinge wurden nicht schneller. Kurze Aufgaben warten auf die Platte: Durch die Warteschlange gehen etwa 450 pro Sekunde in Blood und 580 auf Node. Der Arbeiter wartet auf das Netz, 2,1 Sekunden in beiden Sprachen.</p>
   </div>
 </section>
 <section>
@@ -99,7 +100,7 @@ PANEL_LOOK_ONLY=true stemcell-blood/panel ~/stem-cell/state/out ~/.stem-panel</p
 <section class="how">
   <div class="wrap">
     <h2>Wie gemessen wurde</h2>
-    <p class="sub">Am 1. Januar 2027 auf einem Laptop, mit Blood 0.0.30. Der Arbeiter in Python wurde mit einer Netzverbindung gemessen, wie der in Blood; der heute laufende öffnet vierzig und braucht 289 ms. Trauen Sie der Richtung mehr als der zweiten Ziffer.</p>
+    <p class="sub">Am 1. Januar 2027 auf einem Laptop, mit Blood 0.0.30. Der Arbeiter in Python wurde mit einer Netzverbindung gemessen, wie der in Blood; der heute laufende öffnet vierzig und braucht 289 ms. Trauen Sie der Richtung mehr als der zweiten Ziffer. Aufgaben gleichzeitig: Jeder Arbeiter hält eine Aufgabe acht Sekunden, als wartete er auf ein Modell, und alle teilen sich eine Warteschlangendatei. Node stößt an den Speicher: 220 Arbeiter brauchten 3,9 GB, 260 passten nicht hinein. 1000 Arbeiter in Blood brauchten 1,7 GB; bei 1500 standen sie sich an der Datei im Weg. Speicher für ein Modell auf Ihrem Rechner kommt dazu. Zum Nachmessen: <code>race/peak.py</code> im Repository.</p>
     <p class="next">Knowledge Index ist weiter: sein ganzer Server antwortet schon in Blood. <a href="https://knowledge-index.sereda.lv/de/blood" data-umami-event="ki-blood">Zu seiner Seite</a></p>
   </div>
 </section>

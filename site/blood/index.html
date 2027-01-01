@@ -53,12 +53,13 @@ PANEL_LOOK_ONLY=true stemcell-blood/panel ~/stem-cell/state/out ~/.stem-panel</p
     <h2>How much lighter it is</h2>
     <p class="sub">Two programs were written again and put next to the old ones.</p>
     <div class="bars">
+      <div class="bar"><strong>Tasks in work at the same moment, 4 GB of memory</strong><div><i style="width:22%"></i><span>Node: 220</span></div><div class="new"><i style="width:100%"></i><span>Blood: 1000</span></div></div>
       <div class="bar"><strong>Memory of the queue program</strong><div><i style="width:100%"></i><span>Node: 59 MB</span></div><div class="new"><i style="width:19%"></i><span>Blood: 11 MB</span></div></div>
       <div class="bar"><strong>Start of the queue program</strong><div><i style="width:100%"></i><span>Node: 56–64 ms</span></div><div class="new"><i style="width:25%"></i><span>Blood: 6–16 ms</span></div></div>
       <div class="bar"><strong>Memory of a worker that counts site visitors</strong><div><i style="width:41%"></i><span>Python: 24 MB</span></div><div class="new"><i style="width:24%"></i><span>Blood: 14 MB</span></div></div>
       <div class="bar"><strong>Processor time of one run of that worker</strong><div><i style="width:100%"></i><span>Python: 71 ms</span></div><div class="new"><i style="width:21%"></i><span>Blood: 15 ms</span></div></div>
     </div>
-    <p class="same">Two things did not get faster. The queue writes to disk, and in one round Node was about four times faster at it. The worker waits for the network, 2.1 seconds in both languages.</p>
+    <p class="same">Two things did not get faster. Short tasks wait for the disk: about 450 a second go through the queue in Blood and 580 on Node. The worker waits for the network, 2.1 seconds in both languages.</p>
   </div>
 </section>
 <section>
@@ -99,7 +100,7 @@ PANEL_LOOK_ONLY=true stemcell-blood/panel ~/stem-cell/state/out ~/.stem-panel</p
 <section class="how">
   <div class="wrap">
     <h2>How it was measured</h2>
-    <p class="sub">On 1 January 2027 on one laptop, with Blood 0.0.30. The worker on Python was measured with one network connection, like the one in Blood; the worker that runs today opens forty and needs 289 ms. Trust the direction more than the second digit.</p>
+    <p class="sub">On 1 January 2027 on one laptop, with Blood 0.0.30. The worker on Python was measured with one network connection, like the one in Blood; the worker that runs today opens forty and needs 289 ms. Trust the direction more than the second digit. Tasks at the same moment: each worker keeps one task for eight seconds, as if it waited for a model, and all share one queue file. Node stops at the memory: 220 workers took 3.9 GB, 260 did not fit. 1000 workers in Blood took 1.7 GB; with 1500 they got in each other’s way at the file. What a model on your own machine needs comes on top. Repeat it: <code>race/peak.py</code> in the repository.</p>
     <p class="next">Knowledge Index has gone further: its whole server already answers in Blood. <a href="https://knowledge-index.sereda.lv/blood" data-umami-event="ki-blood">See its page</a></p>
   </div>
 </section>

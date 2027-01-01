@@ -25,7 +25,7 @@ announce that it is done. This part is written once and is the same for all.
 **The third is the worker itself.** Its steps: one step may think with a model, another may be plain code.
 Everything specific to one job lives here and only here.
 
-The point of the split: a new job means one new third-level folder. The queue, the money, the records, the
+Thanks to this split a new job means one new third-level folder. The queue, the money, the records, the
 restart and the checks are already there.
 
 ## How workers talk
@@ -44,33 +44,34 @@ Workers run at the same time and independently. Each does only what it was made 
 
 ## Why you can trust it
 
-**Files decide, not words.** After a step that thought with a model comes a step that opens the files and
-looks: they exist, they are not empty, they hold text and not placeholders. If the model said "done" and the
-disk is empty, the work counts as unfinished. The model's word decides nothing.
+**The result is checked in the files.** After a step with a model comes a step of plain code. It opens the files and
+looks whether they exist, whether they are empty and whether placeholders were left in the text. If the model said
+"done" and there is no file, the work counts as unfinished.
 
 **What is unclear goes to a person.** If the task does not say what was meant, the worker does not guess. It
-writes "unclear", and that becomes a question with a name and a deadline. A missed deadline allows nothing:
-silence is not consent.
+writes "unclear", and a named person gets a question with a deadline. If they do not answer in time, nothing is
+allowed.
 
 **The machine grants permissions, not the worker.** Anything outside the worker's own folder (send a letter,
-write into another directory, hand a text to the model) must be declared in advance. The machine lists what is
-allowed. If the two do not match, the worker does not start at all.
+write into another directory, hand a text to the model) must be declared in advance. The machine has a list
+of what is allowed. If the worker asks for more, it does not start.
 
 **Money is held in advance.** Before a call to the model the wallet reserves a sum; after the call it charges
 what was really spent. There is a limit for one run, for one day and for everything together. With no money
 left, the worker goes to sleep. It does not go into debt. When nobody named the price of a call, the report says
-"price unknown" and the whole reserve counts as spent. A zero there would be untrue.
+"price unknown" and the whole reserve counts as spent.
 
 **What is done is not done twice.** The power may go in the middle of a job. The worker then goes on from the
 last step it finished: an answer it has saved is not bought again, and a letter that went is not sent again.
-There is one moment nobody can judge: the power went while the letter was being sent. Then nothing is sent, and
-a person is asked to look.
+If
+the power went in the very second a letter was being sent, there is no way to know whether it left. Then it is not
+sent again, and a person is asked to look.
 
 **When the model cannot be asked, the work waits.** Its limit is reached, the service is down, nobody has logged
 in: the job goes back into the queue and does not count as failed.
 
-**Every step is written down.** What ran, how long it took, what it cost, how it ended. Every report is a
-reading of this journal, not a separate counter somebody keeps by hand. Anything that looks like a password or a
+**Every step is written down.** What ran, how long it took, what it cost, how it ended. Every report is
+counted from this journal; nobody keeps numbers by hand. Anything that looks like a password or a
 key is hidden before it gets into the journal.
 
 **You can tell it what to do differently.** One line in your own words, "never take work in another city", and
@@ -97,10 +98,10 @@ Most questions put to a model repeat. So a step that thinks gets rewritten as pl
 call to the model is gone.
 
 A model writes this code itself, from the answers it gave before. Every third answer is kept back, and the code has to
-pass an exam on those. It may say "not sure" there; it may not be wrong. Then it runs silently next to the model and
-the answers are compared. The goal: of the last fifty answers of the code, 95% are the same as the model's. When it is
-there, you are asked whether the code shall answer. The model goes on checking some of its answers, more of them at first.
-If the code is wrong more often later, the step goes back to the model.
+pass an exam on those. In the exam it may answer "not sure", but it must not be wrong. Then it runs silently next to
+the model and the answers are compared. The goal: of the last fifty answers of the code, 95% are the same as the
+model's. When it is there, you are asked whether the code shall answer. The model goes on checking some of its
+answers, more of them at first. If the code is wrong more often later, the step goes back to the model.
 
 The code is written after every twenty answers of the model, each time with more to learn from, until it can give them
 all. Some steps cannot be written as rules. When five tries in a row have brought nothing, the step gets a mark that says
@@ -134,7 +135,7 @@ not, nothing is switched and the previous version keeps running. After the insta
 remembered, so a later manual edit shows up.
 
 Everything the workers know can be put into one file that opens with a password, every night if you like. From that
-file they come to life on another machine, with what they were in the middle of.
+file you can restore them on another machine, together with unfinished work.
 
 ## Who else may look, and who may send work
 
@@ -158,8 +159,8 @@ The engineering version with the reasons is in `docs/LAYERS.md`. Here is the sam
 4. **Their version is not our version.** Every stored message records which version of the format it was made
    with, so an old message can still be read a year later.
 5. **Everything declared is in the worker's description.** What it needs, what it gives, what it is allowed,
-   how to check it is ready. A declaration visible only in the code is a declaration people forget.
-6. **A signature is a label, not a lock.** It says where the worker came from and that nothing changed on the
+   how to check it is ready. If it is visible only in the code, people forget it.
+6. **What a signature gives.** It says where the worker came from and that nothing changed on the
    way. It does not protect against the owner of the machine and should not: the server is theirs.
 7. **The smith reads the shape, not the content.** When a new worker is being built, the builder sees field
    names, types and counts. It does not see rows from someone's database or the text of letters. The other smith, who
@@ -215,7 +216,7 @@ The engineering version with the reasons is in `docs/LAYERS.md`. Here is the sam
 | door | the one entry point through which the workers' pages are seen |
 | step | one action inside a worker: think with a model or run code |
 
-## What is not here, said honestly
+## What is not here
 
 There is one owner, who is also the operator. Others can look, and there are no roles between "looks" and "may do
 everything". There is no spreading across several machines: an install moves, it does not grow over two.

@@ -190,10 +190,10 @@ de Modell
 lv tu
 ru вы
 de Sie
-@Nothing is sent until step 5 says so. Silence does not count as yes.
-lv Nekas netiek nosūtīts, kamēr 5. solis to neatļauj. Klusēšana nav piekrišana.
-ru Ничего не уходит, пока это не разрешит шаг 5. Молчание не считается согласием.
-de Nichts geht hinaus, bevor Schritt 5 es erlaubt. Schweigen gilt nicht als Ja.
+@Nothing goes out until you allow it at step 5. If you do not answer, the reply simply is not sent.
+lv Kamēr 5. solī neatļausi, nekas netiks nosūtīts. Ja neatbildēsi, vēstule vienkārši neaizies.
+ru Пока вы не разрешите отправку на шаге 5, ничего не уйдёт. Если не ответите, письмо просто не отправится.
+de Solange Sie es in Schritt 5 nicht erlauben, geht nichts hinaus. Antworten Sie nicht, wird die Antwort einfach nicht verschickt.
 @The model's word is not proof.
 lv Modeļa vārds nav pierādījums.
 ru Слово модели не доказательство.
@@ -206,18 +206,18 @@ de Die Regeln liegen außerhalb des Modells, im Code, den alle Arbeiter teilen.
 lv Izšķir faili
 ru Решают файлы
 de Dateien entscheiden
-@After a model step, code opens the files and checks them. If the model says "done" and the disk is empty, the work is not done.
-lv Pēc modeļa soļa kods atver failus un tos pārbauda. Ja modelis saka „gatavs”, bet diskā nekā nav, darbs nav izdarīts.
-ru После шага модели код открывает файлы и проверяет их. Если модель говорит «готово», а на диске пусто, работа не сделана.
-de Nach einem Modellschritt öffnet Code die Dateien und prüft sie. Sagt das Modell „fertig“ und die Platte ist leer, ist die Arbeit nicht getan.
+@After a model step, ordinary code opens the files and checks them. If the model says it is done but there is no file, the step counts as failed.
+lv Pēc modeļa soļa parasts kods atver failus un tos pārbauda. Ja modelis saka, ka viss gatavs, bet faila nav, solis skaitās neizdevies.
+ru После шага модели обычный код открывает файлы и проверяет их. Если модель говорит, что всё готово, а файла нет, шаг считается неудачным.
+de Nach einem Modellschritt öffnet gewöhnlicher Code die Dateien und prüft sie. Sagt das Modell, es sei fertig, und die Datei fehlt, gilt der Schritt als fehlgeschlagen.
 @A person decides what is unclear
 lv Neskaidro izlemj cilvēks
 ru Неясное решает человек
 de Unklares entscheidet ein Mensch
-@An unclear task becomes a question with a name and a deadline. A missed deadline approves nothing.
-lv Neskaidrs uzdevums kļūst par jautājumu ar vārdu un termiņu. Nokavēts termiņš neko neatļauj.
-ru Неясная задача становится вопросом с именем и сроком. Пропущенный срок ничего не разрешает.
-de Eine unklare Aufgabe wird zur Frage mit Namen und Frist. Eine verpasste Frist erlaubt nichts.
+@If a task is unclear, the worker asks a named person and sets a deadline. If nobody answers in time, the task stays unapproved.
+lv Ja uzdevums nav skaidrs, darbinieks pajautā konkrētam cilvēkam un norāda termiņu. Ja laikus neviens neatbild, uzdevums paliek neapstiprināts.
+ru Если задача неясна, работник задаёт вопрос конкретному человеку и ставит срок. Если вовремя никто не ответил, задача остаётся неодобренной.
+de Ist eine Aufgabe unklar, fragt der Arbeiter eine bestimmte Person und setzt eine Frist. Antwortet niemand rechtzeitig, bleibt die Aufgabe ohne Freigabe.
 @The machine grants access
 lv Piekļuvi dod dators
 ru Доступ даёт машина
@@ -230,18 +230,18 @@ de Mails senden, außerhalb des eigenen Ordners schreiben oder Text an ein Model
 lv Nauda tiek atlikta iepriekš
 ru Деньги откладываются заранее
 de Das Geld wird vorher reserviert
-@Before every model call the cost is reserved, after it the real amount is charged. With nothing left, the worker sleeps.
-lv Pirms katra modeļa izsaukuma summa tiek rezervēta, pēc tā norakstīta īstā. Ja nekas nav palicis, darbinieks guļ.
-ru Перед каждым вызовом модели сумма резервируется, после него списывается настоящая. Если денег не осталось, работник спит.
-de Vor jedem Modellaufruf werden die Kosten reserviert, danach wird der echte Betrag abgebucht. Ist nichts mehr da, schläft der Arbeiter.
+@The cost is reserved before every model call, and the real amount is charged after it. When the budget runs out, the worker stops until there is money again.
+lv Pirms katra modeļa izsaukuma summa tiek rezervēta, pēc tā noraksta īsto. Kad budžets beidzies, darbinieks apstājas, līdz nauda atkal ir.
+ru Перед каждым вызовом модели сумма резервируется, а после списывается настоящая. Когда бюджет кончился, работник останавливается, пока деньги не появятся снова.
+de Vor jedem Modellaufruf werden die Kosten reserviert, danach wird der echte Betrag abgebucht. Ist das Budget aufgebraucht, hält der Arbeiter an, bis wieder Geld da ist.
 @A worker is one folder.
 lv Darbinieks ir viena mape.
 ru Работник это одна папка.
 de Ein Arbeiter ist ein Ordner.
-@What it takes, what it gives, its settings, its steps and its tests. No shared code inside. Everything else is written once for all workers.
-lv Ko tas saņem, ko nodod, tā iestatījumi, soļi un testi. Kopīga koda iekšā nav. Viss pārējais uzrakstīts vienreiz visiem darbiniekiem.
-ru Что он берёт, что отдаёт, его настройки, шаги и тесты. Общего кода внутри нет. Всё остальное написано один раз для всех работников.
-de Was er nimmt, was er liefert, seine Einstellungen, Schritte und Tests. Kein geteilter Code darin. Alles andere ist einmal für alle Arbeiter geschrieben.
+@It holds what the worker takes and gives, its settings, steps and tests. The shared code is kept elsewhere, written once for all workers.
+lv Tajā ir tas, ko darbinieks saņem un nodod, tā iestatījumi, soļi un testi. Kopīgais kods glabājas citur un ir uzrakstīts vienreiz visiem darbiniekiem.
+ru В ней записано, что работник берёт и что отдаёт, его настройки, шаги и тесты. Общий код хранится отдельно и написан один раз для всех работников.
+de Darin steht, was der Arbeiter nimmt und liefert, dazu seine Einstellungen, Schritte und Tests. Der gemeinsame Code liegt woanders und ist einmal für alle Arbeiter geschrieben.
 @The real folder of the triage worker
 lv Īsta atlases darbinieka mape
 ru Настоящая папка работника отбора
@@ -254,10 +254,10 @@ de aus dem Repository
 lv Kāpēc vienkārši nepajautāt aģentam?
 ru Почему просто не спросить агента?
 de Warum nicht einfach einen Agenten fragen?
-@For a one-off question, do that. It is simpler. A worker pays off when the job repeats and has to run without you.
-lv Vienreizējam jautājumam tā arī dari. Tā ir vienkāršāk. Darbinieks atmaksājas, kad darbs atkārtojas un jādara bez tevis.
-ru Для разового вопроса так и сделайте. Это проще. Работник окупается, когда дело повторяется и должно идти без вас.
-de Für eine einmalige Frage tun Sie das. Es ist einfacher. Ein Arbeiter lohnt sich, wenn sich die Aufgabe wiederholt und ohne Sie laufen muss.
+@For a one-off question that is the simpler way, so do that. A worker pays off when the job repeats and has to run without you.
+lv Vienreizējam jautājumam tā ir vienkāršāk, tāpēc tā arī dari. Darbinieks atmaksājas, kad darbs atkārtojas un jādara bez tevis.
+ru Для разового вопроса это и правда проще, так и сделайте. Работник окупается, когда дело повторяется и должно идти без вас.
+de Für eine einmalige Frage ist das einfacher, also tun Sie das. Ein Arbeiter lohnt sich, wenn sich die Aufgabe wiederholt und ohne Sie laufen muss.
 @Starts itself
 lv Sāk pats
 ru Запускается сам
@@ -278,10 +278,10 @@ de Das Modell bekommt standardmäßig keine Werkzeuge. Ein lesbarer Ordner oder 
 lv Pierāda
 ru Доказывает
 de Belegt es
-@Code looks at the files on disk. "Done" from the model settles nothing.
-lv Kods skatās failus diskā. Modeļa „gatavs” neko neizšķir.
-ru Код смотрит на файлы на диске. «Готово» от модели ничего не решает.
-de Code sieht sich die Dateien an. Ein „fertig“ vom Modell entscheidet nichts.
+@After the model answers, code checks the files on disk. The model's own "done" is not enough.
+lv Kad modelis atbildējis, kods pārbauda failus diskā. Ar modeļa „gatavs” vien nepietiek.
+ru После ответа модели код проверяет файлы на диске. Одного «готово» от модели мало.
+de Nach der Antwort des Modells prüft Code die Dateien auf der Platte. Das „fertig“ des Modells allein reicht nicht.
 @Leaves a log
 lv Atstāj žurnālu
 ru Оставляет журнал
@@ -294,10 +294,10 @@ de Schritte, Zeit, Tokens und Ergebnis jedes Laufs.
 lv Aug
 ru Растёт
 de Wächst
-@The next worker listens for the first one's result. The first one does not change.
-lv Nākamais darbinieks gaida pirmā rezultātu. Pirmais nemainās.
-ru Следующий работник ждёт результат первого. Первый не меняется.
-de Der nächste Arbeiter wartet auf das Ergebnis des ersten. Der erste ändert sich nicht.
+@You add the next worker by letting it listen for the result of the first. The first one stays as it was.
+lv Nākamo darbinieku pievieno tā, ka tas gaida pirmā rezultātu. Pirmajā nekas nav jāmaina.
+ru Следующего работника подключают так, чтобы он ждал результат первого. В первом при этом ничего менять не надо.
+de Den nächsten Arbeiter fügen Sie hinzu, indem er auf das Ergebnis des ersten wartet. Am ersten müssen Sie nichts ändern.
 @Give this to your coding agent
 lv Iedod šo savam koda aģentam
 ru Дайте это своему ИИ-агенту для кода
@@ -522,34 +522,34 @@ de Für KI-Agenten: reiner Text statt dieser Seite
 lv Atvērtais kods, AGPL-3.0. Ar Claude vai Codex teksts, ko darbinieks lasa, aiziet uz viņu serveriem. Ar modeli tavā datorā tas paliek pie tevis.
 ru Открытый код, AGPL-3.0. С Claude или Codex текст, который читает работник, уходит на их серверы. С моделью на вашей машине он остаётся у вас.
 de Open Source, AGPL-3.0. Mit Claude oder Codex geht der Text, den ein Arbeiter liest, auf deren Server. Mit einem Modell auf Ihrem Rechner bleibt er bei Ihnen.
-@Because a job that repeats should not cost as much every time as it did the first time. A model does it at first, and plain code learns it from the model's answers. That is called <b>crystallization</b> here.
-lv Tāpēc, ka darbam, kas atkārtojas, nav katru reizi jāmaksā tikpat, cik pirmajā. Sākumā to dara modelis, un parasts kods to iemācās no modeļa atbildēm. To šeit sauc par <b>kristalizāciju</b>.
-ru Потому что дело, которое повторяется, не должно каждый раз стоить столько же, сколько в первый. Сначала его делает модель, а обычный код учится ему на её ответах. Здесь это называется <b>кристаллизацией</b>.
-de Weil eine Arbeit, die sich wiederholt, nicht jedes Mal so viel kosten soll wie beim ersten Mal. Zuerst macht sie ein Modell, und einfacher Code lernt sie aus seinen Antworten. Das heißt hier <b>Kristallisation</b>.
+@When a job repeats, there is no reason to pay for a model every time. At first a model does it. Then plain code learns from the model's answers and takes over the step. Here this is called <b>crystallization</b>.
+lv Ja darbs atkārtojas, nav jēgas katru reizi maksāt modelim. Sākumā to dara modelis. Pēc tam parasts kods mācās no modeļa atbildēm un pārņem šo soli. Šeit to sauc par <b>kristalizāciju</b>.
+ru Если дело повторяется, незачем каждый раз платить модели. Сначала его делает модель. Потом обычный код учится на её ответах и берёт этот шаг на себя. Здесь это называется <b>кристаллизацией</b>.
+de Wenn sich eine Arbeit wiederholt, muss man nicht jedes Mal für ein Modell zahlen. Zuerst macht sie ein Modell. Dann lernt einfacher Code aus dessen Antworten und übernimmt den Schritt. Das heißt hier <b>Kristallisation</b>.
 @You write down what each worker takes and what it gives. The program passes the work along, starts a worker again after a crash and keeps the log. Programmers know this idea from <b>Kubernetes</b>.
 lv Tu pieraksti, ko katrs darbinieks saņem un ko nodod. Programma padod darbu tālāk, pēc avārijas palaiž darbinieku no jauna un raksta žurnālu. Programmētāji šo ideju pazīst no <b>Kubernetes</b>.
 ru Вы записываете, что каждый работник берёт и что отдаёт. Программа передаёт работу дальше, после сбоя запускает работника снова и ведёт журнал. Программистам эта идея знакома по <b>Kubernetes</b>.
 de Sie schreiben auf, was jeder Arbeiter nimmt und was er liefert. Das Programm reicht die Arbeit weiter, startet einen Arbeiter nach einem Absturz neu und führt Protokoll. Programmierer kennen diese Idee von <b>Kubernetes</b>.
-@A step that has become code costs nothing per run, and its text stays on your machine. How far this has come, with the numbers, stands <a href="#measured">further down</a>.
-lv Solis, kas kļuvis par kodu, neko nemaksā, un tā teksts paliek tavā datorā. Cik tālu tas ir ticis, ar skaitļiem, lasi <a href="#measured">zemāk</a>.
-ru Шаг, который стал кодом, ничего не стоит при запуске, и его текст остаётся на вашей машине. Как далеко это зашло, с цифрами, написано <a href="#measured">ниже</a>.
-de Ein Schritt, der zu Code geworden ist, kostet pro Lauf nichts, und sein Text bleibt auf Ihrem Rechner. Wie weit das gediehen ist, mit Zahlen, steht <a href="#measured">weiter unten</a>.
+@A step that has become code costs nothing per run, and its text stays on your machine. <a href="#measured">Further down</a> are the numbers on how far this has come.
+lv Solis, kas kļuvis par kodu, neko nemaksā, un tā teksts paliek tavā datorā. Cik tālu esam tikuši, skaitļos lasi <a href="#measured">zemāk</a>.
+ru Шаг, который стал кодом, при запуске ничего не стоит, и его текст остаётся на вашей машине. Насколько это уже получилось, в цифрах написано <a href="#measured">ниже</a>.
+de Ein Schritt, der zu Code geworden ist, kostet pro Lauf nichts, und sein Text bleibt auf Ihrem Rechner. Wie weit das schon klappt, steht mit Zahlen <a href="#measured">weiter unten</a>.
 @What it can do today.
 lv Ko tas prot jau tagad.
 ru Что он умеет сегодня.
 de Was es heute kann.
-@All of this is in the release and has its tests. What nobody has tried for real yet stands <a href="#untried">below</a>.
-lv Tas viss ir laidienā, un katrai lietai ir savi testi. Ko pa īstam vēl neviens nav mēģinājis, lasi <a href="#untried">zemāk</a>.
-ru Всё это есть в выпуске, и на всё есть тесты. Чего по-настоящему ещё никто не пробовал, написано <a href="#untried">ниже</a>.
-de Alles davon ist in der Version enthalten und hat seine Tests. Was noch niemand im Ernst ausprobiert hat, steht <a href="#untried">weiter unten</a>.
+@All of this is in the release and covered by tests. The list of what nobody has tried for real yet is <a href="#untried">below</a>.
+lv Tas viss ir laidienā un pārbaudīts ar testiem. Ko vēl neviens nav pamēģinājis īstā darbā, lasi <a href="#untried">zemāk</a>.
+ru Всё это уже есть в выпуске и проверено тестами. Чего ещё никто не пробовал в настоящей работе, написано <a href="#untried">ниже</a>.
+de Das alles ist in der Version enthalten und durch Tests abgedeckt. Was noch niemand im echten Betrieb ausprobiert hat, steht <a href="#untried">weiter unten</a>.
 @It asks before it writes to others
 lv Pajautā, pirms raksta citiem
 ru Спрашивает, прежде чем писать другим
 de Es fragt, bevor es anderen schreibt
-@Every letter leaves through one worker. If a stranger's text went into it, you see the whole letter first. Any other lies for five minutes with a stop button in your Telegram, and without Telegram it leaves at once. One setting shows you each of them. What has left has a receipt: the words, the address, and who said yes.
-lv Katra vēstule iziet caur vienu darbinieku. Ja tajā ir sveša cilvēka teksts, tu vispirms redzi visu vēstuli. Jebkura cita piecas minūtes gaida ar pogu „Stop” tavā Telegram, bet bez Telegram aiziet uzreiz. Ar vienu iestatījumu tev rāda katru. Par nosūtīto paliek čeks: vārdi, adrese un kurš teica jā.
-ru Каждое письмо уходит через одного работника. Если в него попал чужой текст, вы сначала видите письмо целиком. Любое другое пять минут лежит с кнопкой «стоп» в вашем Telegram, а без Telegram уходит сразу. Одна настройка покажет вам каждое. От ушедшего остаётся чек: слова, адрес и кто сказал «да».
-de Jeder Brief geht über einen einzigen Arbeiter hinaus. Ist fremder Text hineingeraten, sehen Sie zuerst den ganzen Brief. Jeder andere liegt fünf Minuten mit einem Stopp-Knopf in Ihrem Telegram bereit, ohne Telegram geht er sofort hinaus. Eine Einstellung zeigt Ihnen jeden. Vom abgeschickten bleibt ein Beleg: der Wortlaut, die Adresse und wer Ja gesagt hat.
+@All letters leave through one worker. If a letter contains text from a stranger, you see it in full before it goes. Other letters wait five minutes in your Telegram with a stop button; without Telegram they leave at once. You can also set it to show you every letter. For each one sent, a record stays: the text, the address and who approved it.
+lv Visas vēstules iziet caur vienu darbinieku. Ja vēstulē ir sveša cilvēka teksts, tu pirms nosūtīšanas redzi to pilnībā. Pārējās piecas minūtes gaida tavā Telegram ar pogu „Stop”, bet bez Telegram aiziet uzreiz. Vari iestatīt, lai rāda katru vēstuli. Par katru nosūtīto paliek ieraksts: teksts, adrese un kurš to atļāva.
+ru Все письма уходят через одного работника. Если в письме есть чужой текст, вы увидите его целиком до отправки. Остальные письма пять минут ждут в вашем Telegram с кнопкой «стоп», а без Telegram уходят сразу. Можно настроить и так, чтобы он показывал каждое письмо. О каждом отправленном остаётся запись: текст, адрес и кто разрешил.
+de Alle Briefe gehen über einen einzigen Arbeiter hinaus. Enthält ein Brief fremden Text, sehen Sie ihn vor dem Versand vollständig. Die übrigen warten fünf Minuten mit einem Stopp-Knopf in Ihrem Telegram, ohne Telegram gehen sie sofort hinaus. Sie können auch einstellen, dass Ihnen jeder Brief gezeigt wird. Zu jedem verschickten bleibt ein Eintrag: Text, Adresse und wer ihn freigegeben hat.
 @It asks where you already are
 lv Jautā tur, kur tu jau esi
 ru Спрашивает там, где вы и так сидите
@@ -562,26 +562,26 @@ de Zwei Knöpfe in Telegram oder eine Mail. Antworten Sie nicht, erinnert es nac
 lv Pēc avārijas turpina
 ru Продолжает после сбоя
 de Es macht nach einem Absturz weiter
-@Work continues at the step where it stopped. An answer that was saved is not bought again, and a letter is not sent twice. Tested with thirty real kills of the program.
-lv Darbs turpinās no soļa, kurā tas apstājās. Saglabātu atbildi otrreiz nepērk, un vēstuli divreiz nesūta. Pārbaudīts, trīsdesmit reizes pa īstam nogalinot programmu.
-ru Работа идёт дальше с шага, на котором встала. Записанный ответ второй раз не покупают, письмо второй раз не шлют. Проверено тридцатью настоящими убийствами программы.
-de Die Arbeit geht an dem Schritt weiter, an dem sie stehen blieb. Eine gespeicherte Antwort wird nicht noch einmal gekauft, ein Brief nicht zweimal verschickt. Geprüft, indem das Programm dreißigmal wirklich abgeschossen wurde.
+@Work continues from the step where it stopped. A saved answer is not paid for again, and a letter is not sent twice. To test this, we killed the running program thirty times.
+lv Darbs turpinās no soļa, kurā apstājās. Par saglabātu atbildi otrreiz nemaksā, un vēstuli divreiz nenosūta. Lai to pārbaudītu, trīsdesmit reizes piespiedu kārtā apturējām strādājošu programmu.
+ru Работа продолжается с того шага, на котором остановилась. За сохранённый ответ второй раз не платят, письмо дважды не отправляют. Чтобы это проверить, мы тридцать раз принудительно завершали работающую программу.
+de Die Arbeit geht an dem Schritt weiter, an dem sie stehen blieb. Eine gespeicherte Antwort wird nicht noch einmal bezahlt, ein Brief nicht zweimal verschickt. Zur Prüfung haben wir das laufende Programm dreißigmal gewaltsam beendet.
 @It waits for the model
 lv Pagaida modeli
 ru Ждёт модель
 de Es wartet auf das Modell
-@When your plan is used up or the service is down, the work stays in the queue and goes on later.
-lv Kad abonementa limits iztērēts vai serviss nestrādā, darbs paliek rindā un turpinās vēlāk.
-ru Когда лимит подписки вышел или служба лежит, работа остаётся в очереди и идёт дальше позже.
-de Ist Ihr Kontingent verbraucht oder der Dienst nicht erreichbar, bleibt die Arbeit in der Schlange und geht später weiter.
+@When your plan's limit is used up or the service is down, the work waits in the queue and continues later.
+lv Kad abonementa limits iztērēts vai serviss nestrādā, darbs gaida rindā un turpinās vēlāk.
+ru Если лимит подписки кончился или служба не отвечает, работа ждёт в очереди и продолжится позже.
+de Ist Ihr Kontingent verbraucht oder der Dienst nicht erreichbar, wartet die Arbeit in der Schlange und geht später weiter.
 @It works with any model
 lv Strādā ar jebkuru modeli
 ru Работает с любой моделью
 de Es arbeitet mit jedem Modell
-@Claude, Codex, a model on your own machine through Ollama, or any service that answers the way OpenAI's does. One command puts your past questions to all of them and shows which cheaper one gives the same answers.
-lv Claude, Codex, modelis tavā datorā caur Ollama vai jebkurš serviss, kas atbild tāpat kā OpenAI. Viena komanda uzdod tavus agrākos jautājumus visiem un parāda, kurš lētākais atbild tāpat.
-ru Claude, Codex, модель на вашей машине через Ollama или любая служба, которая отвечает так же, как у OpenAI. Одна команда задаёт ваши прошлые вопросы всем и показывает, какая модель дешевле отвечает так же.
-de Claude, Codex, ein Modell auf Ihrem Rechner über Ollama oder jeder Dienst, der wie der von OpenAI antwortet. Ein Befehl stellt allen Ihre früheren Fragen und zeigt, welches günstigere dieselben Antworten gibt.
+@Claude, Codex, a model on your own machine through Ollama, or any service with an API like OpenAI's. One command puts your past questions to all of them and shows which cheaper model gives the same answers.
+lv Claude, Codex, modelis tavā datorā caur Ollama vai jebkurš serviss ar tādu pašu API kā OpenAI. Viena komanda uzdod tavus agrākos jautājumus visiem un parāda, kurš lētākais modelis atbild tāpat.
+ru Claude, Codex, модель на вашей машине через Ollama или любая служба с таким же API, как у OpenAI. Одна команда задаёт всем ваши прошлые вопросы и показывает, какая из дешёвых моделей отвечает так же.
+de Claude, Codex, ein Modell auf Ihrem Rechner über Ollama oder jeder Dienst mit einer API wie der von OpenAI. Ein Befehl stellt allen Ihre früheren Fragen und zeigt, welches günstigere Modell dieselben Antworten gibt.
 @It connects to a service once
 lv Servisu pieslēdz vienreiz
 ru Подключается к службе один раз
@@ -594,10 +594,10 @@ de GitHub, ein Postfach, Google, Notion, Jira, Slack, Home Assistant, n8n und Za
 lv Ņem vērā tavu vārdu
 ru Слушается слова
 de Ihr Wort zählt
-@Write "never take work in another city", and the model reads that line before every answer. An update does not take it away.
-lv Uzraksti „neņem darbu citā pilsētā”, un modelis šo rindu izlasa pirms katras atbildes. Atjaunināšana to nenodzēš.
-ru Напишите «не бери работу в другом городе», и модель прочтёт эту строку перед каждым ответом. Обновление её не сотрёт.
-de Schreiben Sie „nimm keine Arbeit in einer anderen Stadt an“, und das Modell liest diese Zeile vor jeder Antwort. Ein Update löscht sie nicht.
+@Write "never take work in another city", and the model will read that line before every answer. Updates keep it.
+lv Uzraksti „neņem darbu citā pilsētā”, un modelis šo rindu izlasīs pirms katras atbildes. Pēc atjaunināšanas tā paliek.
+ru Напишите «не бери работу в другом городе», и модель будет читать эту строку перед каждым ответом. После обновления она останется.
+de Schreiben Sie „nimm keine Arbeit in einer anderen Stadt an“, und das Modell liest diese Zeile vor jeder Antwort. Nach einem Update ist sie noch da.
 @It reports
 lv Atskaitās
 ru Отчитывается
@@ -610,26 +610,26 @@ de Einmal in der Woche oder am Tag: was getan wurde, was es gekostet hat und was
 lv Pārvācas
 ru Переезжает
 de Es zieht um
-@The whole install goes into one file under a password and comes up again on another machine.
-lv Visa instalācija ar paroli ielien vienā failā un atkal ceļas citā datorā.
-ru Вся установка уходит в один файл под паролем и поднимается на другой машине.
-de Die ganze Installation passt in eine Datei mit Passwort und läuft auf einem anderen Rechner wieder an.
+@The whole install is saved into one password-protected file, and you can restore it on another machine.
+lv Visa instalācija tiek saglabāta vienā failā ar paroli, un to var atjaunot citā datorā.
+ru Вся установка сохраняется в один файл под паролем, и её можно восстановить на другой машине.
+de Die ganze Installation wird in einer Datei mit Passwort gesichert und lässt sich auf einem anderen Rechner wiederherstellen.
 @It learns a habit
 lv Iemācās ieradumu
 ru Учится привычке
 de Es lernt eine Gewohnheit
-@The apprentice sees that you put one shop's letters into the folder "Invoices" and the newsletters into the trash. It proves on last year's letters that it would have done the same, and then asks whether it may do that for you.
-lv Māceklis redz, ka viena veikala vēstules tu liec mapē „Rēķini”, bet jaunumu vēstules miskastē. Ar pagājušā gada vēstulēm tas pierāda, ka būtu darījis tāpat, un tad jautā, vai drīkst to darīt tavā vietā.
-ru Ученик видит, что письма одного магазина вы кладёте в папку «Счета», а рассылки в корзину. На письмах прошлого года он доказывает, что поступил бы так же, и тогда спрашивает, можно ли делать это за вас.
-de Der Lehrling sieht, dass Sie die Briefe eines Geschäfts in den Ordner „Rechnungen“ legen und Newsletter in den Papierkorb. An den Briefen des letzten Jahres beweist er, dass er dasselbe getan hätte, und fragt dann, ob er das für Sie tun darf.
+@The apprentice notices that you put one shop's letters into the folder "Invoices" and newsletters into the trash. It checks itself on last year's letters. If it would have sorted them the way you did, it asks whether it may do this for you.
+lv Māceklis pamana, ka viena veikala vēstules tu liec mapē „Rēķini”, bet jaunumu vēstules miskastē. Tas pārbauda sevi ar pagājušā gada vēstulēm. Ja būtu sašķirojis tāpat kā tu, tas pajautā, vai drīkst to darīt tavā vietā.
+ru Ученик замечает, что письма одного магазина вы кладёте в папку «Счета», а рассылки в корзину. Он проверяет себя на письмах прошлого года. Если разложил бы их так же, как вы, то спрашивает, можно ли делать это за вас.
+de Der Lehrling merkt, dass Sie die Briefe eines Geschäfts in den Ordner „Rechnungen“ legen und Newsletter in den Papierkorb. Er prüft sich an den Briefen des letzten Jahres. Hätte er sie so sortiert wie Sie, fragt er, ob er das für Sie tun darf.
 @Two things leave the machine
 lv Datoru atstāj divas lietas
 ru С машины уходят две вещи
 de Zwei Dinge verlassen den Rechner
-@What you told it to send, and the text a cloud model has to read. With a model on your own machine the second stays too.
-lv Tas, ko tu liki nosūtīt, un teksts, kas jāizlasa mākoņa modelim. Ar modeli tavā datorā arī otrais paliek uz vietas.
-ru То, что вы велели отправить, и текст, который должна прочесть облачная модель. С моделью на вашей машине остаётся и он.
-de Was Sie zu senden aufgetragen haben, und der Text, den ein Modell in der Cloud lesen muss. Mit einem Modell auf Ihrem Rechner bleibt auch der da.
+@Only what you told it to send, and the text a cloud model has to read. If the model runs on your own machine, that text stays with you too.
+lv Tikai tas, ko tu liki nosūtīt, un teksts, kas jāizlasa mākoņa modelim. Ja modelis darbojas tavā datorā, arī šis teksts paliek pie tevis.
+ru Только то, что вы велели отправить, и текст, который должна прочесть облачная модель. Если модель работает на вашей машине, этот текст тоже остаётся у вас.
+de Nur das, was Sie zu senden aufgetragen haben, und der Text, den ein Modell in der Cloud lesen muss. Läuft das Modell auf Ihrem Rechner, bleibt auch dieser Text bei Ihnen.
 @The system holds each worker
 lv Katru darbinieku tur sistēma
 ru Каждого работника держит система
@@ -670,18 +670,18 @@ de Nimmt eine Nachricht, prüft Rechte, reserviert Geld, führt die Schritte aus
 lv Darbs
 ru Дело
 de Die Arbeit
-@The worker's own steps. The only part that differs from one worker to the next. In the code the three are called medium, cell and genome.
-lv Paša darbinieka soļi. Vienīgā daļa, kas darbiniekiem atšķiras. Kodā šos trīs sauc medium, cell un genome.
-ru Собственные шаги работника. Единственное, чем один работник отличается от другого. В коде эти три слоя зовутся medium, cell и genome.
-de Die eigenen Schritte des Arbeiters. Der einzige Teil, in dem sich Arbeiter unterscheiden. Im Code heißen die drei medium, cell und genome.
+@The worker's own steps. This is the only part that differs between workers. In the code the three are called medium, cell and genome.
+lv Paša darbinieka soļi. Tikai šī daļa darbiniekiem atšķiras. Kodā šos trīs sauc medium, cell un genome.
+ru Собственные шаги работника. Только этим работники и отличаются друг от друга. В коде эти три слоя называются medium, cell и genome.
+de Die eigenen Schritte des Arbeiters. Nur in diesem Teil unterscheiden sich die Arbeiter. Im Code heißen die drei medium, cell und genome.
 @From a model to code, measured.
 lv No modeļa uz kodu: ko parādīja mērījumi.
 ru От модели к коду: что показали замеры.
 de Vom Modell zum Code: was die Messungen zeigen.
-@At first a model answers. Then a model writes code from those answers, and the code is examined on answers it has not seen. It may answer alone once 95% of its last 50 answers were right. Both numbers are yours to set. A new try comes after every 20 answers of the model, and after five tries without gain the program says that this step will not become code. Where the code is not sure, the model answers.
-lv Sākumā atbild modelis. Tad modelis no šīm atbildēm uzraksta kodu, un kodu eksaminē ar atbildēm, ko tas nav redzējis. Vienam pašam tas drīkst atbildēt, kad pareizas bijušas 95&nbsp;% no pēdējām 50 atbildēm. Abus skaitļus nosaki tu. Jauns mēģinājums ir pēc katrām 20 modeļa atbildēm, un pēc pieciem mēģinājumiem bez uzlabojuma programma pasaka, ka šis solis par kodu nekļūs. Kur kods nav drošs, atbild modelis.
-ru Сначала отвечает модель. Потом модель пишет по этим ответам код, и код сдаёт экзамен на ответах, которых он не видел. Отвечать один он вправе, когда верны 95&nbsp;% из последних 50 его ответов. Оба числа задаёте вы. Новая попытка идёт после каждых 20 ответов модели, а после пяти попыток без пользы программа говорит, что этот шаг кодом не станет. Где код не уверен, отвечает модель.
-de Zuerst antwortet ein Modell. Dann schreibt ein Modell aus diesen Antworten Code, und der Code wird an Antworten geprüft, die er nicht gesehen hat. Allein antworten darf er, wenn 95&nbsp;% seiner letzten 50 Antworten richtig waren. Beide Zahlen legen Sie fest. Ein neuer Versuch kommt nach je 20 Antworten des Modells, und nach fünf Versuchen ohne Gewinn sagt das Programm, dass dieser Schritt nicht zu Code wird. Wo der Code unsicher ist, antwortet das Modell.
+@At first a model answers. Then a model writes code from those answers, and the code is tested on answers it has not seen. It may answer alone once 95% of its last 50 answers were right; you can change both numbers. It tries again after every 20 answers of the model. After five tries with no improvement the program reports that this step will not become code. When the code is not sure, the model answers.
+lv Sākumā atbild modelis. Tad modelis no šīm atbildēm uzraksta kodu, un kodu pārbauda ar atbildēm, ko tas nav redzējis. Viens pats tas drīkst atbildēt, kad pareizas bijušas 95&nbsp;% no pēdējām 50 atbildēm; abus skaitļus vari mainīt. Jauns mēģinājums ir pēc katrām 20 modeļa atbildēm. Ja pieci mēģinājumi neko neuzlabo, programma paziņo, ka šis solis par kodu nekļūs. Kad kods nav drošs, atbild modelis.
+ru Сначала отвечает модель. Потом модель пишет по этим ответам код, и его проверяют на ответах, которых он не видел. Отвечать самостоятельно код начинает, когда верны 95&nbsp;% из последних 50 его ответов; оба числа можно поменять. Новая попытка идёт после каждых 20 ответов модели. Если пять попыток ничего не улучшили, программа сообщает, что этот шаг кодом не станет. Когда код не уверен, отвечает модель.
+de Zuerst antwortet ein Modell. Dann schreibt ein Modell aus diesen Antworten Code, und der wird an Antworten geprüft, die er nicht gesehen hat. Allein antworten darf er, wenn 95&nbsp;% seiner letzten 50 Antworten richtig waren; beide Zahlen können Sie ändern. Ein neuer Versuch kommt nach je 20 Antworten des Modells. Bringen fünf Versuche keine Verbesserung, meldet das Programm, dass dieser Schritt nicht zu Code wird. Ist der Code unsicher, antwortet das Modell.
 @209 letters
 lv 209 vēstules
 ru 209 писем
@@ -694,10 +694,10 @@ de einer laufenden Installation gingen noch einmal durch die ganze Runde. Neun V
 lv 3 centi
 ru 3 цента
 de 3 Cent
-@is what one model call of this job costs. At eighty calls a month code would save about a dollar. It pays where one step runs thousands of times, or where the text should not leave the house.
-lv maksā viens modeļa izsaukums šajā darbā. Ja izsaukumu ir astoņdesmit mēnesī, kods ietaupītu apmēram dolāru. Tas atmaksājas tur, kur solis atkārtojas tūkstošiem reižu vai kur teksts nedrīkst atstāt māju.
-ru стоит один вызов модели в этом деле. При восьмидесяти вызовах в месяц код сберёг бы около доллара. Он окупается там, где шаг повторяется тысячи раз или где текст не должен покидать дом.
-de kostet ein Modellaufruf bei dieser Arbeit. Bei achtzig Aufrufen im Monat würde Code etwa einen Dollar sparen. Er lohnt sich, wo ein Schritt tausende Male läuft oder wo der Text das Haus nicht verlassen soll.
+@is what one model call of this job costs. At eighty calls a month, code would save about a dollar. It pays off when a step runs thousands of times or when the text must stay in-house.
+lv maksā viens modeļa izsaukums šajā darbā. Ja izsaukumu ir astoņdesmit mēnesī, kods ietaupītu apmēram dolāru. Tas atmaksājas, ja solis atkārtojas tūkstošiem reižu vai ja teksts nedrīkst iziet ārpus uzņēmuma.
+ru стоит один вызов модели в этом деле. При восьмидесяти вызовах в месяц код сберёг бы около доллара. Он окупается, когда шаг повторяется тысячи раз или когда текст нельзя отдавать наружу.
+de kostet ein Modellaufruf bei dieser Arbeit. Bei achtzig Aufrufen im Monat würde Code etwa einen Dollar sparen. Er lohnt sich, wenn ein Schritt tausende Male läuft oder der Text im Haus bleiben muss.
 @steps of a live install have gone over to code so far. The day it happens, this line will say so.
 lv soļi dzīvā instalācijā līdz šim pārgājuši uz kodu. Kad tas notiks, tas būs rakstīts šajā rindā.
 ru шагов живой установки пока перешло на код. Когда это случится, здесь будет написано.
@@ -710,10 +710,10 @@ de Alle Versuche mit Zahlen
 lv Ko vēl neviens nav mēģinājis.
 ru Чего ещё никто не пробовал.
 de Was noch niemand ausprobiert hat.
-@You should read this here, before you install, and from the author.
-lv Labāk izlasi to šeit, pirms uzstādi, un no paša autora.
-ru Лучше прочесть это здесь, до установки, и от самого автора.
-de Das sollten Sie hier lesen, vor der Installation und vom Autor selbst.
+@Please read this before you install.
+lv Lūdzu, izlasi šo, pirms uzstādi.
+ru Прочтите это до установки.
+de Bitte lesen Sie das vor der Installation.
 @Your hands
 lv Tavas rokas
 ru Ваши руки
@@ -758,18 +758,18 @@ de Ausprobiert auf x86-64, das sind gewöhnliche Server und Laptops. Auf ARM wie
 lv Tavs modelis
 ru Ваша модель
 de Ihr eigenes Modell
-@On an ordinary laptop without a graphics card a small model answered one question the way the cloud model had. It thought for 20 minutes, while the laptop was busy with other work too. Which graphics card is enough for every day has not been measured.
-lv Parastā klēpjdatorā bez videokartes mazs modelis uz vienu jautājumu atbildēja tāpat kā mākoņa modelis. Domāja 20 minūtes, kamēr dators darīja arī citu. Ar kādu videokarti pietiek ikdienai, vēl nav izmērīts.
-ru На обычном ноутбуке без видеокарты маленькая модель ответила на один вопрос так же, как облачная. Думала она 20 минут, пока ноутбук был занят и другим. Какой видеокарты хватит на каждый день, ещё не измерено.
-de Auf einem gewöhnlichen Laptop ohne Grafikkarte beantwortete ein kleines Modell eine Frage so wie das Modell in der Cloud. Es dachte 20 Minuten nach, während der Laptop auch anderes tat. Welche Grafikkarte für jeden Tag reicht, ist noch nicht gemessen.
+@On an ordinary laptop without a graphics card a small model gave the same answer to one question as the cloud model. It took 20 minutes, with other programs running on the laptop. We have not measured which graphics card is enough for daily work.
+lv Parastā klēpjdatorā bez videokartes mazs modelis uz vienu jautājumu atbildēja tāpat kā mākoņa modelis. Tas aizņēma 20 minūtes, un datorā vienlaikus strādāja arī citas programmas. Ar kādu videokarti pietiek ikdienas darbam, neesam mērījuši.
+ru На обычном ноутбуке без видеокарты маленькая модель ответила на один вопрос так же, как облачная. Ушло 20 минут, причём на ноутбуке работали и другие программы. Какой видеокарты хватит для ежедневной работы, мы не измеряли.
+de Auf einem gewöhnlichen Laptop ohne Grafikkarte beantwortete ein kleines Modell eine Frage so wie das Modell in der Cloud. Das dauerte 20 Minuten, nebenbei liefen andere Programme. Welche Grafikkarte für die tägliche Arbeit reicht, haben wir nicht gemessen.
 @One command, then three questions.
 lv Viena komanda, tad trīs jautājumi.
 ru Одна команда и три вопроса.
 de Ein Befehl, dann drei Fragen.
-@For Linux, without administrator rights. The installer asks which model the workers may ask, where they may write to you, and who shall begin. Until you switch a worker on, nothing runs that you did not ask for.
-lv Linux, bez administratora tiesībām. Uzstādītājs pajautā, kuram modelim darbinieki drīkst jautāt, kur viņi drīkst tev rakstīt un kurš lai sāk. Kamēr darbinieku neieslēdz, nekas nestrādā bez tavas ziņas.
-ru Для Linux, без прав администратора. Установщик спросит, какую модель можно спрашивать работникам, куда вам писать и кому начинать. Пока вы не включили работника, ничего не запускается без вашего ведома.
-de Für Linux, ohne Administratorrechte. Der Installer fragt, welches Modell die Arbeiter fragen dürfen, wohin sie Ihnen schreiben dürfen und wer anfangen soll. Solange Sie keinen Arbeiter einschalten, läuft nichts, was Sie nicht verlangt haben.
+@For Linux, without administrator rights. The installer asks which model the workers may use, where they may write to you and which worker to start with. Until you switch a worker on, nothing runs that you did not ask for.
+lv Linux, bez administratora tiesībām. Uzstādītājs pajautā, kuru modeli darbinieki drīkst izmantot, kur tev rakstīt un ar kuru darbinieku sākt. Kamēr darbinieku neieslēdz, nekas nedarbojas bez tavas ziņas.
+ru Для Linux, без прав администратора. Установщик спросит, какой моделью работникам можно пользоваться, куда вам писать и с какого работника начать. Пока вы не включили работника, ничего не запускается без вашего ведома.
+de Für Linux, ohne Administratorrechte. Der Installer fragt, welches Modell die Arbeiter benutzen dürfen, wohin sie Ihnen schreiben dürfen und mit welchem Arbeiter Sie anfangen. Solange Sie keinen Arbeiter einschalten, läuft nichts, was Sie nicht verlangt haben.
 @Install on a bare Ubuntu 24.04: 26 seconds
 lv Uzstādīšana tukšā Ubuntu 24.04: 26 sekundes
 ru Установка на пустую Ubuntu 24.04: 26 секунд
@@ -778,10 +778,10 @@ de Installation auf einem leeren Ubuntu 24.04: 26 Sekunden
 lv tukšā Ubuntu 24.04. Tavs pasts, tavi noteikumi un pirmais īstais darbs prasa ilgāk: pati pirmā uzstādīšana autoram prasīja <b>2&nbsp;h 35&nbsp;min</b>, bet nākamā, pazīstamā datorā, <b>34&nbsp;min</b>.
 ru на пустой Ubuntu 24.04. Ваша почта, ваши правила и первое настоящее дело займут больше: самая первая установка отняла у автора <b>2&nbsp;ч 35&nbsp;мин</b>, следующая, на знакомой машине, <b>34&nbsp;мин</b>.
 de auf einem leeren Ubuntu 24.04. Ihre Mail, Ihre Regeln und die erste echte Aufgabe dauern länger: Die allererste Installation kostete den Autor <b>2&nbsp;Std. 35&nbsp;Min.</b>, die nächste, auf einem bekannten Rechner, <b>34&nbsp;Min.</b>
-@The same command brings the next version. It is unpacked beside the running one, the signature and every file are checked, each worker is asked if it is ready, and one red check switches nothing.
-lv Tā pati komanda atnes nākamo versiju. To izpako blakus strādājošajai, pārbauda parakstu un katru failu, katram darbiniekam pajautā, vai tas ir gatavs, un ja kaut viena pārbaude ir sarkana, nekas netiek pārslēgts.
-ru Та же команда приносит следующую версию. Её распаковывают рядом с работающей, проверяют подпись и каждый файл, каждого работника спрашивают, готов ли он, и при одной красной проверке ничего не переключают.
-de Derselbe Befehl bringt die nächste Version. Sie wird neben der laufenden entpackt, Signatur und jede Datei werden geprüft, jeder Arbeiter wird gefragt, ob er bereit ist, und bei einer roten Prüfung wird nichts umgeschaltet.
+@The same command installs the next version. It is unpacked next to the running one, the signature and every file are checked, and each worker reports whether it is ready. If any check fails, the old version keeps running.
+lv Tā pati komanda uzstāda nākamo versiju. To izpako blakus strādājošajai, pārbauda parakstu un katru failu, un katrs darbinieks paziņo, vai ir gatavs. Ja kāda pārbaude neizdodas, turpina strādāt vecā versija.
+ru Той же командой ставится следующая версия. Её распаковывают рядом с работающей, проверяют подпись и каждый файл, и каждый работник сообщает, готов ли он. Если хоть одна проверка не прошла, продолжает работать старая версия.
+de Mit demselben Befehl installieren Sie die nächste Version. Sie wird neben der laufenden entpackt, Signatur und jede Datei werden geprüft, und jeder Arbeiter meldet, ob er bereit ist. Schlägt eine Prüfung fehl, läuft die alte Version weiter.
 @You would rather look first? The <a href="https://github.com/xamresor/stemcell/releases/latest/download/install.sh" data-umami-event="install-sh">script</a> is plain text. Or clone the <a href="https://github.com/xamresor/stemcell" data-umami-event="source" data-umami-event-from="install">source</a> and run <code>npm install</code> and <code>npm run try</code>: two workers pass a message in about a second, without a model and without keys. A clone is for looking: the protection that keeps the workers away from your passwords and other folders is off there. If an AI agent does it for you, give it <a href="/llms.txt" data-umami-event="llms-txt" data-umami-event-from="install">/llms.txt</a> instead of this page.
 lv Gribi vispirms apskatīties? <a href="https://github.com/xamresor/stemcell/releases/latest/download/install.sh" data-umami-event="install-sh">Skripts</a> ir parasts teksts. Vai arī noklonē <a href="https://github.com/xamresor/stemcell" data-umami-event="source" data-umami-event-from="install">kodu</a> un palaid <code>npm install</code> un <code>npm run try</code>: apmēram sekundē divi darbinieki nodod viens otram ziņu, bez modeļa un bez atslēgām. Klons ir apskatei: aizsardzība, kas darbiniekus nelaiž pie tavām parolēm un svešām mapēm, tur ir izslēgta. Ja to tavā vietā dara MI aģents, šīs lapas vietā iedod tam <a href="/llms.txt" data-umami-event="llms-txt" data-umami-event-from="install">/llms.txt</a>.
 ru Хотите сначала посмотреть? <a href="https://github.com/xamresor/stemcell/releases/latest/download/install.sh" data-umami-event="install-sh">Скрипт</a> это обычный текст. Или возьмите <a href="https://github.com/xamresor/stemcell" data-umami-event="source" data-umami-event-from="install">код</a> и запустите <code>npm install</code> и <code>npm run try</code>: два работника передадут сообщение примерно за секунду, без модели и без ключей. Такая копия нужна, чтобы посмотреть: защита, которая не пускает работников к вашим паролям и чужим папкам, там выключена. Если это делает за вас ИИ-агент, дайте ему <a href="/llms.txt" data-umami-event="llms-txt" data-umami-event-from="install">/llms.txt</a> вместо этой страницы.

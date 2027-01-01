@@ -49,10 +49,10 @@ Everything else is written once and shared by all workers, in three layers:
 
 - **Workers never call each other.** A worker announces "this happened". Any worker that declared it wants
   that kind of message picks it up. Nobody assigns tasks.
-- **Files decide, not words.** After a step that used a model, a code step opens the files and checks them.
-  If the model said "done" and the disk is empty, the work is not done.
-- **Unclear work goes to a human**, as a question with a name and a deadline. A missed deadline approves
-  nothing.
+- **The result is checked in the files.** After a step that used a model, a code step opens the files and checks them.
+  If the model said "done" and there is no file, the step counts as failed.
+- **Unclear work goes to a human.** A named person gets a question with a deadline. If nobody answers in time, the
+  task stays unapproved.
 - **The machine grants permissions.** Anything outside the worker's folder (send mail, write elsewhere, give
   text to a model) is declared up front. If it does not match what the machine allows, the worker does not
   start.
@@ -134,7 +134,7 @@ npx tsx scripts/stem-cell.ts check     # types, tests and the layer rule for you
 npx tsx scripts/stem-cell.ts health    # theirs and yours
 ```
 
-A name that Stem Cell already ships is refused and shown in red, so an update cannot quietly swap one worker for
+A name that Stem Cell already ships is refused and shown in red, so an update cannot swap one worker for
 another. How to write one: [`skills/stem-cell/SKILL.md`](skills/stem-cell/SKILL.md), section 3.
 
 ## A package of your own
@@ -152,8 +152,8 @@ npx tsx scripts/land.ts --package dist/stem-cell-<version>.tar.gz \
 ```
 
 The new version is unpacked next to the running one. The signature and every file are checked, old data is
-connected, and every worker is asked "ready?". Only then does the switch happen. A red check switches
-nothing, and the previous version keeps running. `scripts/systemd/` has the units to keep it running.
+connected, and every worker is asked "ready?". Only then does the switch happen. If any check
+fails, the previous version keeps running. `scripts/systemd/` has the units to keep it running.
 
 ## What is in the box
 

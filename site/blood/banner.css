@@ -1,0 +1,9 @@
+/* the switch on top of every page: Stem Cell on Node, or Stem Cell in Blood. Two programs, each with its own code */
+.edition{position:fixed;z-index:30;top:0;left:0;right:0;height:44px;padding:0 12px;display:flex;align-items:center;justify-content:center;gap:6px;background:linear-gradient(100deg,#0b0d0f 0%,#171b1f 78%,#39444d 81.2%,#d2323a 81.5%,#d2323a 81.8%,#1a1f24 82.1%,#0e1113 100%);border-bottom:1px solid #2c343b;font:14px/1.2 Geist,ui-sans-serif,system-ui,sans-serif}
+.edition a{display:flex;align-items:center;height:32px;padding:0 14px;border:1px solid transparent;border-radius:4px;color:#c9d2d9;font-weight:500;white-space:nowrap;text-decoration:none;transition:background .2s,color .2s}
+.edition a:hover{background:#232a30;color:#fff}
+.edition a[aria-current]{border-color:#6f818e;background:#d3dce3;color:#0e1113;font-weight:600}
+.edition small{margin-left:8px;font-size:12px;font-weight:400}
+.edition a:focus-visible{outline:2px solid #b8c7d2;outline-offset:2px}
+@media (max-width:560px){.edition{gap:4px;font-size:13px}.edition a{padding:0 10px}}
+@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}

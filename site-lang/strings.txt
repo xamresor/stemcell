@@ -790,3 +790,15 @@ de Lieber erst ansehen? Das <a href="https://github.com/xamresor/stemcell/releas
 lv Es uzstādu Stem Cell tavā datorā un izveidoju pirmo darbinieku vienam tavam ikdienas darbam: pieteikumu šķirošanai, atbildēm klientiem vai rīta kopsavilkumam. Tu redzi katru darbu. Es visu iestatu tā, ka katra vēstule gaida tavu „jā”, kamēr nesaki citādi. Programma ir bez maksas. Tu maksā par uzstādīšanu un par manu palīdzību pēc tam.
 ru Я ставлю Stem Cell на вашу машину и делаю первого работника для одного вашего рутинного дела: разбор заявок, ответы клиентам, утренняя сводка. Вы видите каждый запуск. Я настраиваю так, что каждое письмо ждёт вашего «да», пока вы не решите иначе. Программа бесплатна. Вы платите за установку и за мою помощь потом.
 de Ich installiere Stem Cell auf Ihrem Rechner und baue den ersten Arbeiter für eine Ihrer Routineaufgaben: Anfragen sortieren, Kunden antworten, eine Morgenübersicht. Sie sehen jeden Lauf. Ich richte es so ein, dass jeder Brief auf Ihr Ja wartet, solange Sie nichts anderes sagen. Das Programm ist kostenlos. Sie zahlen für die Einrichtung und für meine Hilfe danach.
+@Choose the program
+lv Izvēlies programmu
+ru Выберите программу
+de Programm wählen
+@release
+lv laidiens
+ru выпуск
+de Release
+@alpha
+lv alfa
+ru альфа
+de Alpha

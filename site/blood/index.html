@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stem Cell in Blood: early alpha</title>
+<meta name="description" content="Stem Cell is moving to Blood, a compiled language. What is ready, pluses, minuses, measured memory and start time, and the settings.">
+<meta name="theme-color" content="#0E1113">
+<script defer src="https://stats.sereda.lv/script.js" data-website-id="d5c5ba4d-6ff3-4c02-92eb-a69d2c0f7622"></script>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://stemcell.sereda.lv/blood/">
+<link rel="alternate" hreflang="en" href="https://stemcell.sereda.lv/blood/">
+<link rel="alternate" hreflang="lv" href="https://stemcell.sereda.lv/lv/blood/">
+<link rel="alternate" hreflang="ru" href="https://stemcell.sereda.lv/ru/blood/">
+<link rel="alternate" hreflang="de" href="https://stemcell.sereda.lv/de/blood/">
+<link rel="alternate" hreflang="x-default" href="https://stemcell.sereda.lv/blood/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://stemcell.sereda.lv/blood/">
+<meta property="og:title" content="Stem Cell in Blood: early alpha">
+<meta property="og:description" content="Stem Cell is moving to Blood, a compiled language. What is ready, pluses, minuses, measured memory and start time, and the settings.">
+<meta property="og:image" content="https://stemcell.sereda.lv/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/blood/banner.css">
+<link rel="stylesheet" href="/blood/blood.css">
+</head>
+<body>
+<nav class="edition" aria-label="Choose the program"><a href="/" data-umami-event="blood-version" data-umami-event-on="false">Node<small>release</small></a><a href="/blood/" aria-current="true">Blood<small>alpha</small></a></nav>
+<header class="hero">
+  <div class="wrap">
+    <div class="top"><a class="brand" href="/blood/"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="6.5" cy="7.5" r="1.6" fill="#8FA2B0"/><circle cx="11.5" cy="10.5" r="1.6" fill="#DCE5EB"/></svg>Stem Cell</a><nav aria-label="Language"><a href="/blood/" hreflang="en" lang="en" aria-label="English" aria-current="page">EN</a><a href="/lv/blood/" hreflang="lv" lang="lv" aria-label="Latviešu">LV</a><a href="/ru/blood/" hreflang="ru" lang="ru" aria-label="Русский">RU</a><a href="/de/blood/" hreflang="de" lang="de" aria-label="Deutsch">DE</a></nav></div>
+    <h1>Stem Cell in Blood.</h1>
+    <p class="pill">Early alpha · first parts</p>
+    <p class="lede">This is Stem Cell as a second program, with its own code and its own repository. We write it anew, piece by piece, in <a href="https://github.com/anomalyco/blood">Blood</a>, a young compiled language. Its panel can be downloaded today; the queue and one worker are ready too. The release you <a href="/#install">install for daily work</a> is still TypeScript on Node.</p>
+  </div>
+</header>
+<main>
+<section id="download">
+  <div class="wrap">
+    <h2>Download</h2>
+    <p class="sub">The panel: one program that shows your running Stem Cell in the browser. It needs the release on <a href="/#install">Node</a>, 3.36 or 3.37, and Linux on x86-64 with glibc 2.38 or newer (Ubuntu 24.04, Debian 13).</p>
+    <pre class="get">curl -fsSLO https://stemcell.sereda.lv/download/stemcell-blood-0.1.0-linux-x64.tar.gz
+tar xzf stemcell-blood-0.1.0-linux-x64.tar.gz
+mkdir -p -m 700 ~/.stem-panel
+stemcell-blood/panel key me ~/.stem-panel
+PANEL_LOOK_ONLY=true stemcell-blood/panel ~/stem-cell/state/out ~/.stem-panel</pre>
+    <p class="sub">The fourth line prints a key once. Open http://127.0.0.1:8898 and sign in with it. Started like this, the panel only looks. Without <code>PANEL_LOOK_ONLY</code> its buttons work too; make a copy of the folder first.</p>
+    <p class="sub more"><a href="/download/stemcell-blood-0.1.0-linux-x64.tar.gz" data-umami-event="blood-download">Download the archive</a>, 4 MB, its <a href="/download/stemcell-blood-0.1.0-linux-x64.tar.gz.sha256">SHA-256</a>. Settings, sign-in with the company account and how to remove it are in the README inside.</p>
+  </div>
+</section>
+<section>
+  <div class="wrap">
+    <h2>How much lighter it is</h2>
+    <p class="sub">Two programs were written again and put next to the old ones.</p>
+    <div class="bars">
+      <div class="bar"><strong>Memory of the queue program</strong><div><i style="width:100%"></i><span>Node: 59 MB</span></div><div class="new"><i style="width:19%"></i><span>Blood: 11 MB</span></div></div>
+      <div class="bar"><strong>Start of the queue program</strong><div><i style="width:100%"></i><span>Node: 56–64 ms</span></div><div class="new"><i style="width:25%"></i><span>Blood: 6–16 ms</span></div></div>
+      <div class="bar"><strong>Memory of a worker that counts site visitors</strong><div><i style="width:41%"></i><span>Python: 24 MB</span></div><div class="new"><i style="width:24%"></i><span>Blood: 14 MB</span></div></div>
+      <div class="bar"><strong>Processor time of one run of that worker</strong><div><i style="width:100%"></i><span>Python: 71 ms</span></div><div class="new"><i style="width:21%"></i><span>Blood: 15 ms</span></div></div>
+    </div>
+    <p class="same">Two things did not get faster. The queue writes to disk, and in one round Node was about four times faster at it. The worker waits for the network, 2.1 seconds in both languages.</p>
+  </div>
+</section>
+<section>
+  <div class="wrap two">
+    <div>
+      <h2>Pluses</h2>
+      <div><h3>It moves piece by piece</h3><p>Programs in Blood and in Node worked on one queue file at the same time. Of 6000 messages none was taken twice.</p></div>
+      <div><h3>A crash loses nothing</h3><p>We killed the worker ten times in the middle of its work. Of 3000 messages none was lost.</p></div>
+      <div><h3>The same rules</h3><p>All 24 tests of the queue pass: lease, retry, no doubles, and a stop when the file is from a newer release.</p></div>
+      <div><h3>One file</h3><p>The queue program is a single file of 4.9 MB. It needs no Node on the machine.</p></div>
+      <div><h3>A panel and a journal</h3><p>New: a page that shows what waits, what gave up, which steps failed and what was spent. A message that gave up is sent again with one button, and the workers can be stopped for a while. The panel writes down who pressed what. People come in with a key or with the company account. It works with the files of today’s release.</p></div>
+    </div>
+    <div>
+      <h2>Minuses</h2>
+      <div><h3>It is only a start</h3><p>The doorbell that wakes a worker at once and the cells themselves are still on Node. On our own install only the panel works, and it only looks.</p></div>
+      <div><h3>The work does not get faster</h3><p>Most of the time a worker waits for a model or for a service. A smaller program does not change that.</p></div>
+      <div><h3>Steps stay as they are</h3><p>The steps of the workers stay in TypeScript and Python. A model writes them and they are loaded on the fly, and Blood has to be built first.</p></div>
+      <div><h3>The language is young</h3><p>Blood is at 0.0.30. Its authors call it an early pre-alpha and promise no compatibility before 1.0. Its SQLite is written anew and young too.</p></div>
+      <div><h3>The code is still closed</h3><p>It has a repository of its own, apart from the release. That one is not public yet.</p></div>
+    </div>
+  </div>
+</section>
+<section>
+  <div class="wrap">
+    <h2>Settings</h2>
+    <p class="sub">The queue takes the same values as the one on Node.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Setting</th><th>Value</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td>File</td><td>SQLite, schema 2</td><td>the same file the release uses</td></tr>
+        <tr><td><code>lease_ms</code></td><td>120 000</td><td>two minutes for a message; after that another copy may take it</td></tr>
+        <tr><td><code>max_attempts</code></td><td>5</td><td>a message that kills its worker five times is put aside</td></tr>
+        <tr><td><code>busy_ms</code></td><td>20 000</td><td>how long to wait while another program writes</td></tr>
+        <tr><td><code>synchronous</code></td><td>FULL</td><td>a power cut does not take the last messages</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+<section class="how">
+  <div class="wrap">
+    <h2>How it was measured</h2>
+    <p class="sub">On 1 January 2027 on one laptop, with Blood 0.0.30. The worker on Python was measured with one network connection, like the one in Blood; the worker that runs today opens forty and needs 289 ms. Trust the direction more than the second digit.</p>
+    <p class="next">Knowledge Index has gone further: its whole server already answers in Blood. <a href="https://knowledge-index.sereda.lv/blood" data-umami-event="ki-blood">See its page</a></p>
+  </div>
+</section>
+</main>
+<footer><div class="wrap"><span>Stem Cell. AGPL-3.0. Romans Sereda, Riga.</span><span>Background picture: idea and prompt by Romans Sereda, drawn with AI.</span><span><a href="https://github.com/xamresor/stemcell" data-umami-event="source" data-umami-event-from="blood">Source of the release</a></span></div></footer>
+</body>
+</html>

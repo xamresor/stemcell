@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stem Cell на Blood: ранняя альфа</title>
+<meta name="description" content="Stem Cell переезжает на Blood, компилируемый язык. Что готово, плюсы, минусы, замеры памяти и запуска, настройки.">
+<meta name="theme-color" content="#0E1113">
+<script defer src="https://stats.sereda.lv/script.js" data-website-id="d5c5ba4d-6ff3-4c02-92eb-a69d2c0f7622"></script>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://stemcell.sereda.lv/ru/blood/">
+<link rel="alternate" hreflang="en" href="https://stemcell.sereda.lv/blood/">
+<link rel="alternate" hreflang="lv" href="https://stemcell.sereda.lv/lv/blood/">
+<link rel="alternate" hreflang="ru" href="https://stemcell.sereda.lv/ru/blood/">
+<link rel="alternate" hreflang="de" href="https://stemcell.sereda.lv/de/blood/">
+<link rel="alternate" hreflang="x-default" href="https://stemcell.sereda.lv/blood/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://stemcell.sereda.lv/ru/blood/">
+<meta property="og:title" content="Stem Cell на Blood: ранняя альфа">
+<meta property="og:description" content="Stem Cell переезжает на Blood, компилируемый язык. Что готово, плюсы, минусы, замеры памяти и запуска, настройки.">
+<meta property="og:image" content="https://stemcell.sereda.lv/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/blood/banner.css">
+<link rel="stylesheet" href="/blood/blood.css">
+</head>
+<body>
+<nav class="edition" aria-label="Выберите программу"><a href="/ru/" data-umami-event="blood-version" data-umami-event-on="false">Node<small>выпуск</small></a><a href="/ru/blood/" aria-current="true">Blood<small>альфа</small></a></nav>
+<header class="hero">
+  <div class="wrap">
+    <div class="top"><a class="brand" href="/ru/blood/"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="6.5" cy="7.5" r="1.6" fill="#8FA2B0"/><circle cx="11.5" cy="10.5" r="1.6" fill="#DCE5EB"/></svg>Stem Cell</a><nav aria-label="Language"><a href="/blood/" hreflang="en" lang="en" aria-label="English">EN</a><a href="/lv/blood/" hreflang="lv" lang="lv" aria-label="Latviešu">LV</a><a href="/ru/blood/" hreflang="ru" lang="ru" aria-label="Русский" aria-current="page">RU</a><a href="/de/blood/" hreflang="de" lang="de" aria-label="Deutsch">DE</a></nav></div>
+    <h1>Stem Cell на Blood.</h1>
+    <p class="pill">Ранняя альфа · первые части</p>
+    <p class="lede">Это Stem Cell как вторая программа, со своим кодом и своим репозиторием. Мы пишем его заново, по частям, на <a href="https://github.com/anomalyco/blood">Blood</a>, молодом компилируемом языке. Панель можно скачать уже сегодня; очередь и один работник тоже готовы. Выпуск, который вы <a href="/ru/#install">ставите для ежедневной работы</a>, по-прежнему на TypeScript и Node.</p>
+  </div>
+</header>
+<main>
+<section id="download">
+  <div class="wrap">
+    <h2>Скачать</h2>
+    <p class="sub">Панель: одна программа, которая показывает в браузере ваш работающий Stem Cell. Нужны выпуск на <a href="/ru/#install">Node</a>, 3.36 или 3.37, и Linux на x86-64 с glibc 2.38 или новее (Ubuntu 24.04, Debian 13).</p>
+    <pre class="get">curl -fsSLO https://stemcell.sereda.lv/download/stemcell-blood-0.1.0-linux-x64.tar.gz
+tar xzf stemcell-blood-0.1.0-linux-x64.tar.gz
+mkdir -p -m 700 ~/.stem-panel
+stemcell-blood/panel key me ~/.stem-panel
+PANEL_LOOK_ONLY=true stemcell-blood/panel ~/stem-cell/state/out ~/.stem-panel</pre>
+    <p class="sub">Четвёртая строка один раз печатает ключ. Откройте http://127.0.0.1:8898 и войдите с ним. При таком запуске панель только смотрит. Без <code>PANEL_LOOK_ONLY</code> работают и кнопки; сначала сделайте копию папки.</p>
+    <p class="sub more"><a href="/download/stemcell-blood-0.1.0-linux-x64.tar.gz" data-umami-event="blood-download">Скачать архив</a>, 4 МБ, его <a href="/download/stemcell-blood-0.1.0-linux-x64.tar.gz.sha256">SHA-256</a>. Настройки, вход через учётную запись компании и как всё убрать — в README внутри.</p>
+  </div>
+</section>
+<section>
+  <div class="wrap">
+    <h2>Насколько он легче</h2>
+    <p class="sub">Две программы написаны заново и поставлены рядом со старыми.</p>
+    <div class="bars">
+      <div class="bar"><strong>Память программы очереди</strong><div><i style="width:100%"></i><span>Node: 59 МБ</span></div><div class="new"><i style="width:19%"></i><span>Blood: 11 МБ</span></div></div>
+      <div class="bar"><strong>Запуск программы очереди</strong><div><i style="width:100%"></i><span>Node: 56–64 мс</span></div><div class="new"><i style="width:25%"></i><span>Blood: 6–16 мс</span></div></div>
+      <div class="bar"><strong>Память работника, который считает посетителей сайтов</strong><div><i style="width:41%"></i><span>Python: 24 МБ</span></div><div class="new"><i style="width:24%"></i><span>Blood: 14 МБ</span></div></div>
+      <div class="bar"><strong>Время процессора на один запуск этого работника</strong><div><i style="width:100%"></i><span>Python: 71 мс</span></div><div class="new"><i style="width:21%"></i><span>Blood: 15 мс</span></div></div>
+    </div>
+    <p class="same">Две вещи быстрее не стали. Очередь пишет на диск, и в одном круге Node был примерно в четыре раза быстрее. Работник ждёт сеть: 2,1 секунды на обоих языках.</p>
+  </div>
+</section>
+<section>
+  <div class="wrap two">
+    <div>
+      <h2>Плюсы</h2>
+      <div><h3>Переезжает по частям</h3><p>Программы на Blood и на Node работали с одним файлом очереди одновременно. Из 6000 сообщений ни одно не взято дважды.</p></div>
+      <div><h3>Сбой ничего не теряет</h3><p>Мы десять раз убили работника посреди дела. Из 3000 сообщений не потеряно ни одного.</p></div>
+      <div><h3>Правила те же</h3><p>Проходят все 24 теста очереди: аренда, повтор, защита от двойников и отказ, если файл от более нового выпуска.</p></div>
+      <div><h3>Один файл</h3><p>Программа очереди — один файл на 4,9 МБ. Node на машине ей не нужен.</p></div>
+      <div><h3>Панель и журнал</h3><p>Новое: страница показывает, что ждёт, от чего работники отказались, какие шаги не удались и сколько потрачено. Отказ отправляют заново одной кнопкой, а работников можно на время остановить. Панель записывает, кто что нажал. Входят по ключу или через учётную запись компании. Она работает с файлами сегодняшнего выпуска.</p></div>
+    </div>
+    <div>
+      <h2>Минусы</h2>
+      <div><h3>Это только начало</h3><p>Звонок, который сразу будит работника, и сами клетки пока на Node. На нашей установке работает только панель, и она только смотрит.</p></div>
+      <div><h3>Сама работа быстрее не станет</h3><p>Большую часть времени работник ждёт модель или чужой сервис. Маленькая программа этого не меняет.</p></div>
+      <div><h3>Шаги остаются как есть</h3><p>Шаги работников остаются на TypeScript и Python. Их пишет модель, и они подключаются на ходу, а Blood надо сначала собрать.</p></div>
+      <div><h3>Язык молодой</h3><p>У Blood версия 0.0.30. Авторы называют её ранней пре-альфой и не обещают совместимости до 1.0. SQLite в нём написан заново и тоже молод.</p></div>
+      <div><h3>Код пока закрыт</h3><p>У него свой репозиторий, отдельно от выпуска. Он ещё не открыт.</p></div>
+    </div>
+  </div>
+</section>
+<section>
+  <div class="wrap">
+    <h2>Настройки</h2>
+    <p class="sub">Значения у очереди те же, что у версии на Node.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Настройка</th><th>Значение</th><th>Что делает</th></tr></thead>
+      <tbody>
+        <tr><td>Файл</td><td>SQLite, схема 2</td><td>тот же файл, что у выпуска</td></tr>
+        <tr><td><code>lease_ms</code></td><td>120 000</td><td>две минуты на сообщение, потом его может взять другая копия</td></tr>
+        <tr><td><code>max_attempts</code></td><td>5</td><td>сообщение, которое пять раз убило работника, откладывается</td></tr>
+        <tr><td><code>busy_ms</code></td><td>20 000</td><td>сколько ждать, пока пишет другая программа</td></tr>
+        <tr><td><code>synchronous</code></td><td>FULL</td><td>отключение света не уносит последние сообщения</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+<section class="how">
+  <div class="wrap">
+    <h2>Как измеряли</h2>
+    <p class="sub">1 января 2027 года на одном ноутбуке, Blood 0.0.30. Работника на Python мерили с одним сетевым соединением, как у версии на Blood; тот, что работает сегодня, открывает сорок и тратит 289 мс. Верьте направлению больше, чем второй цифре.</p>
+    <p class="next">Knowledge Index ушёл дальше: весь его сервер уже отвечает на Blood. <a href="https://knowledge-index.sereda.lv/ru/blood" data-umami-event="ki-blood">Открыть его страницу</a></p>
+  </div>
+</section>
+</main>
+<footer><div class="wrap"><span>Stem Cell. AGPL-3.0. Romans Sereda, Riga.</span><span>Фоновая картинка: идея и промпт Романа Середы, нарисована ИИ.</span><span><a href="https://github.com/xamresor/stemcell" data-umami-event="source" data-umami-event-from="blood">Исходный код выпуска</a></span></div></footer>
+</body>
+</html>

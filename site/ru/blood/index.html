@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Stem Cell на Blood: ранняя альфа</title>
 <meta name="description" content="Stem Cell переезжает на Blood, компилируемый язык. Что готово, плюсы, минусы, замеры памяти и запуска, настройки.">
-<meta name="theme-color" content="#0E1113">
+<meta name="theme-color" content="#1e0810">
+<script>try{if(localStorage.getItem("blood-sky")==="day")document.documentElement.classList.add("day")}catch(e){}</script>
 <script defer src="https://stats.sereda.lv/script.js" data-website-id="d5c5ba4d-6ff3-4c02-92eb-a69d2c0f7622"></script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="canonical" href="https://stemcell.sereda.lv/ru/blood/">
@@ -27,7 +28,7 @@
 <nav class="edition" aria-label="Выберите программу"><a href="/ru/" data-umami-event="blood-version" data-umami-event-on="false">Node<small>выпуск</small></a><a href="/ru/blood/" aria-current="true">Blood<small>альфа</small></a></nav>
 <header class="hero">
   <div class="wrap">
-    <div class="top"><a class="brand" href="/ru/blood/"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="6.5" cy="7.5" r="1.6" fill="#8FA2B0"/><circle cx="11.5" cy="10.5" r="1.6" fill="#DCE5EB"/></svg>Stem Cell</a><nav aria-label="Language"><a href="/blood/" hreflang="en" lang="en" aria-label="English">EN</a><a href="/lv/blood/" hreflang="lv" lang="lv" aria-label="Latviešu">LV</a><a href="/ru/blood/" hreflang="ru" lang="ru" aria-label="Русский" aria-current="page">RU</a><a href="/de/blood/" hreflang="de" lang="de" aria-label="Deutsch">DE</a></nav></div>
+    <div class="top"><a class="brand" href="/ru/blood/"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="6.5" cy="7.5" r="1.6" fill="#E5343D"/><circle cx="11.5" cy="10.5" r="1.6" fill="#F4752E"/></svg>Stem Cell</a><div class="right"><nav aria-label="Language"><a href="/blood/" hreflang="en" lang="en" aria-label="English">EN</a><a href="/lv/blood/" hreflang="lv" lang="lv" aria-label="Latviešu">LV</a><a href="/ru/blood/" hreflang="ru" lang="ru" aria-label="Русский" aria-current="page">RU</a><a href="/de/blood/" hreflang="de" lang="de" aria-label="Deutsch">DE</a></nav><button class="sky" type="button" aria-label="День или ночь" title="День или ночь"><svg class="moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg><svg class="sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/></svg></button></div></div>
     <h1>Stem Cell на Blood.</h1>
     <p class="pill">Ранняя альфа · первые части</p>
     <p class="lede">Это Stem Cell как вторая программа, со своим кодом и своим репозиторием. Мы пишем его заново, по частям, на <a href="https://github.com/anomalyco/blood">Blood</a>, молодом компилируемом языке. Панель можно скачать уже сегодня; очередь и один работник тоже готовы. Выпуск, который вы <a href="/ru/#install">ставите для ежедневной работы</a>, по-прежнему на TypeScript и Node.</p>
@@ -106,5 +107,6 @@ PANEL_LOOK_ONLY=true stemcell-blood/panel ~/stem-cell/state/out ~/.stem-panel</p
 </section>
 </main>
 <footer><div class="wrap"><span>Stem Cell. AGPL-3.0. Romans Sereda, Riga.</span><span>Фоновая картинка: идея и промпт Романа Середы, нарисована ИИ.</span><span><a href="https://github.com/xamresor/stemcell-blood" data-umami-event="source" data-umami-event-from="blood">Исходный код</a></span></div></footer>
+<script>document.querySelector(".sky").onclick=()=>{const day=document.documentElement.classList.toggle("day");try{localStorage.setItem("blood-sky",day?"day":"night")}catch(e){}}</script>
 </body>
 </html>

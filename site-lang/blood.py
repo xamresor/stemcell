@@ -61,32 +61,46 @@ CSS='''/* Stem Cell in Blood: graphite, steel and one red in a few small places 
 @font-face{font-family:Geist;src:url(../fonts/Geist-Variable.woff2) format('woff2');font-weight:100 900;font-display:swap}
 @font-face{font-family:'Geist Mono';src:url(../fonts/GeistMono-Variable.woff2) format('woff2');font-weight:100 900;font-display:swap}
 @view-transition{navigation:auto}
-:root{color-scheme:dark;--bg:#0E1113;--bg-2:#14181B;--line:#2A3137;--text:#E9EDF0;--muted:#A3AEB7;--steel:#B8C7D2;--old:#4B5862;--red:#D2323A;--sans:Geist,ui-sans-serif,system-ui,sans-serif;--mono:'Geist Mono',ui-monospace,monospace}
+/* night is the look at first; day is chosen with the button in the corner and kept in the browser */
+:root{color-scheme:dark;--bg:#1e0810;--bg-2:#2b151b;--wash:#38131a;--line:#4d2830;--text:#FBEEE8;--muted:#D6B5B0;--steel:#FF9A78;--old:#5D363D;--red:#E5343D;--glint:#73787c;--blend:color-dodge;--art:url(heat-dark.webp);--heat:linear-gradient(100deg,#EE5F8F 0%,#E5343D 24%,#F4752E 64%,#FFC24A 100%);--sans:Geist,ui-sans-serif,system-ui,sans-serif;--mono:'Geist Mono',ui-monospace,monospace}
+html.day{color-scheme:light;--bg:#fcf0e9;--bg-2:#fff9f4;--wash:#f8ddd0;--line:#e6c9bc;--text:#241014;--muted:#64434A;--steel:#B01F33;--old:#D9BFB4;--glint:#c2c8cc;--blend:color-burn;--art:url(heat-light.webp)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
 a{color:inherit;text-underline-offset:4px;text-decoration-thickness:1px}
-a:hover{color:var(--steel)}
+main a{color:var(--steel)}
+a:hover{color:var(--red)}
 :focus-visible{outline:2px solid var(--steel);outline-offset:3px}
 .wrap{max-width:1180px;margin:0 auto;padding:0 clamp(20px,4vw,48px)}
 code{font:.92em var(--mono)}
 .top{display:flex;align-items:center;justify-content:space-between;gap:20px;padding-top:22px;font:14px/1 var(--mono);color:var(--muted)}
 .top a{text-decoration:none;display:inline-block;padding:8px 0}
 .top .brand{display:flex;gap:9px;align-items:center;font:600 16px/1 var(--sans);color:var(--text)}
+main{background:linear-gradient(var(--bg),var(--wash) 45%,var(--bg) 78%,var(--wash))}
+.right{display:flex;align-items:center;gap:14px}
+.sky{width:40px;height:36px;padding:0;border:0;background:none;color:inherit;cursor:pointer}
+.sky:hover{color:var(--text)}
+.sky svg{display:block;margin:auto}
+.sky .sun,html.day .sky .moon{display:none}
+html.day .sky .sun{display:block}
+.edition{background:linear-gradient(100deg,#0d0507 0%,#2a0f16 55%,#b3243a 78%,#f4752e 92%,#ffc24a 100%);border-bottom-color:#63333a}
+.edition a{color:#f3d9d2}
+.edition a:hover{background:#43222a;color:#fff}
+.edition a[aria-current]{border-color:transparent;background:var(--heat);color:#1b090d}
 .top nav a{min-width:36px;text-align:center}
 .top nav a[aria-current]{color:var(--text);text-decoration:underline;text-underline-offset:5px}
 .hero{position:relative;isolation:isolate;background:var(--bg);padding:44px 0 clamp(70px,10vw,130px);border-bottom:1px solid var(--line);overflow:hidden}
-.hero::before{content:"";position:absolute;inset:-20px -22% -20px 8%;z-index:-1;-webkit-mask-image:linear-gradient(90deg,transparent,#000 24%);mask-image:linear-gradient(90deg,transparent,#000 24%);background:url(steel-dark.webp) center/cover no-repeat}
+.hero::before{content:"";position:absolute;inset:-20px -22% -20px 8%;z-index:-1;-webkit-mask-image:linear-gradient(90deg,transparent,#000 24%);mask-image:linear-gradient(90deg,transparent,#000 24%);background:var(--art) center/cover no-repeat}
 /* the blade drifts a little, and a soft light runs along it; the blend mode lights only the steel and the red */
-.hero::after{content:"";position:absolute;z-index:-1;top:0;bottom:0;left:0;width:45%;min-width:320px;pointer-events:none;background:linear-gradient(90deg,transparent,#73787c,transparent);mix-blend-mode:color-dodge;-webkit-mask-image:linear-gradient(transparent, #000 30%, #000 60%, transparent);mask-image:linear-gradient(transparent, #000 30%, #000 60%, transparent);transform:translateX(-190%) skewX(-24deg)}
+.hero::after{content:"";position:absolute;z-index:-1;top:0;bottom:0;left:0;width:45%;min-width:320px;pointer-events:none;background:linear-gradient(90deg,transparent,var(--glint),transparent);mix-blend-mode:var(--blend);-webkit-mask-image:linear-gradient(transparent, #000 30%, #000 60%, transparent);mask-image:linear-gradient(transparent, #000 30%, #000 60%, transparent);transform:translateX(-190%) skewX(-24deg)}
 @media (prefers-reduced-motion:no-preference){.hero::before{animation:drift 13s ease-in-out infinite alternate}.hero::after{animation:glint 20s ease-in-out infinite}}
 @keyframes drift{from{transform:translate(-22px,9px)}to{transform:translate(22px,-9px)}}
 @keyframes glint{from{transform:translateX(-190%) skewX(-24deg)}75%,to{transform:translateX(360%) skewX(-24deg)}}
 h1{font-weight:500;font-size:clamp(42px,7vw,96px);line-height:1;letter-spacing:-.04em;margin:clamp(90px,15vw,190px) 0 28px;max-width:8em}
-.pill{display:inline-block;margin:0;padding:6px 12px;border:1px solid #5E6D78;border-left:3px solid var(--red);border-radius:4px;background:rgba(14,17,19,.8);font:500 14px/1.4 var(--mono);color:var(--steel)}
+.pill{display:inline-block;margin:0;padding:6px 14px;border-radius:4px;background:var(--heat);font:600 14px/1.4 var(--mono);color:#1b090d}
 .lede{max-width:37em;margin:24px 0 0;font-size:clamp(17px,1.5vw,19px);text-shadow:0 0 12px var(--bg)}
 section{padding:clamp(60px,8vw,104px) 0;border-bottom:1px solid var(--line)}
 h2{font-weight:500;font-size:clamp(28px,3.4vw,44px);line-height:1.1;letter-spacing:-.025em;margin:0 0 14px}
-section h2::before{content:"";display:block;width:36px;height:3px;margin-bottom:18px;background:var(--red);transform:skewX(-24deg)}
+section h2::before{content:"";display:block;width:72px;height:4px;margin-bottom:18px;background:var(--heat);transform:skewX(-24deg)}
 h3{font-weight:500;font-size:20px;letter-spacing:-.01em;margin:0 0 6px}
 .sub{color:var(--muted);max-width:36em;margin:0}
 .bars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:44px 64px;margin:48px 0 0}
@@ -94,8 +108,8 @@ h3{font-weight:500;font-size:20px;letter-spacing:-.01em;margin:0 0 6px}
 .bar div{display:grid;grid-template-columns:minmax(0,1fr) 138px;gap:16px;align-items:center;margin-top:7px;font:14px/1.3 var(--mono);color:var(--muted)}
 .bar i{display:block;height:14px;background:var(--old)}
 .bar .new{color:var(--text)}
-.bar .new i{background:linear-gradient(110deg,#8FA2B0,#DCE5EB calc(100% - 15px),var(--red) calc(100% - 15px));clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,0 100%)}
-.get{margin:34px 0 26px;padding:20px 22px;max-width:960px;overflow-x:auto;border:1px solid var(--line);border-left:3px solid var(--red);border-radius:4px;background:var(--bg-2);font:14px/1.75 var(--mono);color:var(--text)}
+.bar .new i{background:var(--heat);clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,0 100%)}
+.get{margin:34px 0 26px;padding:20px 22px;max-width:960px;overflow-x:auto;border:1px solid #63333a;border-left:3px solid var(--red);border-radius:4px;background:#0d0507;font:14px/1.75 var(--mono);color:#f3d9d2}
 .more{margin-top:16px}
 .same{max-width:40em;margin:44px 0 0;padding-left:16px;border-left:1px solid var(--steel);color:var(--muted)}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 64px}
@@ -129,6 +143,7 @@ open(S+'blood/blood.css','w').write(CSS); open(S+'blood/banner.css','w').write(B
 A=f'stemcell-blood-{V}-linux-x64.tar.gz'
 home=lambda l:'/' if l=='en' else f'/{l}/'
 U='https://stemcell.sereda.lv'
+SKY={'en':'Day or night','lv':'Diena vai nakts','ru':'День или ночь','de':'Tag oder Nacht'}
 NAMES={'en':'English','lv':'Latviešu','ru':'Русский','de':'Deutsch'}
 for l,d in L.items():
     H=home(l); ki='https://knowledge-index.sereda.lv/'+('' if l=='en' else l+'/')+'blood'
@@ -144,7 +159,8 @@ for l,d in L.items():
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{d['title']}</title>
 <meta name="description" content="{d['desc']}">
-<meta name="theme-color" content="#0E1113">
+<meta name="theme-color" content="#1e0810">
+<script>try{{if(localStorage.getItem("blood-sky")==="day")document.documentElement.classList.add("day")}}catch(e){{}}</script>
 <script defer src="https://stats.sereda.lv/script.js" data-website-id="d5c5ba4d-6ff3-4c02-92eb-a69d2c0f7622"></script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="canonical" href="{U}{H}blood/">
@@ -162,7 +178,7 @@ for l,d in L.items():
 <nav class="edition" aria-label="{d['sw'][0]}"><a href="{H}" data-umami-event="blood-version" data-umami-event-on="false">Node<small>{d['sw'][1]}</small></a><a href="{H}blood/" aria-current="true">Blood<small>{d['sw'][2]}</small></a></nav>
 <header class="hero">
   <div class="wrap">
-    <div class="top"><a class="brand" href="{H}blood/"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="6.5" cy="7.5" r="1.6" fill="#8FA2B0"/><circle cx="11.5" cy="10.5" r="1.6" fill="#DCE5EB"/></svg>Stem Cell</a><nav aria-label="Language">{langs}</nav></div>
+    <div class="top"><a class="brand" href="{H}blood/"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="6.5" cy="7.5" r="1.6" fill="#E5343D"/><circle cx="11.5" cy="10.5" r="1.6" fill="#F4752E"/></svg>Stem Cell</a><div class="right"><nav aria-label="Language">{langs}</nav><button class="sky" type="button" aria-label="{SKY[l]}" title="{SKY[l]}"><svg class="moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg><svg class="sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/></svg></button></div></div>
     <h1>{d['h1']}</h1>
     <p class="pill">{d['pill']}</p>
     <p class="lede">{d['lede'].format(home=H)}</p>
@@ -226,6 +242,7 @@ PANEL_LOOK_ONLY=true stemcell-blood/panel ~/stem-cell/state/out ~/.stem-panel</p
 </section>
 </main>
 <footer><div class="wrap"><span>Stem Cell. AGPL-3.0. Romans Sereda, Riga.</span><span>{d['foot']}</span><span><a href="https://github.com/xamresor/stemcell-blood" data-umami-event="source" data-umami-event-from="blood">{d['src']}</a></span></div></footer>
+<script>document.querySelector(".sky").onclick=()=>{{const day=document.documentElement.classList.toggle("day");try{{localStorage.setItem("blood-sky",day?"day":"night")}}catch(e){{}}}}</script>
 </body>
 </html>
 '''

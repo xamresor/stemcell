@@ -3,7 +3,7 @@
 Run after every change here. The switch on the start page is in site/index.html (build.py translates it)."""
 import os
 S=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../site/')
-V='0.1.0'   # the archive: public/build.sh of github.com/xamresor/stemcell-blood puts it into site/download/
+V='0.1.1'   # the archive: public/build.sh of github.com/xamresor/stemcell-blood puts it into site/download/
 L={}
 L['en']=dict(title='Stem Cell in Blood: early alpha',desc='Stem Cell is moving to Blood, a compiled language. What is ready, pluses, minuses, measured memory and start time, and the settings.',
 sw=('Choose the program', 'release', 'alpha'),dh='Download',ds='The panel: one program that shows your running Stem Cell in the browser. It needs the <a href="{home}#install">ordinary release</a> of Stem Cell, 3.36 or 3.37, and Linux on x86-64 with glibc 2.38 or newer (Ubuntu 24.04, Debian 13).',dn='The fourth line prints a key once. Open http://127.0.0.1:8898 and sign in with it. Started like this, the panel only looks. Without <code>PANEL_LOOK_ONLY</code> its buttons work too; make a copy of the folder first.',da='Download the archive',db='4 MB, its',dc='Settings, sign-in with the company account and how to remove it are in the README inside.',

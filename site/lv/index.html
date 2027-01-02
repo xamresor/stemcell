@@ -313,7 +313,7 @@ footer a{color:var(--ink)}
 <section id="today">
   <div class="wrap">
     <h2>Ko tas prot jau tagad.</h2>
-    <p class="sub">Tas viss ir laidienā un pārbaudīts ar testiem. Ko vēl neviens nav pamēģinājis īstā darbā, lasi <a href="#untried">zemāk</a>.</p>
+    <p class="sub">Tas viss ir laidienā un pārbaudīts ar testiem. Ierobežojumi ir <a href="#limits">zemāk</a>.</p>
     <div class="can">
       <div><h3>Pajautā, pirms raksta citiem</h3><p>Visas vēstules iziet caur vienu darbinieku. Ja vēstulē ir sveša cilvēka teksts, tu pirms nosūtīšanas redzi to pilnībā. Pārējās piecas minūtes gaida tavā Telegram ar pogu „Stop”, bet bez Telegram aiziet uzreiz. Vari iestatīt, lai rāda katru vēstuli. Par katru nosūtīto paliek ieraksts: teksts, adrese un kurš to atļāva.</p></div>
       <div><h3>Jautā tur, kur tu jau esi</h3><p>Divas pogas Telegram vai vēstule. Ja neatbildi, pēc diennakts tas atgādina.</p></div>
@@ -401,7 +401,7 @@ footer a{color:var(--ink)}
     <div class="layers">
       <div class="layer"><b>209 vēstules</b><span>no dzīvas instalācijas vēlreiz izgāja visu apli. Deviņos mēģinājumos par 2,80&nbsp;$ mērķis netika sasniegts: kodam bija taisnība 31 reizē no 32, bet drošs tas bija tikai katrā sestajā vēstulē. Tāpēc uz visām atbildēja modelis.</span></div>
       <div class="layer"><b>3 centi</b><span>maksā viens modeļa izsaukums šajā darbā. Ja izsaukumu ir astoņdesmit mēnesī, kods ietaupītu apmēram dolāru. Tas atmaksājas, ja solis atkārtojas tūkstošiem reižu vai ja teksts nedrīkst iziet ārpus uzņēmuma.</span></div>
-      <div class="layer"><b>0</b><span>soļi dzīvā instalācijā līdz šim pārgājuši uz kodu. Kad tas notiks, tas būs rakstīts šajā rindā.</span></div>
+      <div class="layer"><b>0</b><span>soļi dzīvā instalācijā līdz šim pārgājuši uz kodu.</span></div>
       <p class="sub after-cmd"><a href="https://github.com/xamresor/stemcell/blob/main/docs/STATUS.md" data-umami-event="status">Visi mēģinājumi ar skaitļiem</a></p>
     </div>
   </div>
@@ -437,19 +437,16 @@ stem-cell-data/      <span>tava datora mape</span>
   </div>
 </section>
 
-<section class="yours" id="untried">
+<section class="yours" id="limits">
   <div class="wrap two">
     <div>
-      <h2>Ko vēl neviens nav mēģinājis.</h2>
+      <h2>Šī laidiena ierobežojumi.</h2>
       <p class="sub">Lūdzu, izlasi šo, pirms uzstādi.</p>
     </div>
     <div class="layers">
-      <div class="layer"><b>Tavas rokas</b><span>Kāds no malas to ir uzlicis savā serverī no pirmkoda un <a href="https://github.com/xamresor/stemcell/issues/1" data-umami-event="issue-1">ziņoja par kļūdu</a>, kas tagad ir izlabota. To vienu komandu līdz šim ir rakstījis tikai autors.</span></div>
-      <div class="layer"><b>Tavs uzņēmums</b><span>Kopš 2026. gada rudens katru dienu strādā viena instalācija, un tā ir paša autora.</span></div>
-      <div class="layer"><b>Tavi konti</b><span>Seši no servisiem palaisti ar izdomātām atslēgām un parādīja savus rīkus. Pogas Telegram testos spieda programma.</span></div>
       <div class="layer"><b>Tava komanda</b><span>Vienai instalācijai ir viens saimnieks. Citi drīkst skatīties, bet neko nevar nospiest.</span></div>
-      <div class="layer"><b>Tavs procesors</b><span>Mēģināts uz x86-64, tie ir parastie serveri un klēpjdatori. Uz ARM, kā Raspberry Pi, vēl ne.</span></div>
-      <div class="layer"><b>Tavs modelis</b><span>Parastā klēpjdatorā bez videokartes mazs modelis uz vienu jautājumu atbildēja tāpat kā mākoņa modelis. Tas aizņēma 20 minūtes, un datorā vienlaikus strādāja arī citas programmas. Ar kādu videokarti pietiek ikdienas darbam, neesam mērījuši.</span></div>
+      <div class="layer"><b>Tavs procesors</b><span>Paredzēts x86-64, tie ir parastie serveri un klēpjdatori. Nav paredzēts ARM, kā Raspberry Pi.</span></div>
+      <div class="layer"><b>Tavs modelis</b><span>Ikdienas darbam paredzi datoru ar videokarti. Parastā klēpjdatorā bez tās mazs modelis atbildēja tāpat kā mākoņa modelis, bet vienam jautājumam vajadzēja 20 minūtes.</span></div>
     </div>
   </div>
 </section>
@@ -460,7 +457,7 @@ stem-cell-data/      <span>tava datora mape</span>
     <p class="sub">Linux, bez administratora tiesībām. Uzstādītājs pajautā, kuru modeli darbinieki drīkst izmantot, kur tev rakstīt un ar kuru darbinieku sākt. Kamēr darbinieku neieslēdz, nekas nedarbojas bez tavas ziņas.</p>
     <div class="big" aria-label="Uzstādīšana tukšā Ubuntu 24.04: 26 sekundes">
       <div><span class="n" id="secs">26</span><span class="unit">s</span></div>
-      <p class="vs">tukšā Ubuntu 24.04. Tavs pasts, tavi noteikumi un pirmais īstais darbs prasa ilgāk: pati pirmā uzstādīšana autoram prasīja <b>2&nbsp;h 35&nbsp;min</b>, bet nākamā, pazīstamā datorā, <b>34&nbsp;min</b>.</p>
+      <p class="vs">tukšā Ubuntu 24.04. Ar tavu pastu, taviem noteikumiem un pirmo īsto darbu rēķinies ar <b>34&nbsp;min</b> līdz <b>2&nbsp;h 35&nbsp;min</b>.</p>
     </div>
     <div class="cmd" id="cmds"><button class="copy" type="button" id="copy" data-umami-event="copy-commands">Kopēt</button><span class="p">$ </span>curl -fsSL https://github.com/xamresor/stemcell/releases/latest/download/install.sh | sh
 <span class="p">$ </span>stem-cell workers

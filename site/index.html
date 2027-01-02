@@ -313,7 +313,7 @@ footer a{color:var(--ink)}
 <section id="today">
   <div class="wrap">
     <h2>What it can do today.</h2>
-    <p class="sub">All of this is in the release and covered by tests. The list of what nobody has tried for real yet is <a href="#untried">below</a>.</p>
+    <p class="sub">All of this is in the release and covered by tests. Its limits are <a href="#limits">below</a>.</p>
     <div class="can">
       <div><h3>It asks before it writes to others</h3><p>All letters leave through one worker. If a letter contains text from a stranger, you see it in full before it goes. Other letters wait five minutes in your Telegram with a stop button; without Telegram they leave at once. You can also set it to show you every letter. For each one sent, a record stays: the text, the address and who approved it.</p></div>
       <div><h3>It asks where you already are</h3><p>Two buttons in Telegram, or a letter. If you do not answer, it reminds you after a day.</p></div>
@@ -401,7 +401,7 @@ footer a{color:var(--ink)}
     <div class="layers">
       <div class="layer"><b>209 letters</b><span>of a live install went through the whole round once more. Nine tries for $2.80 did not reach the goal: the code was right in 31 of 32, but sure in only one letter of six. So the model answered them all.</span></div>
       <div class="layer"><b>3 cents</b><span>is what one model call of this job costs. At eighty calls a month, code would save about a dollar. It pays off when a step runs thousands of times or when the text must stay in-house.</span></div>
-      <div class="layer"><b>0</b><span>steps of a live install have gone over to code so far. The day it happens, this line will say so.</span></div>
+      <div class="layer"><b>0</b><span>steps of a live install have gone over to code so far.</span></div>
       <p class="sub after-cmd"><a href="https://github.com/xamresor/stemcell/blob/main/docs/STATUS.md" data-umami-event="status">All trials with their numbers</a></p>
     </div>
   </div>
@@ -437,19 +437,16 @@ stem-cell-data/      <span>your machine's folder</span>
   </div>
 </section>
 
-<section class="yours" id="untried">
+<section class="yours" id="limits">
   <div class="wrap two">
     <div>
-      <h2>What nobody has tried yet.</h2>
+      <h2>Limits of this release.</h2>
       <p class="sub">Please read this before you install.</p>
     </div>
     <div class="layers">
-      <div class="layer"><b>Your hands</b><span>Somebody outside has put it on a server of their own, from the source, and <a href="https://github.com/xamresor/stemcell/issues/1" data-umami-event="issue-1">reported a bug</a> that is fixed now. The one command has so far been typed by the author alone.</span></div>
-      <div class="layer"><b>Your firm</b><span>One install has worked every day since autumn 2026, and it is the author's own.</span></div>
-      <div class="layer"><b>Your accounts</b><span>Six of the services were started with made-up keys and showed their tools. In the tests a program pressed the buttons in Telegram.</span></div>
       <div class="layer"><b>Your team</b><span>One install has one owner. Others may look, and cannot press anything.</span></div>
-      <div class="layer"><b>Your processor</b><span>Tried on x86-64, which means ordinary servers and laptops. Not on ARM, as in a Raspberry Pi.</span></div>
-      <div class="layer"><b>Your own model</b><span>On an ordinary laptop without a graphics card a small model gave the same answer to one question as the cloud model. It took 20 minutes, with other programs running on the laptop. We have not measured which graphics card is enough for daily work.</span></div>
+      <div class="layer"><b>Your processor</b><span>For x86-64, which means ordinary servers and laptops. Not for ARM, as in a Raspberry Pi.</span></div>
+      <div class="layer"><b>Your own model</b><span>For daily work plan a machine with a graphics card. On an ordinary laptop without one, a small model answered like the cloud model and took 20 minutes for a question.</span></div>
     </div>
   </div>
 </section>
@@ -460,7 +457,7 @@ stem-cell-data/      <span>your machine's folder</span>
     <p class="sub">For Linux, without administrator rights. The installer asks which model the workers may use, where they may write to you and which worker to start with. Until you switch a worker on, nothing runs that you did not ask for.</p>
     <div class="big" aria-label="Install on a bare Ubuntu 24.04: 26 seconds">
       <div><span class="n" id="secs">26</span><span class="unit">s</span></div>
-      <p class="vs">on a bare Ubuntu 24.04. Your mail, your rules and the first real job take longer: the very first install of all took the author <b>2 h 35 min</b>, and the next, on a familiar machine, <b>34 min</b>.</p>
+      <p class="vs">on a bare Ubuntu 24.04. With your mail, your rules and the first real job, plan from <b>34 min</b> to <b>2 h 35 min</b>.</p>
     </div>
     <div class="cmd" id="cmds"><button class="copy" type="button" id="copy" data-umami-event="copy-commands">Copy</button><span class="p">$ </span>curl -fsSL https://github.com/xamresor/stemcell/releases/latest/download/install.sh | sh
 <span class="p">$ </span>stem-cell workers

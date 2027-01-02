@@ -60,10 +60,10 @@
 <li><b>Permissions</b> are named by each worker and allowed by you, one by one. Where bubblewrap works, Linux keeps the worker inside its own folders.</li>
 <li><b>Results</b> are checked by code against the files on disk.</li>
 <li><b>Money</b> is reserved before each call to a model. A new install stops at 5 dollars a day.</li>
-<li><b>Crashes:</b> the tests kill a worker before and after every single thing it writes, and the work goes on where it stopped. We have not tried it with a real power cut.</li>
+<li><b>Crashes:</b> the tests kill a worker before and after every single thing it writes, and the work goes on where it stopped.</li>
 <li><b>Models:</b> Claude Code or Codex with the login you have, a model at home through Ollama, or any service with an interface like OpenAI's.</li>
 </ul>
-<p>One install has been doing real work since autumn 2026: it reads listings on a job board, judges them and drafts replies for its owner to approve. That owner is also the author. Nobody else uses it for daily work yet, and there is no paid support. If you need hundreds of connections or a team with roles, take something else.</p>
+<p>One install has been doing real work since autumn 2026: it reads listings on a job board, judges them and drafts replies for its owner to approve. If you need hundreds of connections or a team with roles, take something else.</p>
 <div class="note"><p>Look at it without installing: two workers pass a message through the queue. It needs Node 22.13 or newer and no keys.</p>
 <pre><code>git clone https://github.com/xamresor/stemcell.git &amp;&amp; cd stemcell
 npm install

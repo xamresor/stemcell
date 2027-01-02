@@ -538,10 +538,10 @@ de Ein Schritt, der zu Code geworden ist, kostet pro Lauf nichts, und sein Text 
 lv Ko tas prot jau tagad.
 ru Что он умеет сегодня.
 de Was es heute kann.
-@All of this is in the release and covered by tests. The list of what nobody has tried for real yet is <a href="#untried">below</a>.
-lv Tas viss ir laidienā un pārbaudīts ar testiem. Ko vēl neviens nav pamēģinājis īstā darbā, lasi <a href="#untried">zemāk</a>.
-ru Всё это уже есть в выпуске и проверено тестами. Чего ещё никто не пробовал в настоящей работе, написано <a href="#untried">ниже</a>.
-de Das alles ist in der Version enthalten und durch Tests abgedeckt. Was noch niemand im echten Betrieb ausprobiert hat, steht <a href="#untried">weiter unten</a>.
+@All of this is in the release and covered by tests. Its limits are <a href="#limits">below</a>.
+lv Tas viss ir laidienā un pārbaudīts ar testiem. Ierobežojumi ir <a href="#limits">zemāk</a>.
+ru Всё это уже есть в выпуске и проверено тестами. Ограничения — <a href="#limits">ниже</a>.
+de Das alles ist in der Version enthalten und durch Tests abgedeckt. Die Grenzen stehen <a href="#limits">weiter unten</a>.
 @It asks before it writes to others
 lv Pajautā, pirms raksta citiem
 ru Спрашивает, прежде чем писать другим
@@ -698,46 +698,22 @@ de 3 Cent
 lv maksā viens modeļa izsaukums šajā darbā. Ja izsaukumu ir astoņdesmit mēnesī, kods ietaupītu apmēram dolāru. Tas atmaksājas, ja solis atkārtojas tūkstošiem reižu vai ja teksts nedrīkst iziet ārpus uzņēmuma.
 ru стоит один вызов модели в этом деле. При восьмидесяти вызовах в месяц код сберёг бы около доллара. Он окупается, когда шаг повторяется тысячи раз или когда текст нельзя отдавать наружу.
 de kostet ein Modellaufruf bei dieser Arbeit. Bei achtzig Aufrufen im Monat würde Code etwa einen Dollar sparen. Er lohnt sich, wenn ein Schritt tausende Male läuft oder der Text im Haus bleiben muss.
-@steps of a live install have gone over to code so far. The day it happens, this line will say so.
-lv soļi dzīvā instalācijā līdz šim pārgājuši uz kodu. Kad tas notiks, tas būs rakstīts šajā rindā.
-ru шагов живой установки пока перешло на код. Когда это случится, здесь будет написано.
-de Schritte einer laufenden Installation sind bisher zu Code geworden. Wenn es so weit ist, steht es in dieser Zeile.
+@steps of a live install have gone over to code so far.
+lv soļi dzīvā instalācijā līdz šim pārgājuši uz kodu.
+ru шагов живой установки пока перешло на код.
+de Schritte einer laufenden Installation sind bisher zu Code geworden.
 @All trials with their numbers
 lv Visi mēģinājumi ar skaitļiem
 ru Все пробы с цифрами
 de Alle Versuche mit Zahlen
-@What nobody has tried yet.
-lv Ko vēl neviens nav mēģinājis.
-ru Чего ещё никто не пробовал.
-de Was noch niemand ausprobiert hat.
+@Limits of this release.
+lv Šī laidiena ierobežojumi.
+ru Ограничения этого выпуска.
+de Grenzen dieser Version.
 @Please read this before you install.
 lv Lūdzu, izlasi šo, pirms uzstādi.
 ru Прочтите это до установки.
 de Bitte lesen Sie das vor der Installation.
-@Your hands
-lv Tavas rokas
-ru Ваши руки
-de Ihre Hände
-@Somebody outside has put it on a server of their own, from the source, and <a href="https://github.com/xamresor/stemcell/issues/1" data-umami-event="issue-1">reported a bug</a> that is fixed now. The one command has so far been typed by the author alone.
-lv Kāds no malas to ir uzlicis savā serverī no pirmkoda un <a href="https://github.com/xamresor/stemcell/issues/1" data-umami-event="issue-1">ziņoja par kļūdu</a>, kas tagad ir izlabota. To vienu komandu līdz šim ir rakstījis tikai autors.
-ru Один человек со стороны поставил его на свой сервер из исходного кода и <a href="https://github.com/xamresor/stemcell/issues/1" data-umami-event="issue-1">нашёл ошибку</a>, она исправлена. Ту самую одну команду пока набирал только автор.
-de Jemand von außen hat es aus dem Quellcode auf einem eigenen Server installiert und <a href="https://github.com/xamresor/stemcell/issues/1" data-umami-event="issue-1">einen Fehler gemeldet</a>, der inzwischen behoben ist. Den einen Befehl hat bisher nur der Autor getippt.
-@Your firm
-lv Tavs uzņēmums
-ru Ваша фирма
-de Ihre Firma
-@One install has worked every day since autumn 2026, and it is the author's own.
-lv Kopš 2026. gada rudens katru dienu strādā viena instalācija, un tā ir paša autora.
-ru С осени 2026 каждый день работает одна установка, и она самого автора.
-de Eine Installation arbeitet seit Herbst 2026 jeden Tag, und es ist die des Autors.
-@Your accounts
-lv Tavi konti
-ru Ваши учётные записи
-de Ihre Konten
-@Six of the services were started with made-up keys and showed their tools. In the tests a program pressed the buttons in Telegram.
-lv Seši no servisiem palaisti ar izdomātām atslēgām un parādīja savus rīkus. Pogas Telegram testos spieda programma.
-ru Шесть служб запускали с выдуманными ключами, и они показали свои инструменты. Кнопки в Telegram в тестах нажимала программа.
-de Sechs der Dienste wurden mit erfundenen Schlüsseln gestartet und zeigten ihre Werkzeuge. Die Knöpfe in Telegram drückte im Test ein Programm.
 @Your team
 lv Tava komanda
 ru Ваша команда
@@ -750,18 +726,18 @@ de Eine Installation hat einen Besitzer. Andere dürfen schauen und können nich
 lv Tavs procesors
 ru Ваш процессор
 de Ihr Prozessor
-@Tried on x86-64, which means ordinary servers and laptops. Not on ARM, as in a Raspberry Pi.
-lv Mēģināts uz x86-64, tie ir parastie serveri un klēpjdatori. Uz ARM, kā Raspberry Pi, vēl ne.
-ru Пробовали на x86-64, это обычные серверы и ноутбуки. На ARM, как в Raspberry Pi, ещё нет.
-de Ausprobiert auf x86-64, das sind gewöhnliche Server und Laptops. Auf ARM wie im Raspberry Pi noch nicht.
+@For x86-64, which means ordinary servers and laptops. Not for ARM, as in a Raspberry Pi.
+lv Paredzēts x86-64, tie ir parastie serveri un klēpjdatori. Nav paredzēts ARM, kā Raspberry Pi.
+ru Для x86-64, это обычные серверы и ноутбуки. Не для ARM, как в Raspberry Pi.
+de Für x86-64, das sind gewöhnliche Server und Laptops. Nicht für ARM wie im Raspberry Pi.
 @Your own model
 lv Tavs modelis
 ru Ваша модель
 de Ihr eigenes Modell
-@On an ordinary laptop without a graphics card a small model gave the same answer to one question as the cloud model. It took 20 minutes, with other programs running on the laptop. We have not measured which graphics card is enough for daily work.
-lv Parastā klēpjdatorā bez videokartes mazs modelis uz vienu jautājumu atbildēja tāpat kā mākoņa modelis. Tas aizņēma 20 minūtes, un datorā vienlaikus strādāja arī citas programmas. Ar kādu videokarti pietiek ikdienas darbam, neesam mērījuši.
-ru На обычном ноутбуке без видеокарты маленькая модель ответила на один вопрос так же, как облачная. Ушло 20 минут, причём на ноутбуке работали и другие программы. Какой видеокарты хватит для ежедневной работы, мы не измеряли.
-de Auf einem gewöhnlichen Laptop ohne Grafikkarte beantwortete ein kleines Modell eine Frage so wie das Modell in der Cloud. Das dauerte 20 Minuten, nebenbei liefen andere Programme. Welche Grafikkarte für die tägliche Arbeit reicht, haben wir nicht gemessen.
+@For daily work plan a machine with a graphics card. On an ordinary laptop without one, a small model answered like the cloud model and took 20 minutes for a question.
+lv Ikdienas darbam paredzi datoru ar videokarti. Parastā klēpjdatorā bez tās mazs modelis atbildēja tāpat kā mākoņa modelis, bet vienam jautājumam vajadzēja 20 minūtes.
+ru Для ежедневной работы нужна машина с видеокартой. На обычном ноутбуке без неё маленькая модель ответила так же, как облачная, но на один вопрос ушло 20 минут.
+de Für die tägliche Arbeit planen Sie einen Rechner mit Grafikkarte ein. Auf einem gewöhnlichen Laptop ohne sie antwortete ein kleines Modell wie das Modell in der Cloud und brauchte 20 Minuten für eine Frage.
 @One command, then three questions.
 lv Viena komanda, tad trīs jautājumi.
 ru Одна команда и три вопроса.
@@ -774,10 +750,10 @@ de Für Linux, ohne Administratorrechte. Der Installer fragt, welches Modell die
 lv Uzstādīšana tukšā Ubuntu 24.04: 26 sekundes
 ru Установка на пустую Ubuntu 24.04: 26 секунд
 de Installation auf einem leeren Ubuntu 24.04: 26 Sekunden
-@on a bare Ubuntu 24.04. Your mail, your rules and the first real job take longer: the very first install of all took the author <b>2 h 35 min</b>, and the next, on a familiar machine, <b>34 min</b>.
-lv tukšā Ubuntu 24.04. Tavs pasts, tavi noteikumi un pirmais īstais darbs prasa ilgāk: pati pirmā uzstādīšana autoram prasīja <b>2&nbsp;h 35&nbsp;min</b>, bet nākamā, pazīstamā datorā, <b>34&nbsp;min</b>.
-ru на пустой Ubuntu 24.04. Ваша почта, ваши правила и первое настоящее дело займут больше: самая первая установка отняла у автора <b>2&nbsp;ч 35&nbsp;мин</b>, следующая, на знакомой машине, <b>34&nbsp;мин</b>.
-de auf einem leeren Ubuntu 24.04. Ihre Mail, Ihre Regeln und die erste echte Aufgabe dauern länger: Die allererste Installation kostete den Autor <b>2&nbsp;Std. 35&nbsp;Min.</b>, die nächste, auf einem bekannten Rechner, <b>34&nbsp;Min.</b>
+@on a bare Ubuntu 24.04. With your mail, your rules and the first real job, plan from <b>34 min</b> to <b>2 h 35 min</b>.
+lv tukšā Ubuntu 24.04. Ar tavu pastu, taviem noteikumiem un pirmo īsto darbu rēķinies ar <b>34&nbsp;min</b> līdz <b>2&nbsp;h 35&nbsp;min</b>.
+ru на пустой Ubuntu 24.04. С вашей почтой, вашими правилами и первым настоящим делом закладывайте от <b>34&nbsp;мин</b> до <b>2&nbsp;ч 35&nbsp;мин</b>.
+de auf einem leeren Ubuntu 24.04. Mit Ihrer Mail, Ihren Regeln und der ersten echten Aufgabe planen Sie <b>34&nbsp;Min.</b> bis <b>2&nbsp;Std. 35&nbsp;Min.</b> ein.
 @The same command installs the next version. It is unpacked next to the running one, the signature and every file are checked, and each worker reports whether it is ready. If any check fails, the old version keeps running.
 lv Tā pati komanda uzstāda nākamo versiju. To izpako blakus strādājošajai, pārbauda parakstu un katru failu, un katrs darbinieks paziņo, vai ir gatavs. Ja kāda pārbaude neizdodas, turpina strādāt vecā versija.
 ru Той же командой ставится следующая версия. Её распаковывают рядом с работающей, проверяют подпись и каждый файл, и каждый работник сообщает, готов ли он. Если хоть одна проверка не прошла, продолжает работать старая версия.

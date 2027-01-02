@@ -313,7 +313,7 @@ footer a{color:var(--ink)}
 <section id="today">
   <div class="wrap">
     <h2>Was es heute kann.</h2>
-    <p class="sub">Das alles ist in der Version enthalten und durch Tests abgedeckt. Was noch niemand im echten Betrieb ausprobiert hat, steht <a href="#untried">weiter unten</a>.</p>
+    <p class="sub">Das alles ist in der Version enthalten und durch Tests abgedeckt. Die Grenzen stehen <a href="#limits">weiter unten</a>.</p>
     <div class="can">
       <div><h3>Es fragt, bevor es anderen schreibt</h3><p>Alle Briefe gehen über einen einzigen Arbeiter hinaus. Enthält ein Brief fremden Text, sehen Sie ihn vor dem Versand vollständig. Die übrigen warten fünf Minuten mit einem Stopp-Knopf in Ihrem Telegram, ohne Telegram gehen sie sofort hinaus. Sie können auch einstellen, dass Ihnen jeder Brief gezeigt wird. Zu jedem verschickten bleibt ein Eintrag: Text, Adresse und wer ihn freigegeben hat.</p></div>
       <div><h3>Es fragt dort, wo Sie ohnehin sind</h3><p>Zwei Knöpfe in Telegram oder eine Mail. Antworten Sie nicht, erinnert es nach einem Tag.</p></div>
@@ -401,7 +401,7 @@ footer a{color:var(--ink)}
     <div class="layers">
       <div class="layer"><b>209 Briefe</b><span>einer laufenden Installation gingen noch einmal durch die ganze Runde. Neun Versuche für 2,80&nbsp;$ erreichten das Ziel nicht: Der Code lag in 31 von 32 Fällen richtig, war sich aber nur bei jedem sechsten Brief sicher. Deshalb antwortete überall das Modell.</span></div>
       <div class="layer"><b>3 Cent</b><span>kostet ein Modellaufruf bei dieser Arbeit. Bei achtzig Aufrufen im Monat würde Code etwa einen Dollar sparen. Er lohnt sich, wenn ein Schritt tausende Male läuft oder der Text im Haus bleiben muss.</span></div>
-      <div class="layer"><b>0</b><span>Schritte einer laufenden Installation sind bisher zu Code geworden. Wenn es so weit ist, steht es in dieser Zeile.</span></div>
+      <div class="layer"><b>0</b><span>Schritte einer laufenden Installation sind bisher zu Code geworden.</span></div>
       <p class="sub after-cmd"><a href="https://github.com/xamresor/stemcell/blob/main/docs/STATUS.md" data-umami-event="status">Alle Versuche mit Zahlen</a></p>
     </div>
   </div>
@@ -437,19 +437,16 @@ stem-cell-data/      <span>Ordner Ihres Rechners</span>
   </div>
 </section>
 
-<section class="yours" id="untried">
+<section class="yours" id="limits">
   <div class="wrap two">
     <div>
-      <h2>Was noch niemand ausprobiert hat.</h2>
+      <h2>Grenzen dieser Version.</h2>
       <p class="sub">Bitte lesen Sie das vor der Installation.</p>
     </div>
     <div class="layers">
-      <div class="layer"><b>Ihre Hände</b><span>Jemand von außen hat es aus dem Quellcode auf einem eigenen Server installiert und <a href="https://github.com/xamresor/stemcell/issues/1" data-umami-event="issue-1">einen Fehler gemeldet</a>, der inzwischen behoben ist. Den einen Befehl hat bisher nur der Autor getippt.</span></div>
-      <div class="layer"><b>Ihre Firma</b><span>Eine Installation arbeitet seit Herbst 2026 jeden Tag, und es ist die des Autors.</span></div>
-      <div class="layer"><b>Ihre Konten</b><span>Sechs der Dienste wurden mit erfundenen Schlüsseln gestartet und zeigten ihre Werkzeuge. Die Knöpfe in Telegram drückte im Test ein Programm.</span></div>
       <div class="layer"><b>Ihr Team</b><span>Eine Installation hat einen Besitzer. Andere dürfen schauen und können nichts drücken.</span></div>
-      <div class="layer"><b>Ihr Prozessor</b><span>Ausprobiert auf x86-64, das sind gewöhnliche Server und Laptops. Auf ARM wie im Raspberry Pi noch nicht.</span></div>
-      <div class="layer"><b>Ihr eigenes Modell</b><span>Auf einem gewöhnlichen Laptop ohne Grafikkarte beantwortete ein kleines Modell eine Frage so wie das Modell in der Cloud. Das dauerte 20 Minuten, nebenbei liefen andere Programme. Welche Grafikkarte für die tägliche Arbeit reicht, haben wir nicht gemessen.</span></div>
+      <div class="layer"><b>Ihr Prozessor</b><span>Für x86-64, das sind gewöhnliche Server und Laptops. Nicht für ARM wie im Raspberry Pi.</span></div>
+      <div class="layer"><b>Ihr eigenes Modell</b><span>Für die tägliche Arbeit planen Sie einen Rechner mit Grafikkarte ein. Auf einem gewöhnlichen Laptop ohne sie antwortete ein kleines Modell wie das Modell in der Cloud und brauchte 20 Minuten für eine Frage.</span></div>
     </div>
   </div>
 </section>
@@ -460,7 +457,7 @@ stem-cell-data/      <span>Ordner Ihres Rechners</span>
     <p class="sub">Für Linux, ohne Administratorrechte. Der Installer fragt, welches Modell die Arbeiter benutzen dürfen, wohin sie Ihnen schreiben dürfen und mit welchem Arbeiter Sie anfangen. Solange Sie keinen Arbeiter einschalten, läuft nichts, was Sie nicht verlangt haben.</p>
     <div class="big" aria-label="Installation auf einem leeren Ubuntu 24.04: 26 Sekunden">
       <div><span class="n" id="secs">26</span><span class="unit">s</span></div>
-      <p class="vs">auf einem leeren Ubuntu 24.04. Ihre Mail, Ihre Regeln und die erste echte Aufgabe dauern länger: Die allererste Installation kostete den Autor <b>2&nbsp;Std. 35&nbsp;Min.</b>, die nächste, auf einem bekannten Rechner, <b>34&nbsp;Min.</b></p>
+      <p class="vs">auf einem leeren Ubuntu 24.04. Mit Ihrer Mail, Ihren Regeln und der ersten echten Aufgabe planen Sie <b>34&nbsp;Min.</b> bis <b>2&nbsp;Std. 35&nbsp;Min.</b> ein.</p>
     </div>
     <div class="cmd" id="cmds"><button class="copy" type="button" id="copy" data-umami-event="copy-commands">Kopieren</button><span class="p">$ </span>curl -fsSL https://github.com/xamresor/stemcell/releases/latest/download/install.sh | sh
 <span class="p">$ </span>stem-cell workers

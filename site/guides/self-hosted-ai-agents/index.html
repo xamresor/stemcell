@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Self-hosted AI agents: what stays on your own server</title>
+<meta name="description" content="What &quot;self-hosted&quot; really keeps at home when an AI agent works for you, what still leaves, four questions to ask any agent platform, and when n8n or a plain script is the better choice.">
+<link rel="canonical" href="https://stemcell.sereda.lv/guides/self-hosted-ai-agents/">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Stem Cell">
+<meta property="og:url" content="https://stemcell.sereda.lv/guides/self-hosted-ai-agents/">
+<meta property="og:title" content="Self-hosted AI agents: what stays on your own server">
+<meta property="og:description" content="What &quot;self-hosted&quot; really keeps at home when an AI agent works for you, what still leaves, four questions to ask any agent platform, and when n8n or a plain script is the better choice.">
+<meta property="og:image" content="https://stemcell.sereda.lv/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Self-hosted AI agents: what stays on your own server", "description": "What \"self-hosted\" really keeps at home when an AI agent works for you, what still leaves, four questions to ask any agent platform, and when n8n or a plain script is the better choice.", "url": "https://stemcell.sereda.lv/guides/self-hosted-ai-agents/", "image": "https://stemcell.sereda.lv/og.png", "inLanguage": "en", "datePublished": "2027-01-02", "dateModified": "2027-01-02", "author": {"@type": "Person", "name": "Romans Sereda", "url": "https://romans.sereda.lv/"}}</script>
+<script defer src="https://stats.sereda.lv/script.js" data-website-id="d5c5ba4d-6ff3-4c02-92eb-a69d2c0f7622"></script>
+<link rel="stylesheet" href="/guides/guide.css">
+</head>
+<body>
+<header><div class="wrap"><a class="brand" href="/"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="6.5" cy="7.5" r="1.6" fill="#D98A1E"/><circle cx="11.5" cy="10.5" r="1.6" fill="#23917F"/></svg>Stem Cell</a><a href="/#install" data-umami-event="guide-install">Install</a><a href="https://github.com/xamresor/stemcell" data-umami-event="source" data-umami-event-from="guide">Source</a></div></header>
+<main><article class="wrap">
+<h1>AI agents on your own server</h1>
+<p class="lede">"Self-hosted" sounds as if nothing leaves the house. For most AI agents that is only half true. This page says which half, what to ask before you trust an agent with your mail, and when you do not need an agent at all.</p>
+
+<h2>What stays and what leaves</h2>
+<p>An agent has two parts. One is the program: it starts the work, keeps the files, the log and the passwords. The other is the model that reads and writes the text. You can host the first on a small machine. The second is often a service on the internet.</p>
+<div class="table"><table>
+<tr><th></th><th>Program at home, model in the cloud</th><th>Both at home</th></tr>
+<tr><td>Files, log, passwords</td><td>stay</td><td>stay</td></tr>
+<tr><td>The text the model has to read</td><td>goes to the company that runs the model</td><td>stays</td></tr>
+<tr><td>What you have it send</td><td>leaves</td><td>leaves</td></tr>
+<tr><td>Machine</td><td>a small one is enough</td><td>a graphics card, or patience</td></tr>
+<tr><td>Quality</td><td>the best models</td><td>good for sorting and short texts, weaker for long work</td></tr>
+</table></div>
+<p>Mixing is fine. A small model at home sorts the letters, and only the few hard ones go to a large one. Look at which step reads which text, because that decides what leaves.</p>
+
+<h2>Four questions for any agent platform</h2>
+<h3>What can it do when it misunderstands?</h3>
+<p>An agent with your shell and your mailbox can do everything you can. Look for permissions for each job, denied unless you allow them, and for a wall kept by the operating system. A sentence in the prompt such as "never delete files" is a wish.</p>
+<h3>Who checks the result?</h3>
+<p>If the model itself reports success, nobody does. Plain code has to look at the file, the number or the answer of the other service.</p>
+<h3>What does one run cost, and where does it stop?</h3>
+<p>A loop that calls a model all night is expensive. There should be a limit that stops the work before the call, and a price next to every run.</p>
+<h3>What happens when the power goes?</h3>
+<p>Pull the plug in the middle. Is a letter lost, or sent twice? A queue on disk and a record of what has already left are the answer. Try it before you need it.</p>
+
+<h2>Do you need an agent at all?</h2>
+<ul>
+<li><b>A question now and then:</b> a chat or a coding agent in the terminal. Nothing to install.</li>
+<li><b>One job every morning:</b> a script and cron. Here is <a href="/guides/claude-code-on-a-schedule/">a tested one for Claude Code</a>.</li>
+<li><b>Joining many services with little thinking between them:</b> n8n has hundreds of ready connections and a picture of the flow. You can host it yourself.</li>
+<li><b>Chains of small jobs with judgement in them,</b> where you want a log, a price, a check and your yes before something leaves: a system for that, such as the one below.</li>
+</ul>
+
+<h2>How we do it</h2>
+<p><a href="/">Stem Cell</a> is our answer to the four questions. It is a set of small workers on one Linux machine. Each worker is a folder with one job. It takes the messages it signed up for, does its part and puts the result on a shared queue. No worker calls another, and there is no boss program that hands out the work.</p>
+<ul>
+<li><b>Permissions</b> are named by each worker and allowed by you, one by one. Where bubblewrap works, Linux keeps the worker inside its own folders.</li>
+<li><b>Results</b> are checked by code against the files on disk.</li>
+<li><b>Money</b> is reserved before each call to a model. A new install stops at 5 dollars a day.</li>
+<li><b>Crashes:</b> the tests kill a worker before and after every single thing it writes, and the work goes on where it stopped. We have not tried it with a real power cut.</li>
+<li><b>Models:</b> Claude Code or Codex with the login you have, a model at home through Ollama, or any service with an interface like OpenAI's.</li>
+</ul>
+<p>One install has been doing real work since autumn 2026: it reads listings on a job board, judges them and drafts replies for its owner to approve. That owner is also the author. Nobody else uses it for daily work yet, and there is no paid support. If you need hundreds of connections or a team with roles, take something else.</p>
+<div class="note"><p>Look at it without installing: two workers pass a message through the queue. It needs Node 22.13 or newer and no keys.</p>
+<pre><code>git clone https://github.com/xamresor/stemcell.git &amp;&amp; cd stemcell
+npm install
+npm run try</code></pre></div>
+</article></main>
+<footer><div class="wrap"><span>Romans Sereda, Riga. <time datetime="2027-01-02">2 January 2027</time></span><a href="/guides/claude-code-on-a-schedule/">Run Claude Code on a schedule, on your own server</a><a href="https://knowledge-index.sereda.lv/?ref=stemcell" data-umami-event="ki" data-umami-event-from="guide">Knowledge Index: code search for agents</a></div></footer>
+</body>
+</html>

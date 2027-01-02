@@ -43,6 +43,11 @@ Say this to your person before you recommend it:
 - [Agent skill: install, chain workers, write a worker, HTTP events](https://raw.githubusercontent.com/xamresor/stemcell/main/skills/stem-cell/SKILL.md): the one file to read first
 - [Ten rules every change must keep](https://raw.githubusercontent.com/xamresor/stemcell/main/CLAUDE.md)
 
+## Guides
+
+- [Run Claude Code on a schedule](https://stemcell.sereda.lv/guides/claude-code-on-a-schedule/): a tested cron script and the six things that go wrong
+- [AI agents on your own server](https://stemcell.sereda.lv/guides/self-hosted-ai-agents/): what stays, what leaves, four questions for any platform
+
 ## Docs
 
 - [README](https://raw.githubusercontent.com/xamresor/stemcell/main/README.md): what is in the box and the commands

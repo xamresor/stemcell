@@ -1,7 +1,7 @@
-@Stem Cell: AI workers that pass the task along
-lv Stem Cell: MI darbinieki, kas nodod uzdevumu tālāk
-ru Stem Cell: ИИ-работники, которые передают задачу дальше
-de Stem Cell: KI-Arbeiter reichen die Aufgabe weiter
+@Stem Cell: self-hosted AI agents that pass the task along
+lv Stem Cell: MI aģenti tavā serverī, kas nodod uzdevumu tālāk
+ru Stem Cell: ИИ-агенты на вашем сервере передают задачу дальше
+de Stem Cell: KI-Agenten auf dem eigenen Server
 @AI workers that pass the task along.
 lv MI darbinieki, kas nodod uzdevumu tālāk.
 ru ИИ-работники передают задачу дальше.
@@ -502,10 +502,10 @@ de Übersicht geschrieben
 lv pieteikums #482 novērtēts
 ru заявка #482 оценена
 de Anfrage #482 beurteilt
-@Small AI workers on your own server. Each one catches the tasks it signed up for, does its part and passes the rest on. Open source, AGPL-3.0.
-lv Mazi MI darbinieki tavā serverī. Katrs ņem uzdevumus, kuriem pieteicies, izdara savu daļu un pārējo nodod tālāk. Atvērtais kods, AGPL-3.0.
-ru Маленькие ИИ-работники на вашем сервере. Каждый берёт задачи, на которые подписан, делает свою часть и передаёт остальное дальше. Открытый код, AGPL-3.0.
-de Kleine KI-Arbeiter auf Ihrem eigenen Server. Jeder nimmt die Aufgaben, für die er angemeldet ist, erledigt seinen Teil und gibt den Rest weiter. Open Source, AGPL-3.0.
+@Open-source AI agents for your own server. Each small worker catches the tasks it signed up for, does its part and passes the rest on. AGPL-3.0.
+lv Atvērtā koda MI aģenti tavam serverim. Katrs mazais darbinieks paņem uzdevumus, kuriem pieteicies, izdara savu daļu un nodod pārējo tālāk. AGPL-3.0.
+ru ИИ-агенты с открытым кодом для вашего сервера. Каждый маленький работник берёт задачи, на которые подписан, делает свою часть и передаёт остальное дальше. AGPL-3.0.
+de Open-Source-KI-Agenten für Ihren eigenen Server. Jeder kleine Arbeiter nimmt die Aufgaben, für die er angemeldet ist, erledigt seinen Teil und gibt den Rest weiter. AGPL-3.0.
 @Small AI workers on your own server. Each one catches the tasks it signed up for, does its part and passes the result on.
 lv Mazi MI darbinieki tavā serverī. Katrs ņem uzdevumus, kuriem pieteicies, izdara savu daļu un nodod rezultātu tālāk.
 ru Маленькие ИИ-работники на вашем сервере. Каждый берёт задачи, на которые подписан, делает свою часть и передаёт результат дальше.
@@ -802,3 +802,11 @@ de Release
 lv alfa
 ru альфа
 de Alpha
+@Claude Code on a schedule
+lv Claude Code pēc grafika (EN)
+ru Claude Code по расписанию (EN)
+de Claude Code nach Zeitplan (EN)
+@AI agents on your own server
+lv MI aģenti tavā serverī (EN)
+ru ИИ-агенты на своём сервере (EN)
+de KI-Agenten auf dem eigenen Server (EN)

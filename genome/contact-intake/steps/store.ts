@@ -33,7 +33,7 @@ function readJson<T>(path: string, fallback: T): T {
 
 export function readStore(dataDir: string): Store {
   return {
-    people: readDir<Person>(join(dataDir, "person")),
+    people: readDir<Partial<Person>>(join(dataDir, "person")).map((p) => ({ ...p, emails: p.emails ?? [], tags: p.tags ?? [] }) as Person), // a card made by hand may lack them
     companies: readDir<Company>(join(dataDir, "company")),
     assignments: readDir<Assignment>(join(dataDir, "assignment")),
     candidacies: readJson<Candidacy[]>(join(dataDir, "candidacies.json"), []),

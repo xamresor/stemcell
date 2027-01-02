@@ -34,7 +34,7 @@ import { fanOut, type FanOut } from "./routing.js";
 import { StaticRegistry, type AnyRegistry } from "./registry.js";
 import { low, worst, type TrustLabel } from "./trust.js";
 import { makeEnvelope, payloadOf, idemOf, runOf, sourceOf, traceOf, trustOf, typeOf, type Envelope, type Evidence } from "./envelope.js";
-import { CONNECTION_SOURCE, MODEL_SOURCE, MONEY_STEP, runsInLastHour } from "./projections.js";
+import { CONNECTION_SOURCE, MODEL_SOURCE, MONEY_STEP, hourIsFull } from "./projections.js";
 import { makeCodeKeeper, makeObserveExecutor } from "./observe.js";
 import type { Asked, SchoolDeps } from "./lesson.js";
 import { checksOf, hasDrifted, type Quarantine } from "./canary.js";
@@ -447,7 +447,7 @@ export class Cell {
     const money = this.noMoneyYet();
     const closed = money === undefined && this.manifest.budget ? this.wait?.closed() : undefined;
     if (money === undefined && !closed) return undefined;
-    if (!this.medium.journal.read({ cell: this.manifest.name }).some((e) => e.runId === runId)) return undefined;
+    if (!this.medium.journal.read({ cell: this.manifest.name, holds: JSON.stringify(runId) }).some((e) => e.runId === runId)) return undefined;
     return closed ? { reason: closed.message, untilMs: closed.untilMs } : { reason: money! };
   }
 
@@ -492,7 +492,7 @@ export class Cell {
     const name = this.manifest.name;
     if (!this.enabled) return `${name} is disabled in this deployment`;
     const perHour = this.manifest.max_runs_per_hour;
-    if (perHour !== undefined && runsInLastHour(this.medium.journal, name, this.medium.clock.now()) >= perHour) {
+    if (perHour !== undefined && hourIsFull(this.medium.journal, name, this.medium.clock.now(), perHour)) {
       return `max_runs_per_hour reached (${perHour}) — anabiosis, not overdraft`;
     }
     return undefined;
@@ -845,6 +845,6 @@ export class Cell {
 
   /** The story a step wants to go on with, if this worker has had a part in it. */
   private partOf(trace: string | undefined): string | undefined {
-    return trace !== undefined && runLines(this.medium.journal, { cell: this.manifest.name }).some((r) => r.trace === trace) ? trace : undefined;
+    return trace !== undefined && runLines(this.medium.journal, { cell: this.manifest.name, holds: JSON.stringify(trace) }).some((r) => r.trace === trace) ? trace : undefined;
   }
 }

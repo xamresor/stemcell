@@ -24,7 +24,7 @@ export interface Pending {
   sendKey?: string;
 }
 
-export interface SentRow { id: string; title: string; cost: number; costTo?: number; at: string; position?: number; total?: number }
+export interface SentRow { id: string; title: string; cost: number | null; costTo?: number; at: string; position?: number; total?: number }
 
 export interface Store {
   pending: Record<string, Pending>;
@@ -42,7 +42,8 @@ export function costOf(letter: string): number | null {
 }
 
 /** «25000» or «25000–55000», the way the owner reads a price */
-export function priceText(cost: number, costTo?: number): string {
+export function priceText(cost: number | null, costTo?: number): string {
+  if (cost === null) return "цена не названа";
   const f = (n: number) => n.toLocaleString("ru-RU").replace(/\u00a0/g, " ");
   return costTo !== undefined && costTo !== cost ? `${f(cost)}–${f(costTo)} €` : `${f(cost)} €`;
 }

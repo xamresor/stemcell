@@ -172,6 +172,8 @@ export interface JournalFilter {
   step?: string;
   /** ISO timestamp; events strictly older than this may be left out */
   since?: string;
+  /** only lines whose JSON holds this piece of text, like a name in its quotes; whoever asks looks at the lines again */
+  holds?: string;
   /** at most this many, MOST RECENT first in effect — the tail is what projections want */
   limit?: number;
 }

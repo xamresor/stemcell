@@ -86,7 +86,8 @@ export function desk(ctx: StepContext, store: Store, nowIso: string): { emit: Em
       const title = String(input["title"] || p?.title || id);
       if (input["ok"] === true) {
         delete store.pending[id];
-        const row = { id, title, cost: Number(input["cost"]), ...(input["costTo"] ? { costTo: Number(input["costTo"]) } : {}), at: nowIso, ...(input["position"] ? { position: Number(input["position"]), total: Number(input["total"]) } : {}) };
+        const cost = Number(input["cost"] ?? NaN);
+        const row = { id, title, cost: Number.isFinite(cost) ? cost : (p?.cost ?? null), ...(input["costTo"] ? { costTo: Number(input["costTo"]) } : {}), at: nowIso, ...(input["position"] ? { position: Number(input["position"]), total: Number(input["total"]) } : {}) };
         store.sent = [row, ...store.sent].slice(0, 200);
         const where = row.position ? `, ${row.position}-й из ${row.total}` : "";
         return { emit: [say(`✅ Отправила отклик на «${title}» — ${priceText(row.cost, row.costTo)}${where}\n${String(input["url"] ?? "")}`, `sent:${id}`)], note: `sent ${id}` };

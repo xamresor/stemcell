@@ -80,7 +80,7 @@ export function codeForError(e: unknown): string {
   if (e instanceof CellFault) return e.code;
   const msg = (e instanceof Error ? e.message : String(e)).toLowerCase();
   if (/timeout|timed out|etimedout|deadline/.test(msg)) return SPINE_CODES.TIMEOUT;
-  if (/budget|ceiling|overspend|over-spend|exceed/.test(msg)) return SPINE_CODES.BUDGET_EXCEEDED;
+  if (/budget|overspend|over-spend/.test(msg)) return SPINE_CODES.BUDGET_EXCEEDED;
   return SPINE_CODES.STEP_FAILED;
 }
 

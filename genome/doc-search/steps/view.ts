@@ -68,7 +68,7 @@ async function go(){
     const j=await r.json();
     results.textContent="";
     rhead.textContent="Результаты ("+(j.hits?j.hits.length:0)+")";
-    if(!j.ok){results.appendChild($("p",{class:"muted",text:"ошибка: "+(j.raw||"поиск не удался")}));return;}
+    if(j.error){results.appendChild($("p",{class:"muted",text:"ошибка: "+j.error}));return;}
     if(!j.hits.length){results.appendChild($("p",{class:"muted",text:"ничего не найдено"}));return;}
     for(const h of j.hits){
       const card=$("div",{class:"hit",onclick:()=>open(h.file)},[

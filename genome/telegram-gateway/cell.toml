@@ -44,3 +44,6 @@ module = "steps/watch.ts"
 name = "bridge"
 executor = "code"
 module = "steps/bridge.ts"
+# killed after the message went out and before that was written down, the next try would send it again. Now it knows; and
+# killed in the middle of sending, a person is asked instead
+once = true

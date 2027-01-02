@@ -230,11 +230,23 @@ function summarize(d: ObserveDeps, entry: CellEntry, waiting: InboxItem[]): Cell
   };
 }
 
+/**
+ * Does it run in this deployment? A worker whose settings cannot be read stays in sight: its queue still grows, and its
+ * own page says why. Without this, one secret in the settings of one worker closed the page with all of them.
+ */
+function runsHere(d: Pick<ObserveDeps, "isEnabled">, name: string): boolean {
+  try {
+    return d.isEnabled?.(name) ?? true;
+  } catch {
+    return true;
+  }
+}
+
 /** Every cell the registry knows, with what it owes and what it spent. Read-only, computed, no state. */
 export function organismView(d: ObserveDeps): OrganismView {
   const waiting = humanInbox(d.journal, inboxSince(d.nowMs, d.policy.inboxWindowDays));
   const shipped = d.registry.all();
-  const running = d.isEnabled ? shipped.filter((c) => d.isEnabled!(c.name)) : shipped;
+  const running = shipped.filter((c) => runsHere(d, c.name));
   const cells = running.map((c) => summarize(d, c, waiting));
   const assumedUsd = d.budget.assumed?.();
   const dayLimitUsd = d.budget.dayLimit?.();
@@ -260,7 +272,7 @@ const WEEK_MS = 7 * 24 * 3_600_000;
 
 /** What the workers that are on here have done since then (view-report.ts). */
 export function reportOf(d: Omit<ObserveDeps, "school"> & { school?: StandingDeps }, since: string): ReportView {
-  const on = d.registry.all().filter((c) => !d.isEnabled || d.isEnabled(c.name));
+  const on = d.registry.all().filter((c) => runsHere(d, c.name));
   const { at: copied } = d.instanceRoot ? loadJson<{ at?: string }>(join(d.instanceRoot, "out", "copied.json"), {}) : {};
   return reportView(
     {
@@ -276,6 +288,8 @@ export function reportOf(d: Omit<ObserveDeps, "school"> & { school?: StandingDep
 
 /** One cell by name — a status window. `found: false` rather than a throw: a page asks about typos. */
 export function cellView(d: ObserveDeps, name: string, recent = 20): CellView {
+  const nobody: CellView = { name, found: false, recent: [], stability: [], learning: [], waiting: [], runs: [] };
+  if (!name) return nobody; // no name is no filter, and would show the runs of everybody
   const entry = d.registry.get(name);
   const events = d.journal.read({ cell: name, limit: recent });
   const waiting = humanInbox(d.journal, inboxSince(d.nowMs, d.policy.inboxWindowDays)).filter((i) => i.cell === name);
@@ -283,9 +297,9 @@ export function cellView(d: ObserveDeps, name: string, recent = 20): CellView {
   // cell, and the anatomy page is where a person would go to see why. So "is it enabled" may fail here,
   // and a failure reads as "not enabled", never as a page that will not draw.
   const enabled = ((): boolean => { try { return d.isEnabled ? d.isEnabled(name) : true; } catch { return false; } })();
-  const anatomy = d.orgRoot && name ? cellAnatomy(d.orgRoot, d.instanceRoot ?? d.orgRoot, name, enabled) : undefined;
-  const runs = d.instanceRoot && name ? readRunSummaries(join(d.instanceRoot, "runs", name)) : [];
-  if (!entry && !events.length && !anatomy) return { name, found: false, recent: [], stability: [], learning: [], waiting: [], runs: [] };
+  const anatomy = d.orgRoot ? cellAnatomy(d.orgRoot, d.instanceRoot ?? d.orgRoot, name, enabled) : undefined;
+  const runs = d.instanceRoot ? readRunSummaries(join(d.instanceRoot, "runs", name)) : [];
+  if (!entry && !events.length && !anatomy) return nobody;
   const steps = [...new Set(events.map((e) => e.step))];
   const learning = (anatomy && d.school ? anatomy.steps : []).flatMap(({ name: step }) => {
     const standing = standingOf(d.school!, name, step);
@@ -297,7 +311,8 @@ export function cellView(d: ObserveDeps, name: string, recent = 20): CellView {
     ...(entry ? { summary: summarize(d, entry, waiting) } : {}),
     recent: events.map((e) => ({ ...e, price: priceText(e) })),
     stability: steps.map((step) => {
-      const measured = measuredStability(d.journal, name, step);
+      const { window, minRuns } = d.policy.codability;
+      const measured = measuredStability(d.journal, name, step, window, minRuns);
       return { step, ...(measured !== undefined ? { measured } : {}) };
     }),
     learning,

@@ -69,3 +69,14 @@ test("gather: overdue next-action, cold candidacies, and retention are computed"
 });
 
 // The honesty test for the PAGE moved to crm-view with the page itself on 2026-08-02.
+
+test("gather: a person without a gdpr block is a gap, and a gap never stops the refresh", () => {
+  const dir = mkdtempSync(join(tmpdir(), "crm-"));
+  const store = buildStore(NOW);
+  const { gdpr: _, ...bare } = store.people[0]!;
+  writeStore(dir, { ...store, people: [bare as (typeof store.people)[number], ...store.people.slice(1)] });
+  const whole = gather({ dataDir: seededDir(), nowMs: NOW });
+  const s = gather({ dataDir: dir, nowMs: NOW });
+  assert.equal(s.candidacies.length, whole.candidacies.length);
+  assert.ok(!s.retention.some((r) => r.personId === bare.id), "no date to forget by is known, so none is shown");
+});

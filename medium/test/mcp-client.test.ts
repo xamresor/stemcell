@@ -257,6 +257,9 @@ test("over HTTP too: closed, refused and unknown are three different things", as
   assert.deepEqual(await kind(status(200, "<html>hello</html>", { "content-type": "text/html" }), /no answer/), ["unknown", undefined]);
   assert.deepEqual(await kind((res) => res.destroy(), /broke/), ["unknown", undefined]);
   assert.deepEqual(await kind((res) => void res.writeHead(200, { "content-type": "text/event-stream" }).end(": bye\n\n"), /ended/), ["unknown", undefined]);
+  const slow = await site(t, {}, (b) => b.body.method === "tools/call");
+  const late = await failure(McpClient.open({ url: slow.url }, "fake").then((c) => c.call("send", {}, 300)));
+  assert.deepEqual([late.kind, late.message], ["unknown", "fake gave no answer in 300 ms"], "too slow is not a broken line");
 });
 
 test("an address that is no server of tools says what is wrong with it", async (t) => {

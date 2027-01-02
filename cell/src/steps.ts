@@ -387,7 +387,7 @@ export async function runSteps(manifest: CellManifest, executors: Executors, ctx
     if (!gate.run) {
       const skipped: StepOutcome = { name: step.name, executor: step.executor, ms: now() - t0, outputHash: "", status: "skipped", note: gate.why };
       steps.push(skipped);
-      opts.journal.append({ ...run, cell: ctx.cell, step: step.name, executor: step.executor, ms: skipped.ms, outputHash: "", status: "skipped", note: gate.why });
+      opts.journal.append({ ...run, cell: ctx.cell, step: step.name, ...skipped });
       continue;
     }
 

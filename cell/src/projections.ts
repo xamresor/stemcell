@@ -112,11 +112,11 @@ export function humanInbox(journal: JournalPort, since?: string): InboxItem[] {
   // gets to bound it. The projection itself stays complete — a window is a display decision, and putting
   // one in here would quietly redefine what "open" means.
   const events = journal.read(since !== undefined ? { since } : undefined);
-  type Agg = { status: "ok" | "failed" | "needs_human" | "skipped"; ts: string; step: string; key?: string; note?: string };
+  type Agg = { cell: string; runId: string; status: "ok" | "failed" | "needs_human" | "skipped"; ts: string; step: string; key?: string; note?: string };
   const runs = new Map<string, Agg>();
   for (const e of events) {
     const k = `${e.cell} ${e.runId}`;
-    const agg = runs.get(k) ?? { status: "ok" as const, ts: e.ts, step: e.step };
+    const agg = runs.get(k) ?? { cell: e.cell, runId: e.runId, status: "ok" as const, ts: e.ts, step: e.step };
     agg.ts = e.ts;
     if (e.key !== undefined) agg.key = e.key;
     const st = e.status ?? "ok";
@@ -130,16 +130,16 @@ export function humanInbox(journal: JournalPort, since?: string): InboxItem[] {
   }
   const taskOf = (cell: string, runId: string, agg: Agg): string => taskKeyOf(runId, agg.key, (id) => runs.has(`${cell} ${id}`));
   const lastOkByTask = new Map<string, string>();
-  for (const [k, agg] of runs) {
+  for (const agg of runs.values()) {
     if (agg.status !== "ok") continue;
-    const [cell, runId] = k.split(" ") as [string, string];
+    const { cell, runId } = agg;
     const tk = `${cell} ${taskOf(cell, runId, agg)}`;
     if ((lastOkByTask.get(tk) ?? "") < agg.ts) lastOkByTask.set(tk, agg.ts);
   }
   const items = new Map<string, InboxItem>();
-  for (const [k, agg] of runs) {
+  for (const agg of runs.values()) {
     if (agg.status !== "needs_human") continue;
-    const [cell, runId] = k.split(" ") as [string, string];
+    const { cell, runId } = agg;
     const taskKey = taskOf(cell, runId, agg);
     const task = `${cell} ${taskKey}`;
     const okTs = lastOkByTask.get(task);
@@ -192,4 +192,10 @@ export function runsInLastHour(journal: JournalPort, cell: string, nowMs: number
   // the cutoff goes to the store, not to a filter over everything it has ever held
   for (const e of journal.read({ cell, since: cutoff })) if (!NOT_RUNS.has(e.step)) seen.add(e.runId);
   return seen.size;
+}
+
+/** Has a worker used up its runs of this hour? A run leaves a line at least, so few lines answer it without counting the runs. */
+export function hourIsFull(journal: JournalPort, cell: string, nowMs: number, most: number): boolean {
+  const since = new Date(nowMs - 3_600_000).toISOString();
+  return journal.read({ cell, since, limit: most }).length >= most && runsInLastHour(journal, cell, nowMs) >= most;
 }

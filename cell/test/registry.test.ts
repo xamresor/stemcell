@@ -1,7 +1,10 @@
 // The routing table, and the one failure mode that keeps every green light green.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { registryDrift, StaticRegistry, type CellEntry } from "../src/registry.js";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Registry, registryDrift, StaticRegistry, type CellEntry } from "../src/registry.js";
 
 const entry = (name: string, consumes: string[], produces: string[]): CellEntry => ({
   name,
@@ -49,4 +52,12 @@ test("the contact rule is fan-out: every consumer of a type, and nobody else", (
     ["b", "c"],
   );
   assert.deepEqual(r.consumersOf("t.nobody"), []);
+});
+
+test("a limit of the queue that the manifest does not name is not made up", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sc3-registry-"));
+  const path = join(dir, "cells.toml");
+  writeFileSync(path, '[[cell]]\nname = "a"\ndomain = "d"\nconsumes = []\nproduces = []\ncell_contract_version = 1\n');
+  assert.equal(new Registry(path).get("a")!.queue_limit, undefined);
+  rmSync(dir, { recursive: true, force: true });
 });

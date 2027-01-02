@@ -161,3 +161,15 @@ test("through layer 2: an American file writes nothing and asks for the setting"
   assert.equal(readStore(f.dataDir).people.length, 0);
   f.cleanup();
 });
+
+test("merge: a card without addresses and labels is still a card", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sc3-bare-"));
+  mkdirSync(join(dir, "person"));
+  writeFileSync(join(dir, "person", "p_tom.json"), JSON.stringify({ id: "p_tom", first_name: "Tom", last_name: "Reed", status: "active" }));
+  const p = rowsFrom(LINKEDIN);
+  if ("error" in p) throw new Error(p.error);
+  const r = merge(readStore(dir), p.rows, O);
+  assert.deepEqual([r.created, r.matched], [1, 1]);
+  assert.deepEqual(r.people.find((x) => x.id === "p_tom")!.emails, ["tom.reed@example.com"]);
+  rmSync(dir, { recursive: true, force: true });
+});

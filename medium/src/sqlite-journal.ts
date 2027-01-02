@@ -22,6 +22,7 @@ import { dirname } from "node:path";
 import { realClock } from "./clock.js";
 import { openStore, type SqlDatabase } from "./sqlite.js";
 import { migrate, EVENTS_LADDER } from "./migrate.js";
+import { eventsIn } from "./journal.js";
 import type { ClockPort, JournalFilter, JournalPort, StepEvent } from "./ports.js";
 
 export class SqliteJournal implements JournalPort {
@@ -89,10 +90,14 @@ export class SqliteJournal implements JournalPort {
       where.push("ts >= ?");
       params.push(filter.since);
     }
+    if (filter?.holds) {
+      where.push("instr(body, ?) > 0");
+      params.push(filter.holds);
+    }
     const sql = `SELECT body FROM events WHERE ${where.join(" AND ")} ${kindClause} ORDER BY seq DESC${filter?.limit !== undefined ? " LIMIT ?" : ""}`;
     if (filter?.limit !== undefined) params.push(filter.limit);
     const rows = this.db.prepare(sql).all(...params) as { body: string }[];
-    return rows.reverse().map((r) => JSON.parse(r.body) as StepEvent);
+    return rows.reverse().flatMap((r) => eventsIn(r.body));
   }
 
   /** How many events are stored. Cheap, and the one number a "should I prune?" report needs. */

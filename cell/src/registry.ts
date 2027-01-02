@@ -46,7 +46,7 @@ export class Registry {
 
   private reload(): void {
     const doc = parseToml(readFileSync(this.path, "utf8")) as { cell?: CellEntry[] };
-    this.cells = (doc.cell ?? []).map((c) => ({ concurrency: 1, queue_limit: 20, origin: "catalog" as const, ...c }));
+    this.cells = (doc.cell ?? []).map((c) => ({ concurrency: 1, origin: "catalog" as const, ...c }));
     this.mtimeMs = statSync(this.path).mtimeMs;
     const names = new Set<string>();
     for (const c of this.cells) {

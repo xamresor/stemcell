@@ -122,6 +122,8 @@ export function gather(o: GatherOptions): CrmState {
   const cold = candidacies.filter((c) => c.coldDays !== null).sort((x, y) => (y.coldDays ?? 0) - (x.coldDays ?? 0));
 
   const retention: RetentionView[] = s.people
+    // a card without the block has no date to forget it by, and it must not stop the board of everybody else
+    .filter((p) => Boolean(p.gdpr))
     .map((p) => ({ p, daysLeft: daysBetween(p.gdpr.delete_after, now) * -1 }))
     // GDPR-attention panel: retention horizon reached, flagged for review, or suppressed (DNC)
     .filter(({ p, daysLeft }) => p.gdpr.retention_review || p.gdpr.do_not_contact || daysLeft <= horizon)

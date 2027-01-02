@@ -67,6 +67,8 @@ test("a step whose precondition fails is never called, so its cost is unreachabl
   const think = outcome.steps.find((s) => s.name === "think")!;
   assert.equal(think.status, "skipped", "skipped is its own fact: calling it ok would let a report count work that never happened");
   assert.match(String(think.note), /state.gather.items is 0/);
+  const noted = journal.read({ cell: "t", step: "think" })[0] as { name?: string };
+  assert.equal(noted.name, "think", "its line has a name like every other line");
   assert.equal(outcome.status, "ok", "a run with nothing to do went fine — it did not fail");
 });
 

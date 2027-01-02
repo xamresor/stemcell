@@ -15,12 +15,22 @@ export function applyFilter(events: StepEvent[], f?: JournalFilter): StepEvent[]
   let out = events;
   if (f?.cell) out = out.filter((e) => e.cell === f.cell);
   if (f?.step) out = out.filter((e) => e.step === f.step);
+  if (f?.holds) out = out.filter((e) => JSON.stringify(e).includes(f.holds!));
   if (f?.since) out = out.filter((e) => e.ts >= f.since!);
   // The tail, in order: a projection reading "the last ten runs" wants them oldest-first once it has them.
   // `slice(-0)` is `slice(0)`, which is EVERYTHING — so a caller asking for none of it got all of it. The
   // contract suite caught this the first time it ran the same assertions against three implementations.
   if (f?.limit !== undefined && out.length > f.limit) out = f.limit === 0 ? [] : out.slice(-f.limit);
   return out;
+}
+
+/** One line, or nothing when it is no JSON: a cut line must not stop everybody who reads the journal. */
+export function eventsIn(line: string): StepEvent[] {
+  try {
+    return [JSON.parse(line) as StepEvent];
+  } catch {
+    return [];
+  }
 }
 
 export class FileJournal implements JournalPort {
@@ -56,8 +66,7 @@ export class FileJournal implements JournalPort {
     if (!existsSync(this.path)) return [];
     return readFileSync(this.path, "utf8")
       .split("\n")
-      .filter(Boolean)
-      .map((l) => JSON.parse(l) as StepEvent);
+      .flatMap(eventsIn);
   }
 }
 

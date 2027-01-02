@@ -200,3 +200,11 @@ test("the same press run twice by the engine asks for the same send again, under
   assert.equal(two.emit[0]!.type, "task.leads.bid_send_requested");
   assert.equal(two.emit[0]!.idempotency_key, one.emit[0]!.idempotency_key);
 });
+
+test("a send that names no price is told and listed without one, and status goes on working", () => {
+  const store = emptyStore();
+  const sent = desk(ctxOf("task.leads.bid_sent", { jobId: "1", ok: true, title: "Site" }), store, NOW);
+  assert.match(String(sent.emit[0]!.payload["text"]), /цена не названа/);
+  const kept = JSON.parse(JSON.stringify(store)) as typeof store;
+  assert.match(statusText(kept, NOW, "Europe/Riga"), /Site — цена не названа/);
+});

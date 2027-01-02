@@ -39,7 +39,7 @@ export function writeRunLine(journal: JournalPort, r: Omit<RunLine, "ts">): void
 }
 
 /** Finished runs, oldest first. */
-export function runLines(journal: JournalPort, filter: { since?: string; cell?: string } = {}): RunLine[] {
+export function runLines(journal: JournalPort, filter: { since?: string; cell?: string; holds?: string } = {}): RunLine[] {
   return journal
     .readRaw({ ...filter, step: RUN_KIND })
     .filter((e) => e.kind === RUN_KIND)

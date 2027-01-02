@@ -40,3 +40,22 @@ test("live: kb collection answers a search (smoke)", async (t) => {
   assert.ok(r.hits.length > 0, "a real query returns hits");
   assert.ok(r.hits[0]!.file.includes("qmd://kb/"), "hits carry a qmd file ref");
 });
+
+test("the page reads the answer that `draw` writes: a good search is no error, and a bad one says why", async () => {
+  const script = /<script>([\s\S]*)<\/script>/.exec(renderDocs({ collection: "kb", exists: true }, {}))![1]!;
+  const shown = async (answer: object): Promise<string> => {
+    const said: string[] = [];
+    const node = (): Record<string, unknown> => ({ appendChild: () => {}, setAttribute: () => {}, addEventListener: () => {}, set textContent(t: string) { said.push(t); }, value: "fast" });
+    const page = new Map<string, Record<string, unknown>>();
+    const document = { createElement: node, createTextNode: (t: string) => t, getElementById: (id: string) => page.get(id) ?? (page.set(id, node()), page.get(id)!) };
+    const fetched = async () => ({ json: async () => answer });
+    new Function("document", "fetch", "location", script)(document, fetched, { search: "" });
+    page.get("q")!["value"] = "x";
+    await (page.get("go")!["onclick"] as () => Promise<void>)();
+    return said.join("|");
+  };
+  const good = await shown({ q: "x", mode: "fast", hits: [{ file: "a.md", title: "Found it" }] });
+  assert.match(good, /Found it/);
+  assert.doesNotMatch(good, /ошибка/);
+  assert.match(await shown({ q: "x", mode: "fast", hits: [], error: "no such index" }), /ошибка: no such index/);
+});

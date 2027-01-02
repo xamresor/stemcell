@@ -5,9 +5,10 @@
 // untested port: two implementations disagreeing about ordering under `limit`.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fixedClock } from "../src/clock.js";
 import { FileJournal, MemoryJournal } from "../src/journal.js";
 import { SqliteJournal } from "../src/sqlite-journal.js";
@@ -106,6 +107,14 @@ for (const { label, make } of implementations) {
   });
 }
 
+test("the file journal passes a cut line over too: that is what a power cut leaves at its end", () => {
+  const path = join(root, "cut.jsonl");
+  const file = new FileJournal(path, fixedClock(0));
+  file.append({ runId: "r1", cell: "a", step: "s", executor: "code", ms: 1, outputHash: "h", status: "ok" });
+  appendFileSync(path, '{"ts":"1970-01-01T00:00:00.000Z","runId":"r2","ce');
+  assert.deepEqual(file.read().map((e) => e.runId), ["r1"]);
+});
+
 test("the sqlite journal takes over from a file journal without losing the past", () => {
   const clock = fixedClock(Date.parse("2026-08-02T06:00:00.000Z"));
   const file = new FileJournal(join(root, "handover.jsonl"), clock);
@@ -138,6 +147,19 @@ test("the indexed journal answers the recent past without reading all of it", ()
   const ms = Date.now() - t0;
   assert.ok(ms < 250, `twelve tail reads over 20k events took ${ms} ms — the file journal took over a second`);
   assert.equal(db.read({ cell: "a", limit: 50 }).length, 50);
+  db.close();
+});
+
+test("a line that is no JSON is passed over, and the rest is read", () => {
+  const clock = fixedClock(Date.parse("2026-08-02T06:00:00.000Z"));
+  const path = join(root, "broken.sqlite");
+  const db = new SqliteJournal(path, clock);
+  for (const runId of ["r1", "r2", "r3"]) db.append({ runId, cell: "a", step: "s", executor: "code", ms: 1, outputHash: "h", status: "ok" });
+  const hand = new DatabaseSync(path);
+  hand.prepare("UPDATE events SET body = '{\"runId\":' WHERE body LIKE '%r2%'").run();
+  hand.close();
+  assert.deepEqual(db.read({ cell: "a" }).map((e) => e.runId), ["r1", "r3"]);
+  assert.deepEqual(db.read({ cell: "a", holds: JSON.stringify("r3") }).map((e) => e.runId), ["r3"], "and only the lines that hold a word, when asked so");
   db.close();
 });
 

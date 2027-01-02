@@ -297,7 +297,8 @@ class Site implements Line {
       r = await this.post({ jsonrpc: "2.0", id, method, params }, ms, headers, (part, h) => isStream(h) && look(events(part)));
     } catch (e) {
       const { sent, cause, message } = e as HttpFailure;
-      const late = (cause as Error).name === "TimeoutError";
+      // the only signal it gets is the clock's, and the line says "AbortError" for it
+      const late = ["AbortError", "TimeoutError"].includes((cause as Error).name);
       if (!sent) throw new ToolFailure(`${this.label} does not answer at ${this.at.url} (${late ? `no connection in ${ms} ms` : message})`, "closed");
       throw new ToolFailure(late ? `${this.label} gave no answer in ${ms} ms` : `${this.label}: the line broke before the answer came (${message})`, "unknown");
     }

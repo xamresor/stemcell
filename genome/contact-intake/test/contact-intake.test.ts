@@ -260,3 +260,13 @@ test("today is the owner's day: after midnight in Riga it is no longer yesterday
   assert.equal(localDay(ms, "Europe/London"), "2026-09-10");
   assert.equal(localDay(ms, undefined), "2026-09-10", "no zone configured: UTC, as before");
 });
+
+test("apply: a card without addresses and labels is still a card", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sc3-bare-"));
+  mkdirSync(join(dir, "person"));
+  writeFileSync(join(dir, "person", "p_tom.json"), JSON.stringify({ id: "p_tom", first_name: "Tom", last_name: "Reed", status: "active" }));
+  const r = apply(readStore(dir), { ...ANNA, people: [{ name: "Tom Reed", email: "tom@example.com" }], opportunity: null }, OPTS);
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepEqual(r.store.people.map((p) => [p.id, p.emails]), [["p_tom", ["tom@example.com"]]]);
+  rmSync(dir, { recursive: true, force: true });
+});

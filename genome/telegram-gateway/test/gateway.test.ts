@@ -90,6 +90,7 @@ test("the manifest declares one effect, one secret by NAME, and ships switched o
   const m = parseManifest(readFileSync(join(CELL_ROOT, "cell.toml"), "utf8"));
   assert.deepEqual(m.effects, ["external.send"], "the only cell allowed to speak to the outside world here");
   assert.deepEqual(m.health!.env, ["TELEGRAM_BOT_TOKEN"], "the name, never the value");
+  assert.equal(m.steps[0]!.once, true, "killed after a message went out, it does not send it again");
   assert.ok(!m.needs.includes("model"), "born terminally differentiated");
   const cfg = JSON.parse(readFileSync(join(CELL_ROOT, "config.json"), "utf8")) as { enabled: boolean; allowedChats: number[] };
   assert.equal(cfg.enabled, false, "no token on a dev box — the target switches it on");

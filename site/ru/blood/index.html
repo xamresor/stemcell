@@ -31,7 +31,7 @@
     <div class="top"><a class="brand" href="/ru/blood/"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="6.5" cy="7.5" r="1.6" fill="#E5343D"/><circle cx="11.5" cy="10.5" r="1.6" fill="#F4752E"/></svg>Stem Cell</a><div class="right"><nav aria-label="Language"><a href="/blood/" hreflang="en" lang="en" aria-label="English">EN</a><a href="/lv/blood/" hreflang="lv" lang="lv" aria-label="Latviešu">LV</a><a href="/ru/blood/" hreflang="ru" lang="ru" aria-label="Русский" aria-current="page">RU</a><a href="/de/blood/" hreflang="de" lang="de" aria-label="Deutsch">DE</a></nav><button class="sky" type="button" aria-label="День или ночь" title="День или ночь"><svg class="moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg><svg class="sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/></svg></button></div></div>
     <h1>Stem Cell на Blood.</h1>
     <p class="pill">Ранняя альфа · первые части</p>
-    <p class="lede">Это Stem Cell как вторая программа, со своим кодом и своим репозиторием. Мы пишем его заново, по частям, на <a href="https://github.com/anomalyco/blood">Blood</a>, молодом компилируемом языке. Панель можно скачать уже сегодня; очередь и два работника тоже готовы, остальные на подходе. Для ежедневной работы <a href="/ru/#install">ставьте обычный выпуск</a>.</p>
+    <p class="lede">Это Stem Cell как вторая программа, со своим кодом и своим репозиторием. Мы пишем его заново, по частям, на <a href="https://github.com/anomalyco/blood">Blood</a>, молодом компилируемом языке. Панель можно скачать уже сегодня. Очередь и 39 клеток из 42 готовы в исходном коде, их надо собрать самому. Для ежедневной работы <a href="/ru/#install">ставьте обычный выпуск</a>.</p>
   </div>
 </header>
 <main>
@@ -68,6 +68,7 @@ PANEL_LOOK_ONLY=true stemcell-blood/panel ~/stem-cell/state/out ~/.stem-panel</p
   <div class="wrap two">
     <div>
       <h2>Плюсы</h2>
+      <div><h3>39 клеток из 42</h3><p>Мы запускали их рядом с обычным выпуском на одних и тех же файлах и сверяли очередь, журнал и каждый файл после них. Все 73 проверки прошли. Действие наружу, например письмо, отмечается до начала, поэтому после сбоя его не повторяют вслепую.</p></div>
       <div><h3>Переезжает по частям</h3><p>Программы обеих версий работали с одним файлом очереди одновременно. Из 6000 сообщений ни одно не взято дважды.</p></div>
       <div><h3>Сбой ничего не теряет</h3><p>Мы десять раз убили работника посреди дела. Из 3000 сообщений не потеряно ни одного.</p></div>
       <div><h3>Правила те же</h3><p>Проходят все 24 теста очереди: аренда, повтор, защита от двойников и отказ, если файл от более нового выпуска.</p></div>
@@ -76,7 +77,7 @@ PANEL_LOOK_ONLY=true stemcell-blood/panel ~/stem-cell/state/out ~/.stem-panel</p
     </div>
     <div>
       <h2>Минусы</h2>
-      <div><h3>Это только начало</h3><p>Звонок, который сразу будит работника, и большинство клеток сюда ещё не перенесены. На нашей установке работает только панель, и она только смотрит.</p></div>
+      <div><h3>Это только начало</h3><p>Клетки проверены с подставными моделью, Telegram, почтой и сайтами; настоящей работы снаружи ни одна ещё не делала. Нет звонка, который сразу будит работника, и трёх клеток, которые сами пишут код. На нашей установке работает только панель, и она только смотрит.</p></div>
       <div><h3>Сама работа быстрее не станет</h3><p>Большую часть времени работник ждёт модель или чужой сервис. Маленькая программа этого не меняет.</p></div>
       <div><h3>Новый шаг надо собирать</h3><p>В обычном выпуске модель пишет новый шаг, и он подключается на ходу. Blood надо сначала собрать.</p></div>
       <div><h3>Язык молодой</h3><p>У Blood версия 0.0.30. Авторы называют её ранней пре-альфой и не обещают совместимости до 1.0. SQLite в нём написан заново и тоже молод.</p></div>

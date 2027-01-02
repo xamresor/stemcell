@@ -48,7 +48,7 @@ test("the price is the letter's first stage price, never its hourly rate", () =>
 test("commands: send with and without a price, drop, status in any spelling, everything else is help", () => {
   assert.deepEqual(commandOf("/send_486562"), { kind: "send", id: "486562" });
   assert.deepEqual(commandOf("/send_486562_250"), { kind: "send", id: "486562", cost: 250 });
-  assert.deepEqual(commandOf("/send_486562@GetAProWatcherBot"), { kind: "send", id: "486562" });
+  assert.deepEqual(commandOf("/send_486562@ExampleDeskBot"), { kind: "send", id: "486562" });
   assert.deepEqual(commandOf("/drop_486562"), { kind: "drop", id: "486562" });
   for (const s of ["статус", "Kakoj status?", "/status", "какой статус"]) assert.equal(commandOf(s).kind, "status", s);
   assert.equal(commandOf("/start").kind, "help");
